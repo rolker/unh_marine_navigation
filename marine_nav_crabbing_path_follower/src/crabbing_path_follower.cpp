@@ -746,6 +746,29 @@ geometry_msgs::msg::TwistStamped CrabbingPathFollower::computeVelocityCommands(
   const geometry_msgs::msg::Twist & velocity,
   nav2_core::GoalChecker * goal_checker)
 {
+  try {
+    return computeVelocityCommandsImpl(pose, velocity, goal_checker);
+  } catch (const std::exception & e) {
+    // The controller server aborts the whole follow_path action on an
+    // exception and logs only its what(); name the cursor and the plan so
+    // the next such failure is diagnosable from the log (2026-10-21: a
+    // std::bad_alloc from an out-of-bounds pose read at the end of a line
+    // took every demo boat's survey line down with no context at all).
+    RCLCPP_ERROR(
+      logger_,
+      "CrabbingPathFollower: %s in computeVelocityCommands (current_segment_ %d, "
+      "%zu plan poses, pose %.1f, %.1f in %s)",
+      e.what(), current_segment_, global_plan_.poses.size(),
+      pose.pose.position.x, pose.pose.position.y, pose.header.frame_id.c_str());
+    throw;
+  }
+}
+
+geometry_msgs::msg::TwistStamped CrabbingPathFollower::computeVelocityCommandsImpl(
+  const geometry_msgs::msg::PoseStamped & pose,
+  const geometry_msgs::msg::Twist & velocity,
+  nav2_core::GoalChecker * goal_checker)
+{
 
   int segment_count = std::max<int>(0,global_plan_.poses.size()-1);
 
@@ -794,7 +817,6 @@ geometry_msgs::msg::TwistStamped CrabbingPathFollower::computeVelocityCommands(
   double segment_distance = 0.0;
   double vehicle_distance = 0.0;
   double sin_error_azimuth = 0.0;
-  double cos_error_azimuth = 0.0;
   double progress = 0.0;
   geometry_msgs::msg::PoseStamped p1;
   geometry_msgs::msg::PoseStamped p2;
@@ -819,45 +841,25 @@ geometry_msgs::msg::TwistStamped CrabbingPathFollower::computeVelocityCommands(
     }
   }
 
-  bool current_segment_is_good = false;
-
-  while(!current_segment_is_good)
+  // Forward scan of the cursor (scanForward, path_geometry.hpp): advance until
+  // the boat projects before the end of a segment, or report done when it is
+  // past the end of the LAST one. The scan used to live in-line here and read
+  // poses[segment_count + 1], one past the plan, after advancing the cursor
+  // onto the done sentinel: std::bad_alloc on every overrun line (2026-10-21).
   {
-
-    p1 = global_plan_.poses[current_segment_];
-    p2 = global_plan_.poses[current_segment_+1];
-
-    auto segment_dx = p2.pose.position.x - p1.pose.position.x;
-    auto segment_dy = p2.pose.position.y - p1.pose.position.y;
-
-    segment_azimuth = AngleRadians(atan2(segment_dy, segment_dx));
-    segment_distance = sqrt(segment_dx*segment_dx+segment_dy*segment_dy);
-
-    // vehicle distance and azimuth relative to the segment's start point
-    double dx = p1.pose.position.x - pose_in_plan.pose.position.x;
-    double dy = p1.pose.position.y - pose_in_plan.pose.position.y;
-    vehicle_distance = sqrt(dx*dx+dy*dy);
-
-    AngleRadians vehicle_azimuth(atan2(-dy, -dx));
-
-    auto error_azimuth = vehicle_azimuth - segment_azimuth;
-
-    sin_error_azimuth = sin(error_azimuth);
-    cos_error_azimuth = cos(error_azimuth);
-
-    // Distance traveled along the line.
-    progress = vehicle_distance*cos_error_azimuth;
-
-    if (progress < segment_distance)
-      current_segment_is_good = true;
-    else
-    {
-      current_segment_++;
-      if(current_segment_ > segment_count)
-      {
-        return cmd_vel;
-      }
+    const CursorScan scan =
+      scanForward(global_plan_.poses, current_segment_, pose_in_plan.pose.position);
+    current_segment_ = scan.segment;
+    if (scan.done) {
+      return cmd_vel;
     }
+    p1 = global_plan_.poses[current_segment_];
+    p2 = global_plan_.poses[current_segment_ + 1];
+    segment_azimuth = AngleRadians(scan.segment_azimuth);
+    segment_distance = scan.segment_distance;
+    vehicle_distance = scan.vehicle_distance;
+    sin_error_azimuth = scan.sin_error_azimuth;
+    progress = scan.progress;
   }
 
   rclcpp::Time timestamp(pose.header.stamp);

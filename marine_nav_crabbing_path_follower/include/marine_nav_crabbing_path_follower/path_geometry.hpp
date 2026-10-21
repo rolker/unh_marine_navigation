@@ -355,6 +355,78 @@ inline double curvatureSpeedFactor(
   return std::clamp(radius / min_radius, min_factor, 1.0);
 }
 
+/// Result of `scanForward`: the segment the vehicle is on (or the done
+/// sentinel) and the geometry of the vehicle relative to that segment's start,
+/// in the terms `computeVelocityCommands` has always used.
+struct CursorScan
+{
+  int segment = 0;                 ///< segment index, or poses.size()-1 when done
+  bool done = false;               ///< true: the vehicle is past the end of the path
+  double segment_azimuth = 0.0;    ///< atan2 of the segment (radians)
+  double segment_distance = 0.0;   ///< segment length (m)
+  double vehicle_distance = 0.0;   ///< vehicle distance from the segment start (m)
+  double sin_error_azimuth = 0.0;  ///< sin(vehicle azimuth - segment azimuth)
+  double cos_error_azimuth = 0.0;  ///< cos(vehicle azimuth - segment azimuth)
+  double progress = 0.0;           ///< signed along-track distance from the start (m)
+};
+
+/// Advance the segment cursor forward along the path until the vehicle's
+/// along-track projection lies before the end of a segment, and return that
+/// segment's geometry; or report `done` when the vehicle is past the end of the
+/// LAST segment. The cursor only moves forward. `start_segment` is clamped into
+/// the traversable range `[0, poses.size() - 2]`; fewer than two poses is `done`.
+///
+/// The done sentinel is `poses.size() - 1` (the index of the final pose, one
+/// past the last traversable segment), the same sentinel the follower checks
+/// before computing a command. This function never reads a pose beyond the
+/// final one: the in-line scan it replaces advanced the cursor to that sentinel
+/// and then read `poses[sentinel + 1]`, one element past the vector, when a
+/// boat overran the end of its last segment (at 20 m/s with a 10 m goal
+/// tolerance that happens on every survey line); copying that out-of-bounds
+/// PoseStamped threw `std::bad_alloc` from its garbage frame_id and the
+/// controller server aborted the whole follow_path action (2026-10-21).
+inline CursorScan scanForward(
+  const std::vector<geometry_msgs::msg::PoseStamped> & poses,
+  int start_segment, const geometry_msgs::msg::Point & vehicle)
+{
+  CursorScan scan;
+  const int last = static_cast<int>(poses.size()) - 1;
+  if (last < 1) {
+    scan.segment = std::max(last, 0);
+    scan.done = true;
+    return scan;
+  }
+  int segment = std::clamp(start_segment, 0, last - 1);
+  for (;;) {
+    const auto & a = poses[segment].pose.position;
+    const auto & b = poses[segment + 1].pose.position;
+    const double sx = b.x - a.x;
+    const double sy = b.y - a.y;
+    scan.segment = segment;
+    scan.segment_azimuth = std::atan2(sy, sx);
+    scan.segment_distance = std::hypot(sx, sy);
+    // vehicle distance and azimuth relative to the segment's start point
+    const double dx = a.x - vehicle.x;
+    const double dy = a.y - vehicle.y;
+    scan.vehicle_distance = std::hypot(dx, dy);
+    const double error_azimuth = std::atan2(-dy, -dx) - scan.segment_azimuth;
+    scan.sin_error_azimuth = std::sin(error_azimuth);
+    scan.cos_error_azimuth = std::cos(error_azimuth);
+    scan.progress = scan.vehicle_distance * scan.cos_error_azimuth;
+    if (scan.progress < scan.segment_distance) {
+      return scan;
+    }
+    if (segment + 1 >= last) {
+      // Past the end of the last segment: done. The sentinel is the final
+      // pose's index; nothing beyond it is ever read.
+      scan.segment = last;
+      scan.done = true;
+      return scan;
+    }
+    ++segment;
+  }
+}
+
 /// Signed along-track distance of point `p` projected onto the segment a->b,
 /// measured from `a`. Negative means `p` is behind the segment start. A
 /// degenerate (zero-length) segment returns 0.

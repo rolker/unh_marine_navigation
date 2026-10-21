@@ -77,6 +77,13 @@ public:
   void setSpeedLimit(const double & speed_limit, const bool & percentage) override;
 
 protected:
+  /// The control law proper; computeVelocityCommands wraps it to log the
+  /// cursor and plan context before rethrowing an exception.
+  geometry_msgs::msg::TwistStamped computeVelocityCommandsImpl(
+    const geometry_msgs::msg::PoseStamped & pose,
+    const geometry_msgs::msg::Twist & velocity,
+    nav2_core::GoalChecker * goal_checker);
+
   void publish_visualization(const geometry_msgs::msg::TwistStamped & cmd_vel);
 
   rclcpp_lifecycle::LifecycleNode::WeakPtr node_;
