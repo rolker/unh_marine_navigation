@@ -2,4 +2,7 @@
   <class type="marine_nav_crabbing_path_follower::CrabbingPathFollower" base_class_type="nav2_core::Controller">
     <description>Attempt to follow a path while compensating for currents and winds.</description>
   </class>
+  <class type="marine_nav_crabbing_path_follower::EndGateGoalChecker" base_class_type="nav2_core::GoalChecker">
+    <description>Survey-line end gate: reached within xy_goal_tolerance of the goal, or once past the perpendicular through the goal pose within corridor_half_width of the line.</description>
+  </class>
 </library>
