@@ -471,6 +471,70 @@ inline double distanceToGo(
   return to_go;
 }
 
+/// Steering for a vehicle past the end of the path (`scanForward` reported
+/// `done`) whose goal is not reached yet: what the follower commands instead of
+/// a zero command, the way nav2's pure-pursuit controllers clamp their carrot
+/// to the final pose and keep steering until the goal checker succeeds.
+struct PastEndSteering
+{
+  double distance = 0.0;        ///< straight distance from the vehicle to the final pose (m)
+  double bearing = 0.0;         ///< heading to steer (radians, plan frame)
+  double heading_error = 0.0;   ///< bearing - vehicle yaw, wrapped to [-pi, pi]
+  double speed_fraction = 0.0;  ///< fraction of the path speed to command (0 = stop)
+};
+
+/// The speed fraction past the end of the path, as a function of the heading
+/// error to the final pose:
+///
+///   - `speed_factor <= 0` (or not finite): 0, the zero command (the behaviour
+///     before 2026-10-22, kept as an off switch);
+///   - otherwise `max(floor, speed_factor * cos(heading_error))`, with
+///     `floor = clamp(min_speed_factor, 0, speed_factor)`.
+///
+/// Pointing at the final pose the vehicle runs at `speed_factor` of the path
+/// speed; with the final pose abeam or behind (|error| >= 90 deg, cos <= 0) it
+/// slows to the floor, which shrinks its turning circle (radius = speed / yaw
+/// rate) so it can turn back onto a point it overshot. A nonzero floor keeps
+/// the command above the stall monitor's zero-command threshold while it turns.
+inline double pastEndSpeedFraction(
+  double heading_error, double speed_factor, double min_speed_factor)
+{
+  if (!(std::isfinite(speed_factor) && speed_factor > 0.0)) {
+    return 0.0;
+  }
+  const double floor = std::isfinite(min_speed_factor) ?
+    std::clamp(min_speed_factor, 0.0, speed_factor) : 0.0;
+  const double c = std::isfinite(heading_error) ? std::cos(heading_error) : -1.0;
+  return std::max(floor, speed_factor * c);
+}
+
+/// Steer from `vehicle` (yaw `vehicle_yaw`) to `end`, the final pose of the
+/// path, whose last segment starts at `segment_start`. The bearing is the
+/// line of sight from the vehicle to the final pose. A vehicle sitting on the
+/// final pose (closer than 1 mm) has no line of sight; it steers the last
+/// segment's azimuth instead (its own yaw if that segment is degenerate too).
+inline PastEndSteering pastEndSteering(
+  const geometry_msgs::msg::Point & vehicle, double vehicle_yaw,
+  const geometry_msgs::msg::Point & segment_start, const geometry_msgs::msg::Point & end,
+  double speed_factor, double min_speed_factor)
+{
+  PastEndSteering s;
+  const double dx = end.x - vehicle.x;
+  const double dy = end.y - vehicle.y;
+  s.distance = std::hypot(dx, dy);
+  if (s.distance > 1e-3) {
+    s.bearing = std::atan2(dy, dx);
+  } else {
+    const double sx = end.x - segment_start.x;
+    const double sy = end.y - segment_start.y;
+    s.bearing = std::hypot(sx, sy) > 1e-9 ? std::atan2(sy, sx) : vehicle_yaw;
+  }
+  const double e = s.bearing - vehicle_yaw;
+  s.heading_error = std::atan2(std::sin(e), std::cos(e));
+  s.speed_fraction = pastEndSpeedFraction(s.heading_error, speed_factor, min_speed_factor);
+  return s;
+}
+
 /// Signed along-track distance of point `p` projected onto the segment a->b,
 /// measured from `a`. Negative means `p` is behind the segment start. A
 /// degenerate (zero-length) segment returns 0.

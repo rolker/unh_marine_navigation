@@ -50,7 +50,7 @@ void declareCrabbingControlParams(
 
 // Bind the live crabbing tunables (declared by declareCrabbingDefaultSpeed +
 // declareCrabbingControlParams) to `server` as marine_control controls, with
-// their units and UI groups. Binds default_speed plus the twelve tunables.
+// their units and UI groups. Binds default_speed plus the fourteen tunables.
 void bindCrabbingControls(marine_control::ControlServer & server, const std::string & name);
 
 // Declare the stall-monitor parameters (`<name>.stall.*`, see stall_monitor.hpp
@@ -100,6 +100,14 @@ protected:
     const geometry_msgs::msg::PoseStamped & pose,
     const geometry_msgs::msg::Twist & velocity,
     nav2_core::GoalChecker * goal_checker);
+
+  /// The command past the end of the path (scanForward reported done, so the
+  /// goal checker has not accepted the boat yet): steer to the final pose at
+  /// the reduced past-end speed. `commanded_speed` is the default_speed /
+  /// speed-limit value of this cycle. Fills cmd_vel's twist and returns it.
+  geometry_msgs::msg::TwistStamped pastEndCommand(
+    const geometry_msgs::msg::PoseStamped & pose_in_plan, double commanded_speed,
+    geometry_msgs::msg::TwistStamped cmd_vel);
 
   void publish_visualization(const geometry_msgs::msg::TwistStamped & cmd_vel);
 
@@ -239,6 +247,19 @@ protected:
   // turn_speed_min_factor_ as its floor (one shared "slowest I'll go in a turn"
   // knob). Live-tunable via the parameter callback, hence atomic.
   std::atomic<double> turn_speed_curvature_min_radius_{0.0};
+
+  // Past the end of the path (2026-10-22). When scanForward reports the boat
+  // past the end of the last segment and the goal is not reached, the follower
+  // steers to the final pose (path_geometry.hpp pastEndSteering) instead of
+  // commanding zero: the bearing to the final pose through the heading loop,
+  // at past_end_speed_factor_ of the path speed when pointing at it, down to
+  // past_end_min_speed_factor_ with the final pose abeam or behind (so the boat
+  // slows to turn back). past_end_speed_factor_ = 0 restores the zero command.
+  // Live-tunable via the parameter callback, hence atomic. past_end_active_ is
+  // controller-thread state (logs the entry into past-end steering once).
+  std::atomic<double> past_end_speed_factor_{0.5};
+  std::atomic<double> past_end_min_speed_factor_{0.25};
+  bool past_end_active_{false};
 
   // Stall detection (stall_monitor.hpp). The stall.* tunables are live via the
   // parameter callback, hence atomic. The monitor itself, the avoiding flag and

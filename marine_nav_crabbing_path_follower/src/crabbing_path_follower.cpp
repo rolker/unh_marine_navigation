@@ -22,7 +22,7 @@ namespace marine_nav_crabbing_path_follower
 
 namespace
 {
-// Single source of truth for the twelve live operator-tunable parameters exposed
+// Single source of truth for the fourteen live operator-tunable parameters exposed
 // through marine_control (default_speed is handled separately — see
 // declareCrabbingDefaultSpeed). For each: the value default, the built-in
 // fallback range [min, max], panel units, UI group, and help text. Both
@@ -70,6 +70,14 @@ constexpr CrabbingTunable kTunables[] = {
     "and the anticipatory curvature one (turn_speed_curvature_min_radius))."},
   {"turn_speed_curvature_min_radius", 0.0, 0.0, 200.0, "m", "speed",
     "Path radius of curvature below which the boat slows anticipating a turn (m; 0 = disabled)."},
+  {"past_end_speed_factor", 0.5, 0.0, 1.0, "", "speed",
+    "Past the end of the path with the goal not reached, steer back to the final pose at "
+    "this fraction of the path speed when pointing at it (dimensionless; 0 = command zero, "
+    "the behaviour before 2026-10-22)."},
+  {"past_end_min_speed_factor", 0.25, 0.0, 1.0, "", "speed",
+    "Past the end of the path, the fraction of the path speed with the final pose abeam or "
+    "behind, so the boat slows to turn back (dimensionless, > 0; capped at "
+    "past_end_speed_factor)."},
 };
 
 // default_speed's panel range. Permissive enough that every physically
@@ -184,8 +192,9 @@ void declareCrabbingControlParams(
     // Advertising a ceiling above 1.0 there would offer the panel a band the
     // callback rejects wholesale, the same inconsistency the floor guard blocks,
     // so require its override ceiling to stay within default_max (== 1.0).
-    const bool has_callback_hard_max =
-      std::string(t.suffix) == "turn_speed_min_factor";
+    const std::string suffix(t.suffix);
+    const bool has_callback_hard_max = suffix == "turn_speed_min_factor" ||
+      suffix == "past_end_speed_factor" || suffix == "past_end_min_speed_factor";
     const bool ceiling_ok = !has_callback_hard_max || range.size() != 2 ||
       range[1] <= t.default_max;
     if (range.size() == 2 && std::isfinite(range[0]) && std::isfinite(range[1]) &&
@@ -397,6 +406,8 @@ void CrabbingPathFollower::configure(
         return true;
       };
       const std::string base = plugin_name_;
+      const std::string past_end_speed_name = base + ".past_end_speed_factor";
+      const std::string past_end_min_speed_name = base + ".past_end_min_speed_factor";
       for (const auto & p : params) {
         const std::string & name = p.get_name();
         if (name == default_speed_name) {
@@ -541,6 +552,29 @@ void CrabbingPathFollower::configure(
           {
             return result;
           }
+        } else if (name == past_end_speed_name || name == past_end_min_speed_name) {
+          // Surge fractions. past_end_speed_factor is in [0, 1] (0 = the zero
+          // command past the end); past_end_min_speed_factor is in (0, 1] (a
+          // zero floor would command zero while the boat turns back, which the
+          // stall monitor's rule 2 reads as a stall). The upper bound is checked
+          // BEFORE update() so a rejected value is never committed.
+          const bool is_min = name == past_end_min_speed_name;
+          const char * pn = is_min ? "past_end_min_speed_factor" : "past_end_speed_factor";
+          double v;
+          if (!as_number(p, v)) {
+            return result;
+          }
+          if (v > 1.0) {
+            result.successful = false;
+            result.reason = std::string(pn) + " must be <= 1.0 (a surge fraction); got " +
+            std::to_string(v);
+            return result;
+          }
+          if (!update(
+              is_min ? past_end_min_speed_factor_ : past_end_speed_factor_, v, 0.0, is_min, pn))
+          {
+            return result;
+          }
         } else if (name == base + ".stall.enabled") {
           if (p.get_type() != rclcpp::ParameterType::PARAMETER_BOOL) {
             result.successful = false;
@@ -585,7 +619,7 @@ void CrabbingPathFollower::configure(
   nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".transform_tolerance", rclcpp::ParameterValue(transform_tolerance_));
   node->get_parameter(plugin_name_ + ".transform_tolerance", transform_tolerance_);
 
-  // Declare the twelve live operator-tunables with FloatingPointRange descriptors
+  // Declare the fourteen live operator-tunables with FloatingPointRange descriptors
   // (and their `<name>.<tunable>_range` startup overrides) BEFORE the
   // read_validated block below, so the descriptor attaches at first declaration;
   // read_validated's declare_parameter_if_not_declared then no-ops the
@@ -650,6 +684,12 @@ void CrabbingPathFollower::configure(
   // freely; the FloatingPointRange descriptor advertises a [0, 200] m panel band.
   read_validated(
     ".turn_speed_curvature_min_radius", turn_speed_curvature_min_radius_, 0.0, false);
+  // Past the end of the path. speed_factor >= 0 (0 = the zero command),
+  // min_speed_factor > 0; the [0, 1] upper bounds are enforced by the
+  // FloatingPointRange descriptors (a YAML override > 1 fails loudly at declare)
+  // and by the on-set-parameters callback for live updates.
+  read_validated(".past_end_speed_factor", past_end_speed_factor_, 0.0, false);
+  read_validated(".past_end_min_speed_factor", past_end_min_speed_factor_, 0.0, true);
 
   // Stall detection (stall_monitor.hpp). Declared with range descriptors, then
   // read + validated like the tunables above (an invalid value keeps the
@@ -723,6 +763,7 @@ void CrabbingPathFollower::activate()
 {
   stall_monitor_.reset();
   avoiding_ = false;
+  past_end_active_ = false;
   global_pub_->on_activate();
   if (visualize_)
   {
@@ -925,6 +966,7 @@ void CrabbingPathFollower::setPlan(const nav_msgs::msg::Path & path)
     // A genuinely new line starts the stall monitor clean. Same-goal re-issues
     // (the avoidance decorator, every cycle) deliberately do not.
     stall_monitor_.reset();
+    past_end_active_ = false;
   } else {
     bool used_global_fallback = false;
     const int mapped = mapCursorToNewPath(
@@ -1083,10 +1125,22 @@ geometry_msgs::msg::TwistStamped CrabbingPathFollower::computeVelocityCommandsIm
     cycle_distance_to_go_ =
       distanceToGo(global_plan_.poses, current_segment_, pose_in_plan.pose.position);
     if (scan.done) {
-      // Past the end of the last segment: zero command. If the goal checker
-      // does not accept this pose, the stall monitor's rule 2 aborts the goal
-      // after stall.zero_command_timeout_s (checkStall).
-      return cmd_vel;
+      // Past the end of the last segment, and the goal checker has not
+      // accepted the boat (the controller_server ends the goal when it does):
+      // steer back to the final pose at the reduced past-end speed instead of
+      // commanding zero (pastEndCommand). Not a latch: a boat that comes back
+      // alongside the last segment follows the path again on the next cycle.
+      // A boat that circles without closing on the final pose leaves the
+      // distance to go (the straight distance to the final pose here) where it
+      // was, and the stall monitor's rule 1 ends the goal.
+      return pastEndCommand(pose_in_plan, target_speed, cmd_vel);
+    }
+    if (past_end_active_) {
+      past_end_active_ = false;
+      RCLCPP_INFO_THROTTLE(
+        logger_, *clock_, 5000,
+        "CrabbingPathFollower: back alongside segment %d of %d; following the path",
+        current_segment_, segment_count);
     }
     p1 = global_plan_.poses[current_segment_];
     p2 = global_plan_.poses[current_segment_ + 1];
@@ -1311,6 +1365,83 @@ geometry_msgs::msg::TwistStamped CrabbingPathFollower::computeVelocityCommandsIm
 
   return cmd_vel;
 
+}
+
+geometry_msgs::msg::TwistStamped CrabbingPathFollower::pastEndCommand(
+  const geometry_msgs::msg::PoseStamped & pose_in_plan, double commanded_speed,
+  geometry_msgs::msg::TwistStamped cmd_vel)
+{
+  // Only reached from computeVelocityCommandsImpl's scan.done branch, which
+  // needs at least two poses (the no-plan / single-pose case returned before).
+  const auto & poses = global_plan_.poses;
+  const auto & p1 = poses[poses.size() - 2];
+  const auto & p2 = poses.back();
+
+  // The path speed on the last segment, by the same rule as on the path: the
+  // commanded speed, unless the last segment's pose stamps give a trajectory
+  // speed (distance / time), which then wins.
+  double path_speed = commanded_speed;
+  {
+    const rclcpp::Time start_time = p1.header.stamp;
+    const rclcpp::Time end_time = p2.header.stamp;
+    if (start_time.nanoseconds() != 0 && end_time.nanoseconds() != 0 && end_time > start_time) {
+      const double length = std::hypot(
+        p2.pose.position.x - p1.pose.position.x, p2.pose.position.y - p1.pose.position.y);
+      path_speed = length / (end_time - start_time).seconds();
+    }
+  }
+
+  // Snapshot the live tunables once (tear-free, as elsewhere).
+  const double speed_factor = past_end_speed_factor_.load();
+  const double min_speed_factor = past_end_min_speed_factor_.load();
+  const PastEndSteering steer = pastEndSteering(
+    pose_in_plan.pose.position, tf2::getYaw(pose_in_plan.pose.orientation),
+    p1.pose.position, p2.pose.position, speed_factor, min_speed_factor);
+
+  if (!(speed_factor > 0.0)) {
+    // Switched off: the zero command, as before 2026-10-22. The stall
+    // monitor's rule 2 ends a goal that sits here.
+    if (!past_end_active_) {
+      past_end_active_ = true;
+      RCLCPP_INFO_THROTTLE(
+        logger_, *clock_, 5000,
+        "CrabbingPathFollower: past the end of the path, %.1f m from the final pose; "
+        "past_end_speed_factor is 0, commanding zero", steer.distance);
+    }
+    return cmd_vel;
+  }
+
+  // The bearing to the final pose through the same heading loop as on the
+  // path. No crab angle: the cross-track PID corrects the offset from a
+  // segment, and on the line of sight to the final pose that offset is zero by
+  // construction; a current is absorbed by re-aiming at the final pose every
+  // cycle. The PID is not run here, so its state is kept for the path; a
+  // past-end spell longer than pid.reset_threshold_seconds restarts it when
+  // the boat is back alongside, like any other pause.
+  const double heading_rate_gain = heading_rate_gain_.load();
+  const double max_yaw_rate = max_yaw_rate_.load();
+  cmd_vel.twist.angular.z =
+    std::clamp(heading_rate_gain * steer.heading_error, -max_yaw_rate, max_yaw_rate);
+  cmd_vel.twist.linear.x = std::max(path_speed, 0.0) * steer.speed_fraction;
+
+  if (!past_end_active_) {
+    past_end_active_ = true;
+    RCLCPP_INFO_THROTTLE(
+      logger_, *clock_, 5000,
+      "CrabbingPathFollower: past the end of the path, %.1f m from the final pose "
+      "(heading error %.0f deg); steering back to it at %.2f m/s (path speed %.2f m/s)",
+      steer.distance, steer.heading_error * 180.0 / M_PI, cmd_vel.twist.linear.x, path_speed);
+  }
+  RCLCPP_DEBUG_STREAM(
+    logger_, "CrabbingPathFollower: past end: distance " << steer.distance << " bearing " <<
+      steer.bearing << " heading_error " << steer.heading_error << " speed_fraction " <<
+      steer.speed_fraction << " linear.x " << cmd_vel.twist.linear.x << " angular.z " <<
+      cmd_vel.twist.angular.z);
+
+  if (visualize_) {
+    publish_visualization(cmd_vel);
+  }
+  return cmd_vel;
 }
 
 void CrabbingPathFollower::publish_visualization(
