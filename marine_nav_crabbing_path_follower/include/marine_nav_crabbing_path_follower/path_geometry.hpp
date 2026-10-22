@@ -427,6 +427,50 @@ inline CursorScan scanForward(
   }
 }
 
+/// Distance still to go for the stall monitor (stall_monitor.hpp): the
+/// distance from the vehicle to its foot on segment `segment` (the along-track
+/// projection clamped onto the segment) plus the arc length from that foot to
+/// the end of the path. On a segment that is the remaining arc length plus the
+/// cross-track distance; behind a segment start it is the distance to that
+/// start plus the arc; with `segment` on the done sentinel (or past it) it is
+/// the straight distance to the final pose. Fewer than one pose gives 0. Never
+/// reads past the final pose.
+inline double distanceToGo(
+  const std::vector<geometry_msgs::msg::PoseStamped> & poses,
+  int segment, const geometry_msgs::msg::Point & vehicle)
+{
+  if (poses.empty()) {
+    return 0.0;
+  }
+  const int last = static_cast<int>(poses.size()) - 1;
+  if (segment >= last) {
+    const auto & g = poses[last].pose.position;
+    return std::hypot(vehicle.x - g.x, vehicle.y - g.y);
+  }
+  segment = std::max(segment, 0);
+  const auto & a = poses[segment].pose.position;
+  const auto & b = poses[segment + 1].pose.position;
+  const double sx = b.x - a.x;
+  const double sy = b.y - a.y;
+  const double seg_len = std::hypot(sx, sy);
+  double foot_x = a.x;
+  double foot_y = a.y;
+  double along = 0.0;
+  if (seg_len > 1e-9) {
+    along = std::clamp(
+      ((vehicle.x - a.x) * sx + (vehicle.y - a.y) * sy) / seg_len, 0.0, seg_len);
+    foot_x = a.x + along * sx / seg_len;
+    foot_y = a.y + along * sy / seg_len;
+  }
+  double to_go = std::hypot(vehicle.x - foot_x, vehicle.y - foot_y) + (seg_len - along);
+  for (int i = segment + 1; i < last; ++i) {
+    const auto & p = poses[i].pose.position;
+    const auto & q = poses[i + 1].pose.position;
+    to_go += std::hypot(q.x - p.x, q.y - p.y);
+  }
+  return to_go;
+}
+
 /// Signed along-track distance of point `p` projected onto the segment a->b,
 /// measured from `a`. Negative means `p` is behind the segment start. A
 /// degenerate (zero-length) segment returns 0.

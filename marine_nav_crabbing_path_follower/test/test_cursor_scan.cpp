@@ -20,6 +20,7 @@
 using marine_nav_crabbing_path_follower::circumscribedRadius;
 using marine_nav_crabbing_path_follower::CursorScan;
 using marine_nav_crabbing_path_follower::curvatureSpeedFactor;
+using marine_nav_crabbing_path_follower::distanceToGo;
 using marine_nav_crabbing_path_follower::lookaheadPoint;
 using marine_nav_crabbing_path_follower::scanForward;
 
@@ -157,4 +158,53 @@ int main(int argc, char ** argv)
 {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();
+}
+
+// distanceToGo feeds the stall monitor: remaining arc length from the foot of
+// the vehicle on its segment, plus the vehicle's distance from that foot.
+TEST(DistanceToGo, OnTheLineIsTheRemainingArcLength)
+{
+  const auto poses = straightLine(700.0, 10.0);
+  EXPECT_NEAR(distanceToGo(poses, 34, at(345.0, 0.0)), 355.0, 1e-9);
+  EXPECT_NEAR(distanceToGo(poses, 69, at(699.0, 0.0)), 1.0, 1e-9);
+}
+
+TEST(DistanceToGo, CrossTrackDistanceIsAdded)
+{
+  const auto poses = straightLine(700.0, 10.0);
+  // 20 m off the line abeam x = 345: closing the offset counts as progress,
+  // drifting away does not.
+  EXPECT_NEAR(distanceToGo(poses, 34, at(345.0, 20.0)), 375.0, 1e-9);
+  EXPECT_LT(distanceToGo(poses, 34, at(345.0, 10.0)), distanceToGo(poses, 34, at(345.0, 20.0)));
+}
+
+TEST(DistanceToGo, BehindTheSegmentStartMeasuresToThatStart)
+{
+  const auto poses = straightLine(700.0, 10.0);
+  EXPECT_NEAR(distanceToGo(poses, 0, at(-30.0, 40.0)), 50.0 + 700.0, 1e-9);
+}
+
+TEST(DistanceToGo, PastTheEndIsTheDistanceToTheFinalPose)
+{
+  // The 2026-10-22 case: a 2-pose line, past the end and 100 m to the side.
+  const auto poses = straightLine(100.0, 100.0);
+  ASSERT_EQ(poses.size(), 2u);
+  const CursorScan scan = scanForward(poses, 0, at(150.0, 100.0));
+  ASSERT_TRUE(scan.done);
+  EXPECT_NEAR(distanceToGo(poses, scan.segment, at(150.0, 100.0)), std::hypot(50.0, 100.0), 1e-9);
+  // Continuous at the end of the last segment.
+  EXPECT_NEAR(distanceToGo(poses, 0, at(100.0, 3.0)), 3.0, 1e-9);
+  EXPECT_NEAR(distanceToGo(poses, 1, at(100.0, 3.0)), 3.0, 1e-9);
+}
+
+TEST(DistanceToGo, DegeneratePlans)
+{
+  const std::vector<geometry_msgs::msg::PoseStamped> none;
+  EXPECT_DOUBLE_EQ(distanceToGo(none, 0, at(1.0, 1.0)), 0.0);
+  const auto one = straightLine(0.0, 10.0);
+  EXPECT_NEAR(distanceToGo(one, 0, at(3.0, 4.0)), 5.0, 1e-9);
+  // A zero-length segment does not divide by zero.
+  auto twin = straightLine(0.0, 10.0);
+  twin.push_back(twin.back());
+  EXPECT_NEAR(distanceToGo(twin, 0, at(3.0, 4.0)), 5.0, 1e-9);
 }
