@@ -25,6 +25,7 @@ find_package(visualization_msgs REQUIRED)
 
 add_library(${PROJECT_NAME} SHARED
   src/crabbing_path_follower.cpp
+  src/stall_monitor.cpp
 )
 
 target_include_directories(
@@ -101,6 +102,13 @@ if(BUILD_TESTING)
     target_include_directories(test_turn_speed_factor PRIVATE
       "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>")
     ament_target_dependencies(test_turn_speed_factor geometry_msgs)
+  endif()
+
+  # StallMonitor is ROS-free: compile it straight into its test.
+  ament_add_gtest(test_stall_monitor test/test_stall_monitor.cpp src/stall_monitor.cpp)
+  if(TARGET test_stall_monitor)
+    target_include_directories(test_stall_monitor PRIVATE
+      "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>")
   endif()
 
   ament_add_gtest(test_curvature_speed_factor test/test_curvature_speed_factor.cpp)
