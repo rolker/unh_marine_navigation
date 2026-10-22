@@ -778,14 +778,23 @@ geometry_msgs::msg::TwistStamped CrabbingPathFollower::computeVelocityCommandsIm
   cmd_vel.header.frame_id = pose.header.frame_id;
   cmd_vel.header.stamp = clock_->now();
 
-  if(current_segment_ < 0 || current_segment_ > segment_count)
+  // No plan yet (cursor -1) or nothing to traverse (fewer than two poses):
+  // zero command.
+  if(current_segment_ < 0 || segment_count == 0)
   {
     return cmd_vel;
   }
 
-  // We're done if we are at the segment past the last one
-  if(current_segment_ == segment_count)
-    return cmd_vel;
+  // The done sentinel (current_segment_ == segment_count, the boat was past
+  // the end of the last segment on an earlier cycle) is NOT a latch: re-check
+  // the last segment so the re-localisation and the forward scan below decide
+  // again. A boat that drifted back alongside the line re-engages instead of
+  // sitting on a zero command for good (2026-10-22 demo: bluefin and beluga,
+  // bare follower). If it is still past the end, the scan reports done again.
+  if(current_segment_ >= segment_count)
+  {
+    current_segment_ = segment_count - 1;
+  }
 
   // Snapshot the atomic once per cycle so the speed-limit math and the
   // DEBUG log below see the same value, even if a SetParameters update
@@ -830,7 +839,8 @@ geometry_msgs::msg::TwistStamped CrabbingPathFollower::computeVelocityCommandsIm
   // segment. The single-step bound is deliberate: it lets a reshape re-localize
   // without a weave/loop snapping the cursor all the way back to the start (the
   // regression this change fixes). current_segment_ is in [1, segment_count-1]
-  // inside this guard, so indexing current_segment_+1 stays in range.
+  // inside this guard (the done sentinel was stepped back onto the last
+  // segment above), so indexing current_segment_+1 stays in range.
   if (current_segment_ > 0) {
     const double proj = alongTrackProjection(
       global_plan_.poses[current_segment_].pose.position,

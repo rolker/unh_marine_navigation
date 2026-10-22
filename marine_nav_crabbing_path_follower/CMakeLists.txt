@@ -127,11 +127,15 @@ if(BUILD_TESTING)
   # out-of-range change is rejected by the FloatingPointRange over the channel.
   ament_add_gtest(test_crabbing_control test/test_crabbing_control.cpp)
   target_link_libraries(test_crabbing_control ${PROJECT_NAME})
+  find_package(tf2_ros REQUIRED)
   ament_target_dependencies(test_crabbing_control
     marine_control
     marine_control_interfaces
+    nav2_core
+    nav2_costmap_2d
     rclcpp
     rclcpp_lifecycle
+    tf2_ros
   )
 endif()
 
