@@ -73,3 +73,41 @@ Asked: "Accept the issue review and go on to the plan for slice 1 (the cursor sc
 **Plan**: `.agent/work-plans/issue-117/plan.md` at `37a93b0`
 
 Six pull requests, one per slice, each a --no-ff merge of a field prefix with jazzy (merge-commit merge, which merge_pr.sh does by default via --merge). Part 1 is detailed: fetch 466e7b6 from the scratch clone, merge it, review the diff as a draft, small follow-ups for defects, CI on Jazzy as the gate, plus a local g++/gtest run of test_cursor_scan (header-only geometry_msgs dependency, read not built). Parts 2 to 6 are short paragraphs with the owner-checkpoint notes.
+
+## Plan Review
+**Status**: complete
+**When**: 2026-11-30 08:39 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: ready
+
+**Issue**: #117 — Field import: unh_marine_navigation (2026-10-22), crabbing follower end-of-line work from the Ocean Discovery Day demo
+**Plan**: `.agent/work-plans/issue-117/plan.md` at `37a93b0`
+**Branch**: `feature/issue-117`
+
+Repository: rolker/unh_marine_navigation. Checked against the field commit `466e7b6` in the scratch clone, `origin/jazzy` (`ce1bf0e`), `.github/workflows/ci.yml` and `merge_pr.sh`.
+
+### Evaluation
+
+| Dimension | Verdict | Notes |
+|---|---|---|
+| Scope | Good | Part 1 is one field commit (5 files, +286 -38) plus small follow-ups; parts 2 to 6 deliberately left for re-planning. |
+| Issue alignment | Good | Six slices match the issue's list in order. All five issue-review actions are carried into the part notes (4, 5, 6) and the pull request text (`Part of #117`, commit hashes). Serves: "none (the project keeps no goals or design document)" — accepted, the project keeps neither. |
+| File targeting | Good | The five files are exactly those of `466e7b6`; `60e4063` is an ancestor of `jazzy` and `git diff 60e4063 origin/jazzy -- marine_nav_crabbing_path_follower` is empty, so the merge is clean as claimed. Fetch by hash from the scratch clone works (tried in the scratchpad). One count wrong (finding 1). |
+| Consequences | Good | Part 3 (latch) on the same code and the Rolling Nav2 port are named. The draft-review list in step 3 covers the real risks: zero-length segments (`atan2(0,0)` is 0, no division in `scanForward`), sentinel equal to `segment_count` as the old early return expects, `%d` matches `int current_segment_`. |
+| Principle alignment | Needs work | "Test what breaks": the plan says honestly that the new test cannot be run against the old in-line loop. One verification claim cannot be met as written (finding 2). |
+| ADR compliance | Good | ADR-0013 records ride in the pull request, as settled. No other ADR triggered. |
+| ROS conventions | Good | No topic, QoS or parameter change in part 1; the new gtest target mirrors `test_path_geometry`. |
+
+### Findings
+
+1. **[File targeting]** (low) — The plan says `test_cursor_scan.cpp` has "13 pure cases"; the field file has 8 `TEST` cases (one of them loops over four overrun positions and two clamped starts). Correct the count so the draft review and the pull request text describe the file that is there.
+2. **[Principle alignment]** (medium) — Step 6 says to "confirm CI shows no new finding" from the copyright, cpplint and uncrustify suites, but the Jazzy job's Test step runs `colcon test ... --ctest-args -LE linter --pytest-args -m "not linter"` (linters excluded until #98), so CI never runs those suites and cannot show that. Either drop the claim and say linters are not checked on this pull request (tracked by #98), or name a local lint run of the changed files as the check. Likewise make "CI ran the `test_cursor_scan` target" concrete: the Test step's `console_direct+` output lists the gtest's results.
+
+### Summary
+
+The plan is sound for part 1: the merge is clean, the commit is fetchable by hash, the merge-commit merge is what `merge_pr.sh` does (`--merge`, line 2253), and the draft-review checklist targets the right risks. Two small corrections to the verification text; neither blocks implementation.
+
+### Recommended Actions
+
+- [ ] Correct "13 pure cases" to 8 `TEST` cases in the plan and in the pull request text.
+- [ ] Replace the step 6 linter claim: CI excludes the linter label (#98), so either say linters are not checked here or run them locally on the changed files; and say the `test_cursor_scan` check is read from the Jazzy Test step's output.
