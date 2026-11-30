@@ -383,8 +383,12 @@ inline bool isFinitePoint(const geometry_msgs::msg::Point & p)
 /// Advance the segment cursor forward along the path until the vehicle's
 /// along-track projection lies before the end of a segment, and return that
 /// segment's geometry; or report `done` when the vehicle is past the end of the
-/// LAST segment. The cursor only moves forward. `start_segment` is clamped into
-/// the traversable range `[0, poses.size() - 2]`; fewer than two poses is `done`.
+/// LAST segment. `start_segment` is first clamped into the traversable range
+/// `[0, poses.size() - 2]`, and from there the cursor only moves forward. The
+/// clamp can move a start back: a start at or past the done sentinel becomes
+/// the last segment, so a vehicle before the end then reports that segment,
+/// not done (the follower never scans from the sentinel; it returns first).
+/// Fewer than two poses is `done`.
 ///
 /// The done sentinel is `poses.size() - 1` (the index of the final pose, one
 /// past the last traversable segment), the same sentinel the follower checks
