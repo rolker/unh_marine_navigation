@@ -280,6 +280,22 @@ TEST(PlanValidation, IsFinitePoseChecksEachComponentButNotZ)
   EXPECT_TRUE(isFinitePose(z));
 }
 
+TEST(PlanValidation, ZeroQuaternionIsFiniteAndAccepted)
+{
+  // An all-zero quaternion is finite (invalid as a rotation, but not NaN), so
+  // the vessel check passes it. The default-constructed ROS 2 quaternion has
+  // w = 1, so set all four to zero explicitly.
+  geometry_msgs::msg::Pose zero_q;
+  zero_q.position.x = 12.0;
+  zero_q.position.y = -3.0;
+  zero_q.orientation.w = 0.0;
+  EXPECT_TRUE(isFinitePose(zero_q));
+  // The plan check ignores orientation; a zero quaternion passes it too.
+  auto poses = straightLine(100.0, 10.0);
+  poses[4].pose.orientation.w = 0.0;
+  EXPECT_EQ(firstNonFinitePosition(poses), -1);
+}
+
 TEST(CommandValidation, IsFiniteTwistChecksAllSixComponents)
 {
   const double nan = std::numeric_limits<double>::quiet_NaN();
