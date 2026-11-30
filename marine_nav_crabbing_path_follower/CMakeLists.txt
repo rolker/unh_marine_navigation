@@ -75,6 +75,13 @@ if(BUILD_TESTING)
     ament_target_dependencies(test_path_geometry geometry_msgs)
   endif()
 
+  ament_add_gtest(test_cursor_scan test/test_cursor_scan.cpp)
+  if(TARGET test_cursor_scan)
+    target_include_directories(test_cursor_scan PRIVATE
+      "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>")
+    ament_target_dependencies(test_cursor_scan geometry_msgs)
+  endif()
+
   ament_add_gtest(test_plan_cursor test/test_plan_cursor.cpp)
   if(TARGET test_plan_cursor)
     target_include_directories(test_plan_cursor PRIVATE
