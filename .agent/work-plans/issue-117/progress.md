@@ -326,3 +326,26 @@ Read from ros-controls/control_toolbox on GitHub (no local Jazzy checkout; only 
 - Standalone builds (g++ -std=c++17 -Wall -Wextra -D_GLIBCXX_ASSERTIONS, Rolling message headers, -lgtest -pthread, output in the scratchpad), no warnings: `test_cursor_scan` `[  PASSED  ] 18 tests.`; `test_path_geometry` `[  PASSED  ] 23 tests.`; `test_plan_cursor` `[  PASSED  ] 10 tests.`
 - cppcheck 2.19 (`--enable=warning`) on the .cpp and the header: clean.
 - **Not compiled**: `crabbing_path_follower.cpp` (setPlan check, the `reset(false)` call, the scan throw message); no Jazzy and no Nav2 on this machine, and the package does not build on Rolling. Jazzy CI after the host's push is its first compile. No colcon build/test and no linters run (#98).
+
+## Local Review (Pre-Push)
+**Status**: complete
+**When**: 2026-11-30 09:58 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**Branch**: feature/issue-117 at `316e5aa`
+**Base**: origin/jazzy
+**Depth**: Deep (reason: whole-diff classification at round 4, 1127 changed lines incl. records; vessel controller code)
+**Must-fix**: 0 | **Suggestions**: 2
+**Round**: 4 | **Ship**: recommended — no must-fix findings; remaining suggestions can be applied or tracked
+
+Round 3's F1-F4 are addressed by cd5de3a, bce059c, f776e49, 83da116, and they are correct. F1: by reading, no plan-pose orientation or z reaches the command; the only orientation read is `tf2::getYaw(pose_in_plan.pose.orientation)` (the vessel pose, checked first); plan z is interpolated by `lookaheadPoint` but `circumscribedRadius` uses x/y only. F3: control_toolbox has `PidROS::reset(bool)` from 4.0.0 (`save_iterm`) on; `initialize_from_args(..., AntiWindupStrategy, bool)` is absent in 4.4.0 and present in 4.5.0, so the follower already needs 4.5+; rosdistro jazzy releases 4.11.1, where `PidROS::reset(bool)` forwards to `Pid::reset`, which calls `clear_saved_iterm()` when false. F4: cannot fire on real coordinates: a probe of plans at 3e5, 5e6, 1e7, 1e8 and 1e12 m (vehicle on, ahead and behind, and at the origin) raised no flag; it fires only near 1e308. Compile read against navigation2 `origin/jazzy`: no stale `firstNonFinitePose` reference, `reset(false)` is unambiguous; no compile error found. Jazzy CI is still the first compile of the .cpp.
+
+Ran: standalone g++ -std=c++17 -Wall -Wextra -D_GLIBCXX_ASSERTIONS builds (Rolling message headers), no warnings: `test_cursor_scan` 18, `test_path_geometry` 23, `test_plan_cursor` 10 passed; the overflow probe; cppcheck (`--enable=warning`) clean on the .cpp and header; Claude adversarial (fresh subagent); cross-model gemini + codex (both complete). Not run: colcon build/test (no Jazzy here); linters (#98).
+
+Dismissed or already settled: publishing the plan before validation and the zero vessel quaternion (gemini; both dismissed at round 3); zero-length segment (gemini, #118); done latch off-track (codex, part 3); controller-level tests (gemini, slice 5); the error message printing only linear.x/angular.z (gemini; the other components are never set). Codex's "NaN PID output is zeroed by `clampPostScheduleCrab` before the command check" is pre-existing, deliberate (#100). It cannot poison the integral: control_toolbox 4.11.1 `Pid::compute_command` returns NaN for a non-finite error before it updates `i_term_`, and the scan check keeps the error finite. Huge plan coordinates beyond the scan reaching the look-ahead (Claude adversarial) need |x| near 1e308; below threshold.
+
+### Findings
+- [ ] (suggestion) Overflow caused only by the vessel sample (a normal plan, vehicle near 1e308, the case in `OverflowingCoordinatesAreFlaggedNotDone`) throws `InvalidPath` and aborts at once, blaming the plan, whereas the owner's policy for a bad vessel sample is `NoValidControl` (ride-through). Throw `NoValidControl` when `scan.segment_distance` is finite (vessel-side overflow) and keep `InvalidPath` for segment overflow. Raised by Claude adversarial, gemini and codex. Pathological input; the failure is a safe abort with a clear message. — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:902`
+- [ ] (suggestion) The comment says `reset(bool)` exists "in every control_toolbox 4.x release (4.1 on)"; it is 4.0 on (4.0.0's `pid_ros.hpp:179`, `reset(bool save_iterm)`). One-word fix, no effect on the build: the follower needs 4.5+ anyway. — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:1136`
+- [ ] (out of scope) A NaN orientation on the plan's final pose now steers the line, but Jazzy's controller server copies `poses.back()` into `end_pose_`, and `SimpleGoalChecker`'s yaw test (`fabs(NaN) <= tol`) is never true, so such a line ends on zero commands and the progress checker aborts it instead of succeeding. This is the same as on `origin/jazzy`; round 3's check aborted it at once with INVALID_PATH. Add it to #119; the new setPlan comment could mention it. — `marine_nav_crabbing_path_follower/include/marine_nav_crabbing_path_follower/path_geometry.hpp:397`
