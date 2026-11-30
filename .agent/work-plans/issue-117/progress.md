@@ -440,3 +440,20 @@ CI on `73c0f01`: `build-and-test (jazzy)` pass (run 46449135894, 5m22s); `build-
 ### Checks
 - Standalone g++ -std=c++17 -Wall -Wextra -D_GLIBCXX_ASSERTIONS builds against /opt/ros/rolling headers, no warnings: `test_cursor_scan` `[  PASSED  ] 19 tests.`; `test_path_geometry` `[  PASSED  ] 23 tests.`; `test_plan_cursor` `[  PASSED  ] 10 tests.`
 - `crabbing_path_follower.cpp` was not compiled (no Jazzy on this machine; the package does not build on Rolling); Jazzy CI after the host's push is its compile check.
+
+## Local Review
+**Status**: complete
+**When**: 2026-11-30 10:35 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**PR**: #121 at `152171c`
+**Depth**: Standard (reason: whole-PR diff about 1.3k lines on a cmd_vel controller; fix round scoped to ea74cc8, c403c87, 4049e59)
+**Must-fix**: 0 | **Suggestions**: 0
+
+Scope: the three fix commits since `73c0f01` and how they interact with the rest of the code. ea74cc8: with finite inputs the cursor and the command are identical to `73c0f01`. The scan starts from the same value and its result is committed the same way at `crabbing_path_follower.cpp:934`. Nothing in :885-934 reads `current_segment_`; the only other reader is the generic `std::exception` log at :780, and `scanForward` cannot throw. p1/p2, look-ahead, markers and the done return all read the cursor after the commit. 4049e59: `compute_command` is called once (:975) and the check covers it. The guard is `!std::isfinite`, so a finite output never trips it. c403c87: with every coordinate within DBL_MAX/4, every difference is at most DBL_MAX/2, so no distance can overflow. The vessel is therefore blamed only when the overflow is its own, and every case the scan cannot tell apart is plan-side.
+
+Verified: the standalone pure tests (test_cursor_scan 19, test_path_geometry 23, test_plan_cursor 10) pass under g++ -std=c++17 -Wall -Wextra -D_GLIBCXX_ASSERTIONS with no warnings. Jazzy CI `build-and-test (jazzy)` passes on `152171c` (4m52s); Rolling is skipped. The Claude adversarial pass found no defects. Gemini and codex both completed. Every finding they raised is settled or deferred, or is a pathological-input refinement: the zero command once done (part 3), the zero-length segment (#118), publishing before validation, the zero quaternion, and the controller-level harness (slice 5). Gemini also suggested a magnitude check in setPlan for coordinates around 1e160 to 1e307; that is unverified, pathological, and below the suggestion threshold.
+
+### Findings
+- [ ] No issues found. LGTM.
