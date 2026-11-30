@@ -55,3 +55,13 @@ No comment was posted: this is a dispatched phase whose host owns every push and
 - [ ] In slice 5, state in the pull request description that the goal checker selection rests on the Jazzy controller_server rejecting an empty `goal_checker_id` with two checkers, taken from installed library messages, and make the added navigator test cover the empty-id default.
 - [ ] Note in slice 4 the second definition of "at goal" in the follower (recomputed from `getTolerances()` instead of `isGoalReached()`), and that the end gate direction comes from the goal pose yaw (identity gives an east gate), so reviewers can judge both.
 - [ ] Each slice's pull request says `Part of #117` and lists the commit hashes it carries, so the six can be matched to the issue's list.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-11-30 08:36 -05:00
+**By**: Claude Code Agent (claude-fable-5-2)
+**Decided-by**: owner
+**After**: issue-actions
+**Decision**: proceed
+
+Asked: "Accept the issue review and go on to the plan for slice 1 (the cursor scan fix, `466e7b6`), carrying F1 to F5 into the plan as notes for their slices?" Owner's answer: "Proceed (Recommended)". The five actions change nothing in slice 1; they are carried into the plan as notes for slices 4, 5, 6 and for every slice's pull request text.
