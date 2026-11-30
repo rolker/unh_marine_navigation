@@ -591,3 +591,13 @@ The conflict resolution reproduces `a7f3dbd`'s behaviour for finite input in eve
 
 - [ ] Word the optional INFO line as non-alarming and mention in the pull request that it can fire once on a normal arrival (finding 1).
 - [ ] Mention the wrapper ERROR log's cursor value in the merge message with resolution item 5 (finding 2).
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-11-30 11:04 -05:00
+**By**: Claude Code Agent (claude-fable-5-2)
+**Decided-by**: owner
+**After**: plan
+**Decision**: proceed
+
+Asked: "Proceed to implementation with F1 and F2 given to the implementer as directions (neutral wording for the log line; the note in the merge commit message)?" Owner's answer: "Proceed (Recommended)". Directions quoted in the implement handoff: the done log line is worded so it does not read as a fault, and the pull request says it can print once on a normal arrival; the merge commit message notes that the wrapper's ERROR line prints the sentinel as the cursor where the field code would print the last segment.
