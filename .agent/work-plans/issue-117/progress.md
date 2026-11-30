@@ -111,3 +111,13 @@ The plan is sound for part 1: the merge is clean, the commit is fetchable by has
 
 - [ ] Correct "13 pure cases" to 8 `TEST` cases in the plan and in the pull request text.
 - [ ] Replace the step 6 linter claim: CI excludes the linter label (#98), so either say linters are not checked here or run them locally on the changed files; and say the `test_cursor_scan` check is read from the Jazzy Test step's output.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-11-30 08:40 -05:00
+**By**: Claude Code Agent (claude-fable-5-2)
+**Decided-by**: owner
+**After**: plan
+**Decision**: proceed
+
+Asked: "Proceed to implementation with F1 and F2 given to the implementer as corrections (8 test cases; linters not checked by CI, test result read from the Jazzy Test step's output), or send the plan back for a rewrite first?" Owner's answer: "Proceed (Recommended)". The plan file keeps its two sentences as written; the corrections are quoted in the implement handoff: `test_cursor_scan.cpp` has 8 `TEST` cases, not 13; CI excludes the linter label (#98), so linters are not checked on this pull request, and the `test_cursor_scan` result is read from the Jazzy Test step's output.
