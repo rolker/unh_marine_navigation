@@ -135,6 +135,56 @@ TEST(ScanForward, NegativeStartSegmentIsClampedToTheFirst)
   EXPECT_NEAR(scan.progress, 2.0, 1e-9);
 }
 
+TEST(ScanForward, LineHeadingNorthWestScansAndEndsLikeAnEastboundOne)
+{
+  // Same 700 m line, 10 m spacing, rotated to 135 degrees: nothing in the
+  // scan may depend on the line heading east.
+  const double heading = 3.0 * M_PI / 4.0;
+  const double ux = std::cos(heading);
+  const double uy = std::sin(heading);
+  std::vector<geometry_msgs::msg::PoseStamped> poses;
+  for (int i = 0; i <= 70; ++i) {
+    geometry_msgs::msg::PoseStamped p;
+    p.pose.position.x = 10.0 * i * ux;
+    p.pose.position.y = 10.0 * i * uy;
+    poses.push_back(p);
+  }
+  poses.shrink_to_fit();
+  const int sentinel = static_cast<int>(poses.size()) - 1;
+  // 345 m along, 2 m to the left (left normal is (-uy, ux)).
+  const CursorScan scan =
+    scanForward(poses, 10, at(345.0 * ux - 2.0 * uy, 345.0 * uy + 2.0 * ux));
+  EXPECT_FALSE(scan.done);
+  EXPECT_EQ(scan.segment, 34);
+  EXPECT_NEAR(scan.progress, 5.0, 1e-9);
+  EXPECT_NEAR(scan.segment_distance, 10.0, 1e-9);
+  EXPECT_NEAR(scan.segment_azimuth, heading, 1e-9);
+  EXPECT_NEAR(scan.vehicle_distance * scan.sin_error_azimuth, 2.0, 1e-9);
+  // Overrun past the end of this line is done at the sentinel.
+  const CursorScan past = scanForward(poses, 69, at(704.0 * ux, 704.0 * uy));
+  EXPECT_TRUE(past.done);
+  EXPECT_EQ(past.segment, sentinel);
+}
+
+TEST(ScanForward, TwoPosePlanHasOneSegmentThenIsDone)
+{
+  // A single northbound leg: the smallest traversable plan.
+  std::vector<geometry_msgs::msg::PoseStamped> poses(2);
+  poses[1].pose.position.y = 100.0;
+  poses.shrink_to_fit();
+  const CursorScan on = scanForward(poses, 0, at(1.0, 50.0));
+  EXPECT_FALSE(on.done);
+  EXPECT_EQ(on.segment, 0);
+  EXPECT_NEAR(on.progress, 50.0, 1e-9);
+  EXPECT_NEAR(on.segment_azimuth, M_PI / 2.0, 1e-9);
+  EXPECT_NEAR(on.vehicle_distance * on.sin_error_azimuth, -1.0, 1e-9);   // right of the line
+  const CursorScan past = scanForward(poses, 0, at(0.0, 120.0));
+  EXPECT_TRUE(past.done);
+  EXPECT_EQ(past.segment, 1);
+  // A start beyond the only segment is clamped onto it.
+  EXPECT_EQ(scanForward(poses, 5, at(0.0, 10.0)).segment, 0);
+}
+
 TEST(ScanForward, NonFiniteVehiclePositionIsFlaggedNotDone)
 {
   // NaN/Inf makes `progress < segment_distance` false on every segment, which
