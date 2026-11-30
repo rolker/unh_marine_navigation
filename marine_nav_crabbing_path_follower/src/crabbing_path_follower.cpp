@@ -837,11 +837,14 @@ geometry_msgs::msg::TwistStamped CrabbingPathFollower::computeVelocityCommandsIm
 
   // A NaN/Inf position would make the cursor scan read as "past the end" and
   // stop the boat with no log, and a NaN/Inf orientation would put a NaN yaw
-  // rate on cmd_vel; reject either so the controller server aborts the action
-  // with a message instead.
+  // rate on cmd_vel; reject either with a message instead. A bad vessel
+  // sample can be transient (one bad fix), so this is NoValidControl: with
+  // failure_tolerance > 0 the controller server publishes a zero command and
+  // tries again next cycle; with failure_tolerance 0 it aborts the action.
+  // Nothing in the follower's state has changed yet this cycle.
   if (!isFinitePose(pose_in_plan.pose)) {
     const auto & q = pose_in_plan.pose.orientation;
-    throw nav2_core::ControllerException(
+    throw nav2_core::NoValidControl(
             "CrabbingPathFollower: non-finite vehicle pose: position (" +
             std::to_string(pose_in_plan.pose.position.x) + ", " +
             std::to_string(pose_in_plan.pose.position.y) + "), orientation (" +
