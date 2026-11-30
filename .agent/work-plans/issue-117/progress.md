@@ -349,3 +349,13 @@ Dismissed or already settled: publishing the plan before validation and the zero
 - [ ] (suggestion) Overflow caused only by the vessel sample (a normal plan, vehicle near 1e308, the case in `OverflowingCoordinatesAreFlaggedNotDone`) throws `InvalidPath` and aborts at once, blaming the plan, whereas the owner's policy for a bad vessel sample is `NoValidControl` (ride-through). Throw `NoValidControl` when `scan.segment_distance` is finite (vessel-side overflow) and keep `InvalidPath` for segment overflow. Raised by Claude adversarial, gemini and codex. Pathological input; the failure is a safe abort with a clear message. — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:902`
 - [ ] (suggestion) The comment says `reset(bool)` exists "in every control_toolbox 4.x release (4.1 on)"; it is 4.0 on (4.0.0's `pid_ros.hpp:179`, `reset(bool save_iterm)`). One-word fix, no effect on the build: the follower needs 4.5+ anyway. — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:1136`
 - [ ] (out of scope) A NaN orientation on the plan's final pose now steers the line, but Jazzy's controller server copies `poses.back()` into `end_pose_`, and `SimpleGoalChecker`'s yaw test (`fabs(NaN) <= tol`) is never true, so such a line ends on zero commands and the progress checker aborts it instead of succeeding. This is the same as on `origin/jazzy`; round 3's check aborted it at once with INVALID_PATH. Add it to #119; the new setPlan comment could mention it. — `marine_nav_crabbing_path_follower/include/marine_nav_crabbing_path_follower/path_geometry.hpp:397`
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-11-30 10:10 -05:00
+**By**: Claude Code Agent (claude-fable-5-2)
+**Decided-by**: owner
+**After**: publish
+**Decision**: publish
+
+Asked: "Publish now (push the branch and open the pull request to `jazzy`, `Part of #117`), with F1 and F2 taken in the first fix round after CI's first compile, if there is one?" Owner's answer: "Publish (Recommended)". Round 4's two suggestions (vessel-side overflow should throw `NoValidControl`; the "(4.1 on)" comment should say 4.0) stay open for the first fix round after publish. Also asked whether to post the goal-checker consequence as a comment on issue 119; owner's answer: "Post it (Recommended)". Posted.
