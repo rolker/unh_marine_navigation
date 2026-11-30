@@ -1128,8 +1128,12 @@ geometry_msgs::msg::TwistStamped CrabbingPathFollower::computeVelocityCommandsIm
   // Never put it on cmd_vel. Reset the PID and the slew limiter so a poisoned
   // integral does not make every later cycle fail too, and throw NoValidControl
   // so the controller server's failure_tolerance can ride through one cycle.
+  // reset(false), not reset(): the no-argument PidROS::reset() reads the ROS
+  // parameter <plugin>.pid.save_i_term and keeps the integral when it is true.
+  // reset(bool) exists in every control_toolbox 4.x release (4.1 on); the
+  // AntiWindupStrategy initialize_from_args above already needs 4.5 or later.
   if (!isFiniteTwist(cmd_vel.twist)) {
-    pid_->reset();
+    pid_->reset(false);
     slew_initialized_ = false;
     throw nav2_core::NoValidControl(
             "CrabbingPathFollower: non-finite command (linear.x " +
