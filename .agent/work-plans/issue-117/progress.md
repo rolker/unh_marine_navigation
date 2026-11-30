@@ -1,0 +1,524 @@
+---
+issue: 117
+---
+
+# Issue #117 — Field import: unh_marine_navigation (2026-10-22), crabbing follower end-of-line work from the Ocean Discovery Day demo
+
+## Issue Review
+**Status**: complete
+**When**: 2026-11-30 12:00 -05:00
+**By**: Claude Code Agent (claude-sonnet-5-5)
+
+**Issue**: #117
+
+No comment was posted: this is a dispatched phase whose host owns every push and post; the entry is the review.
+
+### Scope Assessment
+
+**Well-scoped?** Yes — twelve commits (466e7b6 to 32d6aff, 28 files, +4158 -64) in six slices, each a prefix of the field branch in chronological order; I checked the slice list against `git log origin/jazzy..gitcloud/jazzy` in the scratch clone and every commit is covered once, in order. Dependencies run forward only (the cursor scan, then the sentinel fix, then stall wiring that uses `distanceToGo`, then end gate, then past-end steering that needs stall rule 1), so every prefix is self-consistent. Slice 2 (sink and monitor, unwired) adds no behaviour. Each slice is reviewable alone.
+**Right repo?** Yes — all changes are in this repository's packages.
+**Serves**: none (the project keeps no goals or design document; checked for docs/ and PRINCIPLES.md, absent)
+**Design picture?** No change — the end gate, stall abort and past-end steering change what the follower does but not how the packages fit. Two slices change defaults on vessels (slice 4 `stall.enabled`, slice 6 `past_end_speed_factor`), settled as owner decisions at those pull requests.
+**Dependencies**: none on other repositories or issues. The Rolling port of the six Nav2 packages is a separate follow-up; `origin/jazzy` and the local worktree are both at ce1bf0e, so the base is current.
+
+### Principle Alignment
+
+| Principle | Status | Notes |
+|---|---|---|
+| Review before behaviour change on vessels | Watch | Slices 1 and 3 are defect fixes GitHub still has (read past the end of the plan; zero command latched past the end). They are small, need only the pure tests, and can go first. Slices 4 and 6 are behaviour changes on by default with no on-water run; the owner's checkpoint covers the defaults. |
+| Verified by CI only on Jazzy | Watch | No build is possible here. Each pull request's CI result is the only evidence the tests pass, including the new `test_cursor_scan`, `test_stall_monitor`, `test_end_gate`, `test_past_end` and `test_wraps_crabbing_follower` targets. Do not merge on a slice whose CI did not run those targets. |
+| Field history kept | OK | Prefix merges with `jazzy` keep the commits; both sides trial-merge clean per the inventory (no file touched by both). |
+
+### ADR Applicability
+
+| ADR | Triggered | Notes |
+|---|---|---|
+| ADR-0013 (progress timeline) | Yes | Carried `.agent/work-plans/issue-117/` records ride in the pull request, settled for this project. |
+| Others | No | Imports of existing code; no new workspace-level mechanism. |
+
+### Consequences
+
+- Rolling: the merge of `jazzy` into `rolling` brings code still needing the Nav2 and `ament_target_dependencies` port (inventory lists the places); that is the separate follow-up issue, not this one.
+- Slice 5's navigator selection (`task_navigator.cpp`, `run_tasks.xml`) has no test in the field commit; the issue adds a navigator parameters test, which is the only coverage for the empty-`goal_checker_id` assumption read from library messages, not source.
+
+### Recommendations
+
+- At the slice 4 pull request, put the stall defaults in front of the owner with the field evidence: 971 FollowPath aborts, 967 on stall rule 1, cause unidentified, rules 30 s / 10 m progress, 5 s zero command, a slow boat stemming a current may abort its line. Check the boats' `failure_tolerance`, since the stall verdict is thrown every cycle while latched (`crabbing_path_follower.cpp` near line 926).
+- At the slice 6 pull request, put `past_end_speed_factor` 0.5 and `past_end_min_speed_factor` 0.25 in front of the owner; the old behaviour is a zero command (factor 0), and the field report says 72% of the aborts had the cursor on the final segment.
+- In slice 5, state in the pull request description that the goal checker selection rests on the Jazzy controller_server rejecting an empty `goal_checker_id` with two checkers, taken from installed library messages, and make the added navigator test cover the empty-id default.
+- Note in slice 4 the second definition of "at goal" in the follower (recomputed from `getTolerances()` instead of `isGoalReached()`), and that the end gate direction comes from the goal pose yaw (identity gives an east gate), so reviewers can judge both.
+- Each slice's pull request says `Part of #117` and lists the commit hashes it carries, so the six can be matched to the issue's list.
+
+### Actions
+- [ ] At the slice 4 pull request, put the stall defaults in front of the owner with the field evidence: 971 FollowPath aborts, 967 on stall rule 1, cause unidentified, rules 30 s / 10 m progress, 5 s zero command, a slow boat stemming a current may abort its line. Check the boats' `failure_tolerance`, since the stall verdict is thrown every cycle while latched (`crabbing_path_follower.cpp` near line 926).
+- [ ] At the slice 6 pull request, put `past_end_speed_factor` 0.5 and `past_end_min_speed_factor` 0.25 in front of the owner; the old behaviour is a zero command (factor 0), and the field report says 72% of the aborts had the cursor on the final segment.
+- [ ] In slice 5, state in the pull request description that the goal checker selection rests on the Jazzy controller_server rejecting an empty `goal_checker_id` with two checkers, taken from installed library messages, and make the added navigator test cover the empty-id default.
+- [ ] Note in slice 4 the second definition of "at goal" in the follower (recomputed from `getTolerances()` instead of `isGoalReached()`), and that the end gate direction comes from the goal pose yaw (identity gives an east gate), so reviewers can judge both.
+- [ ] Each slice's pull request says `Part of #117` and lists the commit hashes it carries, so the six can be matched to the issue's list.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-11-30 08:36 -05:00
+**By**: Claude Code Agent (claude-fable-5-2)
+**Decided-by**: owner
+**After**: issue-actions
+**Decision**: proceed
+
+Asked: "Accept the issue review and go on to the plan for slice 1 (the cursor scan fix, `466e7b6`), carrying F1 to F5 into the plan as notes for their slices?" Owner's answer: "Proceed (Recommended)". The five actions change nothing in slice 1; they are carried into the plan as notes for slices 4, 5, 6 and for every slice's pull request text.
+
+## Plan Authored
+**Status**: complete
+**When**: 2026-11-30 12:30 -05:00
+**By**: Claude Code Agent (claude-sonnet-5-5)
+**Plan**: `.agent/work-plans/issue-117/plan.md` at `37a93b0`
+
+Six pull requests, one per slice, each a --no-ff merge of a field prefix with jazzy (merge-commit merge, which merge_pr.sh does by default via --merge). Part 1 is detailed: fetch 466e7b6 from the scratch clone, merge it, review the diff as a draft, small follow-ups for defects, CI on Jazzy as the gate, plus a local g++/gtest run of test_cursor_scan (header-only geometry_msgs dependency, read not built). Parts 2 to 6 are short paragraphs with the owner-checkpoint notes.
+
+## Plan Review
+**Status**: complete
+**When**: 2026-11-30 08:39 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: ready
+
+**Issue**: #117 — Field import: unh_marine_navigation (2026-10-22), crabbing follower end-of-line work from the Ocean Discovery Day demo
+**Plan**: `.agent/work-plans/issue-117/plan.md` at `37a93b0`
+**Branch**: `feature/issue-117`
+
+Repository: rolker/unh_marine_navigation. Checked against the field commit `466e7b6` in the scratch clone, `origin/jazzy` (`ce1bf0e`), `.github/workflows/ci.yml` and `merge_pr.sh`.
+
+### Evaluation
+
+| Dimension | Verdict | Notes |
+|---|---|---|
+| Scope | Good | Part 1 is one field commit (5 files, +286 -38) plus small follow-ups; parts 2 to 6 deliberately left for re-planning. |
+| Issue alignment | Good | Six slices match the issue's list in order. All five issue-review actions are carried into the part notes (4, 5, 6) and the pull request text (`Part of #117`, commit hashes). Serves: "none (the project keeps no goals or design document)" — accepted, the project keeps neither. |
+| File targeting | Good | The five files are exactly those of `466e7b6`; `60e4063` is an ancestor of `jazzy` and `git diff 60e4063 origin/jazzy -- marine_nav_crabbing_path_follower` is empty, so the merge is clean as claimed. Fetch by hash from the scratch clone works (tried in the scratchpad). One count wrong (finding 1). |
+| Consequences | Good | Part 3 (latch) on the same code and the Rolling Nav2 port are named. The draft-review list in step 3 covers the real risks: zero-length segments (`atan2(0,0)` is 0, no division in `scanForward`), sentinel equal to `segment_count` as the old early return expects, `%d` matches `int current_segment_`. |
+| Principle alignment | Needs work | "Test what breaks": the plan says honestly that the new test cannot be run against the old in-line loop. One verification claim cannot be met as written (finding 2). |
+| ADR compliance | Good | ADR-0013 records ride in the pull request, as settled. No other ADR triggered. |
+| ROS conventions | Good | No topic, QoS or parameter change in part 1; the new gtest target mirrors `test_path_geometry`. |
+
+### Findings
+
+1. **[File targeting]** (low) — The plan says `test_cursor_scan.cpp` has "13 pure cases"; the field file has 8 `TEST` cases (one of them loops over four overrun positions and two clamped starts). Correct the count so the draft review and the pull request text describe the file that is there.
+2. **[Principle alignment]** (medium) — Step 6 says to "confirm CI shows no new finding" from the copyright, cpplint and uncrustify suites, but the Jazzy job's Test step runs `colcon test ... --ctest-args -LE linter --pytest-args -m "not linter"` (linters excluded until #98), so CI never runs those suites and cannot show that. Either drop the claim and say linters are not checked on this pull request (tracked by #98), or name a local lint run of the changed files as the check. Likewise make "CI ran the `test_cursor_scan` target" concrete: the Test step's `console_direct+` output lists the gtest's results.
+
+### Summary
+
+The plan is sound for part 1: the merge is clean, the commit is fetchable by hash, the merge-commit merge is what `merge_pr.sh` does (`--merge`, line 2253), and the draft-review checklist targets the right risks. Two small corrections to the verification text; neither blocks implementation.
+
+### Recommended Actions
+
+- [ ] Correct "13 pure cases" to 8 `TEST` cases in the plan and in the pull request text.
+- [ ] Replace the step 6 linter claim: CI excludes the linter label (#98), so either say linters are not checked here or run them locally on the changed files; and say the `test_cursor_scan` check is read from the Jazzy Test step's output.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-11-30 08:40 -05:00
+**By**: Claude Code Agent (claude-fable-5-2)
+**Decided-by**: owner
+**After**: plan
+**Decision**: proceed
+
+Asked: "Proceed to implementation with F1 and F2 given to the implementer as corrections (8 test cases; linters not checked by CI, test result read from the Jazzy Test step's output), or send the plan back for a rewrite first?" Owner's answer: "Proceed (Recommended)". The plan file keeps its two sentences as written; the corrections are quoted in the implement handoff: `test_cursor_scan.cpp` has 8 `TEST` cases, not 13; CI excludes the linter label (#98), so linters are not checked on this pull request, and the `test_cursor_scan` result is read from the Jazzy Test step's output.
+
+## Implementation
+**Status**: complete
+**When**: 2026-11-30 08:44 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Branch**: feature/issue-117 at `f3b246c`
+
+Part 1 only (field commit `466e7b6`).
+
+- Merged `466e7b6` with `git merge --no-ff` (merge commit `f3b246c`), fetched by hash from the scratch clone; no remote added. Clean merge, 5 files: `CMakeLists.txt` (new `test_cursor_scan` target, mirrors `test_path_geometry`), `path_geometry.hpp` (`CursorScan`, `scanForward()`), `crabbing_path_follower.h` (`computeVelocityCommandsImpl` declaration), `crabbing_path_follower.cpp` (uses `scanForward`; logging wrapper that rethrows), `test/test_cursor_scan.cpp` (new, 8 `TEST` cases).
+- Draft review, no follow-up commit:
+  - `scanForward` never indexes past `poses[last]`; done sentinel is `poses.size()-1`, equal to the follower's `segment_count` early return; 0 and 1 pose plans are done; the loop advances every iteration, so it is bounded. No division by `segment_distance` anywhere.
+  - Math matches the removed loop (`progress = vehicle_distance*cos(error)`, same azimuth signs; the old `AngleRadians` subtraction only wraps, which sin/cos do not see). `cos_error_azimuth` local removal is harmless.
+  - Wrapper: catches `std::exception`, logs, `throw;` (nothing swallowed); `%d` for `int current_segment_`, `%zu` for `size()`.
+  - A done scan returns a zero `cmd_vel` and the cursor stays on the sentinel (the latch part 3 changes); expected, not a part 1 defect.
+  - The tests pin the overrun (`VehiclePastTheEndIsDoneAtTheSentinelWithoutReadingBeyondIt`, with `shrink_to_fit` so the old read would be past the allocation). They cannot run against the old in-line loop. Coincident poses are not tested.
+  - Pre-existing defect, kept as in the old loop, not fixed here: a zero-length segment (two equal consecutive poses) gets azimuth `atan2(0,0)=0` (east). On a line not heading east, a boat past the duplicate projects negative on it, so the cursor sticks there: not done, and cross-track is measured against an east line. Probed in the scratchpad: westbound `100,50,0,0` at x=-50 gives segment 2, not done, progress -50; `100,50,50,0` at x=10 sticks on segment 1. Eastbound is unaffected. The later field commits do not change this. Proposed to the host as a separate issue.
+- Local check (extra, not the gate): standalone `g++ -std=c++17` build of `test_cursor_scan.cpp` against `/opt/ros/rolling/include` headers and `-lgtest -pthread`: `[  PASSED  ] 8 tests.` Scratch files removed.
+- Local linters (Rolling `ament_*`; CI does not run them, #98): copyright notice missing in the new test (package-wide, as before). cpplint flags `build/include_order` for `<gtest/gtest.h>` after the C++ headers in the test. uncrustify wants `for (;; )` in `scanForward` (the old header was clean). These are minor field-code nits, reported and not reformatted. The field commit message's "adds no finding of its own" is therefore not quite true under Rolling's linters.
+- No Jazzy build here and no colcon build of the follower (not ported to Rolling). The `test_cursor_scan` result has to be read from the Jazzy Test step after the host pushes.
+
+## Local Review (Pre-Push)
+**Status**: complete
+**When**: 2026-11-30 08:47 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: changes-requested
+
+**Branch**: feature/issue-117 at `c6c6a66`
+**Base**: origin/jazzy
+**Depth**: Deep (reason: 567 changed lines; vessel controller code)
+**Must-fix**: 1 | **Suggestions**: 5
+**Round**: 1 | **Ship**: continue — round 1: 1 must-fix; first round always re-reviews after fixes
+
+Part 1 only (field commit `466e7b6` via merge `f3b246c`). The out-of-bounds read is fixed: `scanForward` never indexes past `poses[last]`, the done sentinel equals the follower's `segment_count` early return (`==` at `crabbing_path_follower.cpp:787`), `p1`/`p2` are read only after the done check, and the math matches the removed loop. Specialists: static analysis (cppcheck clean; ament_cpplint/ament_uncrustify run locally on Rolling), governance, plan drift, Claude adversarial, cross-model gemini + codex (both complete). Not run: no colcon build or test of this package (Jazzy cannot be built here; the package does not build on Rolling); Jazzy CI is the build/test check. The implementer's standalone g++/gtest run of `test_cursor_scan` (8 passed) was not repeated.
+
+### Findings
+- [x] (must-fix) A non-finite vehicle position (NaN/Inf) makes `progress < segment_distance` false on every segment, so the scan reports done and the follower latches the sentinel and returns zero commands with no log; before this change the same input crashed and aborted the action, now it is a silent stop. Decide the handling (e.g. reject non-finite input before the scan and throw a nav2_core::ControllerException with a clear message, not advance and compute NaN commands) and add a test. Raised by Claude adversarial, gemini and codex independently. — `marine_nav_crabbing_path_follower/include/marine_nav_crabbing_path_follower/path_geometry.hpp:416`
+- [x] (suggestion) The bool return of `nav2_util::transformPoseInTargetFrame` is ignored (pre-existing); on failure `pose_in_plan` stays (0,0), and if the map origin projects past the end of the line the scan now latches done. Check it and throw `nav2_core::ControllerTFError`. — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:808`
+- [x] (suggestion) The wrapper logs at ERROR, unthrottled, for every `std::exception`, including `nav2_core::ControllerException`s that the controller_server already logs and may retry under `failure_tolerance`; none are thrown in part 1, but part 4's stall verdict is thrown every cycle while latched. Rethrow nav2_core exceptions without the ERROR line (or throttle it), keep it for unexpected ones. — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:749`
+- [x] (suggestion) Tests pin the overrun through result values only (`shrink_to_fit` does not make the old read detectable) and use eastbound lines only. Add `_GLIBCXX_ASSERTIONS` (or ASan) to the `test_cursor_scan` target, and cases for a non-east line, a 2-pose plan and non-finite input. — `marine_nav_crabbing_path_follower/test/test_cursor_scan.cpp:76`
+- [x] (suggestion) The docstring says "the cursor only moves forward", but a start at or past the sentinel is clamped back to `last - 1` and can return not-done (pinned by the test at lines 90-92). Unreachable from the follower today (it returns at the sentinel first); either return done for `start_segment >= last` or document the clamp as a rewind. — `marine_nav_crabbing_path_follower/include/marine_nav_crabbing_path_follower/path_geometry.hpp:399`
+- [x] (suggestion) Confirmed: Rolling's ament linters report on the new code (no copyright notice in the test, cpplint `build/include_order` at line 14, uncrustify `for (;; )`); CI excludes linters (#98), and the field commit message's "adds no finding of its own" is not accurate. Say so in the pull request text; no reformat. — `marine_nav_crabbing_path_follower/test/test_cursor_scan.cpp:14` (deferred: no code change; handled by the host's pull request text (linter findings, CI excludes linters per #98))
+- [x] (out of scope) Confirmed pre-existing: a zero-length segment (repeated pose) gets azimuth atan2(0,0)=0 and can trap the cursor on any line not heading east (gemini, codex). Codex adds a consequence: a repeated first pose with increasing stamps gives target speed 0 and can stall before the first leg. File as the separate issue already proposed. — `marine_nav_crabbing_path_follower/include/marine_nav_crabbing_path_follower/path_geometry.hpp:406` (deferred: pre-existing; proposed as a separate issue (text in the Implementation entry); codex's speed-0 consequence confirmed by reading crabbing_path_follower.cpp:1002-1008)
+- [x] (out of scope) The done path's zero command is new on the water (the old code always crashed first): if the goal checker is not satisfied when the scan reports done, the boat drifts on zero commands until the progress checker aborts. The latch is part 3 (`a7f3dbd`); consider a once-per-plan INFO log when done is reached. — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:853` (deferred: the done latch is part 3 (a7f3dbd); note for part 3's plan: zero command on done and a once-per-plan INFO log)
+
+## Implementation
+**Status**: complete
+**When**: 2026-11-30 08:51 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**Branch**: feature/issue-117 at `f1064b3`
+**Addressed**: Local Review (Pre-Push) at `c6c6a66` (2026-11-30 08:47 -05:00)
+**Commits**: 78ebf45, 66fe969, 8d06497, 2dbcab5, 351e404, f1064b3 (deferrals)
+
+### Actions
+- [x] (must-fix) Non-finite vehicle position read as a silent done: `scanForward` stops and sets the new `CursorScan::non_finite_input` (never `done`) for a NaN/Inf vehicle or segment end point (`isFinitePoint` helper); the follower throws `nav2_core::ControllerException` for a non-finite vehicle position before the scan and `nav2_core::InvalidPath` if the scan flags a plan pose; two tests — `path_geometry.hpp:361-445`, `crabbing_path_follower.cpp` (78ebf45)
+- [x] (suggestion) Ignored bool of `nav2_util::transformPoseInTargetFrame`: now throws `nav2_core::ControllerTFError` naming both frames — `crabbing_path_follower.cpp:813` (66fe969)
+- [x] (suggestion) Wrapper ERROR for every exception: `nav2_core::ControllerException` is rethrown without the context line; unexpected `std::exception`s keep it — `crabbing_path_follower.cpp:749` (8d06497)
+- [x] (suggestion) Tests: 135-degree line, 2-pose plan (non-finite cases in 78ebf45); `target_compile_definitions(test_cursor_scan PRIVATE _GLIBCXX_ASSERTIONS)` — `test/test_cursor_scan.cpp`, `CMakeLists.txt:82` (2dbcab5)
+- [x] (suggestion) Docstring vs clamp: documented that the start clamp can move a start at or past the sentinel back to the last segment; behaviour and test unchanged — `path_geometry.hpp:383` (351e404)
+- [x] (suggestion) Linter note — `test/test_cursor_scan.cpp:14` (deferred: no code change; handled by the host's pull request text)
+- [x] (out of scope) Zero-length segment — `path_geometry.hpp:406` (deferred: pre-existing, proposed issue below; codex's consequence confirmed by reading `crabbing_path_follower.cpp:1002-1008`: `target_speed = segment_distance / dt` is 0 for a repeated pose with increasing stamps)
+- [x] (out of scope) Zero command / INFO log on done — `crabbing_path_follower.cpp:853` (deferred: the latch is part 3, `a7f3dbd`; note for its plan)
+
+### Verification
+- Nav2 API checked against the `jazzy` branch of navigation2 (`origin/jazzy` at `c704655` in `~/project11/rolling/underlay/src/navigation2`): `nav2_core/controller_exceptions.hpp` defines `ControllerException`, `ControllerTFError`, `InvalidPath`; `nav2_util::transformPoseInTargetFrame` returns `bool`; `Costmap2DROS::getGlobalFrameID()` returns `std::string`; the controller server catches each class (TF_ERROR, INVALID_PATH, UNKNOWN).
+- Standalone `test_cursor_scan` (g++ -std=c++17 -Wall -Wextra -D_GLIBCXX_ASSERTIONS, Rolling message headers): `[  PASSED  ] 12 tests.`
+- NOT compiled: `crabbing_path_follower.cpp` (no Jazzy and no Nav2 on this machine). Jazzy CI after the host's push is the check.
+
+### Proposed issue (finding 7)
+**Title**: crabbing follower: zero-length plan segment (repeated pose) traps the cursor and can zero the target speed
+**Body**: A repeated pose gives a zero-length segment. `scanForward` computes its azimuth as `atan2(0, 0) = 0` (east), so on a line not heading east the along-track `progress` is measured against the wrong direction and the cursor can stay on that segment. If the repeated pose is the first one and the poses carry increasing stamps, the follower derives `target_speed = segment_distance / dt = 0` (`crabbing_path_follower.cpp`, trajectory-speed block) and the boat can stall before the first leg. Pre-existing (in the in-line scan before field commit 466e7b6). Fix candidates: skip zero-length segments in the scan, or drop repeated poses in `setPlan`; add a test for each heading.
+
+### Note for part 3's plan (finding 8)
+With the done latch (`a7f3dbd`) the zero command on done is new on the water: if the goal checker is not satisfied when the scan reports done, the boat drifts on zero commands until the progress checker aborts. Consider a once-per-plan INFO log when done is reached.
+
+## Local Review (Pre-Push)
+**Status**: complete
+**When**: 2026-11-30 08:58 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**Branch**: feature/issue-117 at `bb60c0d`
+**Base**: origin/jazzy
+**Depth**: Deep (reason: 725 changed lines; vessel controller code; whole-diff classification at round 2)
+**Must-fix**: 0 | **Suggestions**: 2
+**Round**: 2 | **Ship**: recommended — no must-fix findings; remaining suggestions can be applied or tracked
+
+Round 1's must-fix and suggestions are addressed by 78ebf45, 66fe969, 8d06497, 2dbcab5, 351e404. Compile read against navigation2 `origin/jazzy`: `nav2_core/controller_exceptions.hpp` has `ControllerException`, `ControllerTFError`, `InvalidPath` (explicit `std::string` ctors); `nav2_util::transformPoseInTargetFrame` returns `bool`; `computeVelocityCommandsImpl` declaration matches its definition; catch order derived-before-base; `<string>` included for `std::to_string`; `isFinitePoint`/`scanForward` used inside their namespace. No compile error found; Jazzy CI is still the first compile of the .cpp. Jazzy `controller_server.cpp` catches every class thrown (lines 552-614). Ran: standalone `test_cursor_scan` (g++ -std=c++17 -Wall -Wextra -D_GLIBCXX_ASSERTIONS, Rolling message headers): 12 passed, no warnings; Claude adversarial (fresh subagent); cross-model gemini + codex (both complete). Not run: colcon build/test (no Jazzy here; package does not build on Rolling); linters (deferred, #98).
+
+Notes for the pull request text (behaviour, not findings): a failed pose transform now aborts the action with TF_ERROR instead of steering from (0,0) (pose is normally already in the global frame, so low risk); a non-finite vehicle position aborts at once as UNKNOWN (plain `ControllerException`); throwing `NoValidControl` instead would let `failure_tolerance` ride through a single bad sample — the owner's call.
+
+### Findings
+- [x] (suggestion) The plan-pose finiteness check only covers poses the scan reaches; with look-ahead enabled (`lookahead_distance`/`lookahead_time` > 0, default off) a NaN pose ahead reaches `lookaheadSegmentAzimuth` -> `base_heading` -> NaN `angular.z` on `cmd_vel`; a NaN orientation in `pose_in_plan` does the same (only x/y are checked). Pre-existing; raised by Claude adversarial, gemini and codex. Validate every plan pose once in `setPlan` (throw `nav2_core::InvalidPath`) and/or check the command is finite before returning. — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:1000`
+- [x] (suggestion) Wrapper comment says the controller server "may retry under failure_tolerance" for any `ControllerException`; in Jazzy only `NoValidControl` gets that (controller_server.cpp:675); `ControllerTFError`, `InvalidPath` and the base class abort at once. Correct the comment. — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:752`
+- [x] (out of scope) Zero-length segment (repeated pose) traps the cursor with an east azimuth; re-raised as must-fix by gemini and codex. Already deferred to the separate issue proposed in the Implementation entry. — `marine_nav_crabbing_path_follower/include/marine_nav_crabbing_path_follower/path_geometry.hpp:438` (deferred: pre-existing; the zero-length-segment issue is opened (Checkpoint 2026-11-30 09:14))
+- [x] (out of scope) No controller-level test of the overrun -> zero twist -> sentinel early return, or of the three new throws (gemini, codex); the package has no `computeVelocityCommands` harness in part 1 (`test_wraps_crabbing_follower` arrives with slice 5). Consider adding the case there. — `marine_nav_crabbing_path_follower/test/test_cursor_scan.cpp:76` (deferred: no computeVelocityCommands harness in part 1; the throws' helpers are covered by pure tests here, the controller-level case belongs with test_wraps_crabbing_follower in slice 5)
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-11-30 09:14 -05:00
+**By**: Claude Code Agent (claude-fable-5-2)
+**Decided-by**: owner
+**After**: publish
+**Decision**: address
+
+Asked whether to fix F2 (the wrong wrapper comment) before publishing and leave F1 (plan-wide and command finiteness) to an issue, with the note that a non-finite vessel position now aborts the line at once where `NoValidControl` would let `failure_tolerance` ride through one bad sample. Owner's answer, verbatim: "2 and also address the non-finite vessel position item to make this all more robust" (option 2 was "Fix F1 and F2 first"). Host's reading of the second half: throw `nav2_core::NoValidControl` for a non-finite vessel position, so one bad sample does not abort the line. To address: F1 (validate every plan pose in `setPlan`, check the vessel pose's orientation, check the command is finite before returning), F2 (correct the comment), and the `NoValidControl` change.
+
+Asked whether to open two issues; owner's answer: "Open both (Recommended)". The zero-length-segment issue is opened. The non-finite one is not opened, because his first answer has it fixed in this slice.
+
+## Implementation
+**Status**: complete
+**When**: 2026-11-30 09:19 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**Branch**: feature/issue-117 at `e741ba9`
+**Addressed**: Local Review (Pre-Push) at `bb60c0d` (2026-11-30 08:58 -05:00), with the owner's addition from the Checkpoint of 2026-11-30 09:14
+**Commits**: ae9b65d, d882226, b2dcc39 (F1), f010ac0 (F2), e741ba9 (owner's addition)
+
+### Actions
+- [x] (suggestion) F1, plan and command finiteness, in three commits. ae9b65d: `setPlan` checks every plan pose (x/y and all four quaternion components) before the cursor or the stored plan change, and throws `nav2_core::InvalidPath` naming the pose index; helpers `isFinitePose` and `firstNonFinitePose` in `path_geometry.hpp`. d882226: the vessel pose check covers orientation as well as x/y (`isFinitePose`), and the message prints both. b2dcc39: before returning, `isFiniteTwist(cmd_vel.twist)`; if any component is NaN/Inf, reset the PID and the slew limiter and throw `nav2_core::NoValidControl`. Tests: `PlanValidation` (2) and `CommandValidation` (1) in `test_cursor_scan.cpp`. — `crabbing_path_follower.cpp` setPlan, vessel check, end of `computeVelocityCommandsImpl`
+- [x] (suggestion) F2: wrapper comment corrected. Only `NoValidControl` may be ridden through under `failure_tolerance`; every other class aborts at once. — `crabbing_path_follower.cpp:764` (f010ac0)
+- [x] Owner's addition: a non-finite vessel pose (position or orientation) now throws `nav2_core::NoValidControl` instead of the base `ControllerException`. A non-finite plan pose stays `InvalidPath`. — `crabbing_path_follower.cpp` vessel check (e741ba9)
+- [x] (out of scope) Zero-length segment — `path_geometry.hpp:438` (deferred: pre-existing; the issue was opened at the Checkpoint of 2026-11-30 09:14)
+- [x] (out of scope) No controller-level test of the throws — `test_cursor_scan.cpp:76` (deferred: part 1 has no `computeVelocityCommands` harness; the helpers behind the throws have pure tests here, and the controller-level case belongs with `test_wraps_crabbing_follower` in slice 5)
+
+### What the operator sees (navigation2 `origin/jazzy` at `c704655`, `nav2_controller/src/controller_server.cpp`)
+- **Non-finite plan pose** (`setPlan` throws `InvalidPath`): `setPlan` is called from `setPlannerPath` when the goal starts (line 497) and from `updateGlobalPath` when a new path pre-empts it (line 767). Both calls are inside `computeControl`'s try block. The result is an ERROR log with our message ("non-finite position or orientation in plan pose N of M"), a zero velocity, and the follow_path action aborted with `INVALID_PATH` (lines 587-593). `setPlannerPath` throws before it stores `end_pose_`/`current_path_`. Under the avoidance decorator the same `InvalidPath` comes out of its `computeVelocityCommands`, which calls the inner `setPlan` every cycle. It is not a `NoValidControl`, so it also aborts with `INVALID_PATH`.
+- **Non-finite vessel pose, or non-finite command** (`NoValidControl`): `computeAndPublishVelocity` catches `NoValidControl` and no other class (line 675). If `failure_tolerance > 0` or `== -1`: a WARN with our message, a zero twist published for that cycle, and the next cycle tries again. `PatienceExceeded` aborts the action (`PATIENCE_EXCEEDED`) once more than `failure_tolerance` seconds have passed since the last valid command, and `-1` never aborts. Otherwise it rethrows: an ERROR, a zero velocity, and the action aborted with `NO_VALID_CONTROL` (lines 566-572).
+- **`failure_tolerance` default**: Jazzy declares it as `0.0` (line 65). With 0 or unset, the change has no ride-through effect: a bad vessel sample still aborts the line at once, as before, and only the result code changes from `UNKNOWN` to `NO_VALID_CONTROL`. On this machine both configs that load the crabbing follower already set `failure_tolerance: 0.3` (`~/project11/rolling/platforms/src/ben_project11/config/nav2_params.yaml:44`, `.../vrx_project11/config/nav2_params.yaml:35`). At 10 Hz that rides through about two consecutive bad samples, then `PATIENCE_EXCEEDED`. The echoboats' and other field configs are not on this machine and were not checked; a boat whose config leaves it unset needs `failure_tolerance` > 0 for the change to take effect.
+- **Why `NoValidControl` for a non-finite command**: once the plan and the vessel pose are checked, a NaN command means an internal fault, such as a NaN PID or regulator output. That fits "no valid control this cycle". The PID and slew limiter are reset before the throw, so a poisoned integral does not fail every later cycle and a ride-through can recover. If the fault persists, `PatienceExceeded` still aborts after the tolerance. In every case the boat gets zero commands rather than NaN. I found no reason in the code to choose another class.
+
+### Verification
+- Class names, headers and signatures were read against navigation2 `origin/jazzy` (`c704655`). `nav2_core/controller_exceptions.hpp` defines `NoValidControl` and `InvalidPath`, each with an `explicit` `std::string` constructor, and it is already included. `nav2_core::Controller::setPlan(const nav_msgs::msg::Path &)` is unchanged. The new helpers use `geometry_msgs/msg/pose.hpp` and `twist.hpp`, both now included in `path_geometry.hpp`.
+- Standalone `test_cursor_scan` (g++ -std=c++17 -Wall -Wextra -D_GLIBCXX_ASSERTIONS, Rolling message headers, output in the scratchpad): `[  PASSED  ] 15 tests.`, no warnings.
+- **Not compiled**: `crabbing_path_follower.cpp`, which holds the `setPlan` check, the vessel check, the command check and the comment (no Jazzy and no Nav2 on this machine; the package does not build on Rolling). Jazzy CI after the host's push is its first compile. No colcon build/test and no linters were run (#98).
+
+## Local Review (Pre-Push)
+**Status**: complete
+**When**: 2026-11-30 09:27 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**Branch**: feature/issue-117 at `feea679`
+**Base**: origin/jazzy
+**Depth**: Deep (reason: whole-diff classification at round 3, 922 changed lines incl. records; vessel controller code)
+**Must-fix**: 0 | **Suggestions**: 3
+**Round**: 3 | **Ship**: recommended — no must-fix findings; remaining suggestions can be applied or tracked
+
+Round 2's F1/F2 and the owner's addition are addressed by ae9b65d, d882226, b2dcc39, f010ac0, e741ba9, and they are correct as written. Compile read against navigation2 `origin/jazzy`: `NoValidControl` and `InvalidPath` exist with `explicit std::string` constructors; `path_geometry.hpp` includes `pose.hpp`/`twist.hpp`; `pid_->reset()` is already used at cpp:920. No compile error found; Jazzy CI is still the first compile of the .cpp. Caller paths: Jazzy `computeControl` calls `setPlannerPath` (new goal, and `updateGlobalPath` on pre-emption) inside its try block, and `setPlan` throws before `end_pose_`/`current_path_` are stored; the follower throws before touching `current_segment_`, `last_goal_` or `global_plan_`. The decorator's per-cycle `setPlan(reshaped)` stays finite (stations from `resampleStations`, `setRPY` orientations, and a NaN robot position only picks station 0 in `planCorridorOffsets`), so a NaN vessel pose still reaches the follower's `NoValidControl` and is not turned into an `INVALID_PATH`. The command check only runs on a non-finite twist; NaN propagates through `std::max`/`std::clamp` to both components, so it is caught. Zero quaternions are finite and pass. No BT branches on the follow_path error code, so `UNKNOWN` -> `NO_VALID_CONTROL` changes nothing there.
+
+Ran: standalone `test_cursor_scan` (g++ -std=c++17 -Wall -Wextra -D_GLIBCXX_ASSERTIONS, Rolling message headers): 15 passed; `test_path_geometry` 23 passed and `test_plan_cursor` 10 passed (they include the changed header); cppcheck 2.19 clean on the .cpp and header; a tf2 check showing `adjustPathOrientations`' axis-angle quaternion is NaN for exact east/west legs (finding 4); Claude adversarial (fresh subagent); cross-model gemini + codex (both complete). Not run: colcon build/test (no Jazzy here); linters (#98).
+
+Dismissed: publishing the path before validation (Claude, gemini, codex) — the topic is `received_global_plan`, and showing the rejected plan helps diagnose it. A zero vessel quaternion giving a yaw of 0 (gemini, codex) — the vessel pose comes from TF, which rejects denormalised quaternions. Re-raised and already deferred: the zero-length segment (#118, gemini), the done latch (part 3, codex), and controller-level tests (slice 5, gemini).
+
+### Findings
+- [x] (suggestion) Add a test for an all-zero quaternion. Today `straightLine` and the `good` pose use w=1, so nothing locks in the requirement that `isFinitePose`/`firstNonFinitePose` accept a zero quaternion; add one `EXPECT_TRUE` and one `-1` check. — `marine_nav_crabbing_path_follower/test/test_cursor_scan.cpp:249`
+- [x] (suggestion) `pid_->reset()` keeps the integral when the ROS parameter `pid.save_i_term` is true (PidROS reads it in `initialize_from_ros_parameters`). The comment's claim that a poisoned integral is cleared then fails. Use `pid_->reset(false)` if Jazzy's PidROS has it; otherwise soften the comment. Not reachable with today's finite, clamped inputs. — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:1129`
+- [x] (suggestion) Finite but huge coordinates (|x| ~ 1e308) overflow `segment_distance`/`progress` to Inf, and the scan reports done with a finite zero command (gemini, codex). Set `non_finite_input` when the derived values are not finite. Cheap, and it closes the last silent-done path. — `marine_nav_crabbing_path_follower/include/marine_nav_crabbing_path_follower/path_geometry.hpp:473`
+- [x] (out of scope) `marine_nav_utilities::adjustPathOrientations` (used by the BT's `FixPathOrientations` on `{goals}`) builds `tf2::Quaternion(x_axis.cross(dir), theta)`, which is NaN (x,y,z) for an exactly east or west leg whose input orientation was invalid, for example a zero quaternion. Smac copies the goal orientation into the plan only when start and goal share a cell (smac_planner_hybrid.cpp:429-432). In that corner the new `setPlan` check now aborts with `INVALID_PATH`; before, the orientation was ignored. Pre-existing; open an issue to use atan2/`setRPY` there. — `marine_nav_utilities/src/utilities.cpp:70`
+- [x] (out of scope) `AvoidanceController::setPlan` stores `nominal_plan_`, clears `prev_offsets_` and restores the speed limit before `primary_->setPlan` can throw `InvalidPath`. This is harmless today because the server terminates the action and the next goal's `setPlan` overwrites the state, but validating first (or assigning after) would keep the decorator consistent. — `marine_nav_avoidance_controller/src/avoidance_controller.cpp:337` (deferred: opened as rolker/unh_marine_navigation#120 at the Checkpoint of 2026-11-30 09:46; outside this follower)
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-11-30 09:46 -05:00
+**By**: Claude Code Agent (claude-fable-5-2)
+**Decided-by**: owner
+**After**: publish
+**Decision**: address
+
+Asked: "Narrow the plan check to what the follower actually reads (so F1 cannot abort a line that worked before), fix F2 to F4, and review once more before publishing?" Owner's answer: "Fix F1 to F4, then publish (Recommended)". To address: F1, the `setPlan` check rejects a non-finite orientation in a plan pose, which the follower did not read before, and `adjustPathOrientations` can produce one for an exactly east or west leg, so narrow the plan check to what the follower reads; F2, a test that a zero quaternion is accepted; F3, `pid_->reset()` keeps the integral when `pid.save_i_term` is true; F4, finite but huge coordinates overflow to Inf and the scan reports done.
+
+Asked whether to open two issues (the NaN quaternion in `adjustPathOrientations`, the avoidance decorator's `setPlan` ordering); owner's answer: "Open both (Recommended)". Both opened.
+
+## Implementation
+**Status**: complete
+**When**: 2026-11-30 09:51 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**Branch**: feature/issue-117 at `8aa5551`
+**Addressed**: Local Review (Pre-Push) at `feea679` (2026-11-30 09:27 -05:00), as decided at the Checkpoint of 2026-11-30 09:46 (F1 to F4)
+**Commits**: cd5de3a (F1), bce059c (F2), f776e49 (F3), 83da116 (F4), 8aa5551 (deferral)
+
+### Actions
+- [x] F1 (out of scope finding 4 plus the owner's decision): `setPlan` now checks only the x/y position of each plan pose (`firstNonFinitePosition`, replacing `firstNonFinitePose`); a NaN plan orientation no longer aborts with `INVALID_PATH`. The root cause in `adjustPathOrientations` is #119. The vessel check (`isFinitePose`, position and orientation, `NoValidControl`) is unchanged. Tests: `PlanValidation.EveryPosePositionIsChecked`, and `PlanValidation.NonFinitePlanOrientationWithFinitePositionIsAccepted` (NaN quaternion and NaN z with finite x/y accepted, with the reason in a comment). — `path_geometry.hpp` `firstNonFinitePosition`, `crabbing_path_follower.cpp` setPlan (cd5de3a)
+- [x] F2 (suggestion): `PlanValidation.ZeroQuaternionIsFiniteAndAccepted`: `isFinitePose` accepts an all-zero quaternion, and `firstNonFinitePosition` returns -1 for a plan with one. — `test_cursor_scan.cpp` (bce059c)
+- [x] F3 (suggestion): the non-finite-command path calls `pid_->reset(false)`, which clears the integral whatever `pid.save_i_term` says; the staleness reset still calls `reset()` and honours the parameter. Comment says why. — `crabbing_path_follower.cpp` command check (f776e49)
+- [x] F4 (suggestion): `scanForward` sets `non_finite_input` when `segment_distance`, `vehicle_distance`, `progress` or `sin_error_azimuth` is not finite (huge finite coordinates overflowing). The follower's throw there (`InvalidPath`) is now reachable for that case, so its comment and message say so and the message prints the vehicle position. Test: `ScanForward.OverflowingCoordinatesAreFlaggedNotDone` (an Inf-length segment, and a vehicle at (1.5e308, 1.5e308) that used to scan to done). — `path_geometry.hpp` scanForward (83da116)
+- [x] (out of scope) `adjustPathOrientations` NaN quaternion — `marine_nav_utilities/src/utilities.cpp:70` (opened as #119; this branch's side answered by F1)
+- [x] (out of scope) Avoidance decorator `setPlan` ordering — `avoidance_controller.cpp:337` (deferred: opened as #120)
+
+### What the follower reads from a plan pose (evidence for F1)
+Every use of `global_plan_.poses` / the `path.poses` passed to `setPlan` in `crabbing_path_follower.cpp` and `path_geometry.hpp`:
+- `pose.position.x/y`: `setPlan` goal-move test (`poses.back()`), `mapCursorToNewPath`, the back-step `alongTrackProjection`, `scanForward`, `lookaheadPoint` / `lookaheadSegmentAzimuth` (base heading), `circumscribedRadius` (curvature regulator), and the visualization markers.
+- `pose.position.z`: interpolated by `lookaheadPoint` into `la_point`/`foot_point`/`half_point`, but consumed by nothing (`circumscribedRadius` uses x/y); copied into marker points (display only). Not a control input, not checked.
+- `header.stamp` of the current segment's two poses (`p1`, `p2`): segment speed. `header.frame_id` of `poses.front()`: marker frame.
+- `pose.orientation`: read nowhere. The plan is also republished whole on `received_global_plan`, untouched. The follower gives nothing back to the avoidance decorator but the command (the decorator calls only `setPlan`, `computeVelocityCommands`, `setSpeedLimit` and lifecycle methods on it), and it does not use the `goal_checker` pointer. The goal checker's goal comes from the controller server (`end_pose_ = path.poses.back()`, navigation2 `origin/jazzy` `controller_server.cpp:635`), not from the follower, so the follower's check never protected it; that is unchanged from before this branch. The old `isFinitePose` comment claiming the goal checker reason was corrected.
+
+### PidROS API (F3)
+Read from ros-controls/control_toolbox on GitHub (no local Jazzy checkout; only the Rolling header under /opt/ros/rolling was local): branch `jazzy` at `8a34243` and tags 3.2.0, 4.0.0, 4.1.0, 4.4.0 to 4.11.1. Jazzy released 3.2.0-3.5.0 and 4.0.0-4.11.1 (ros2-gbp release tags; rosdistro now 4.11.1). `void reset(bool save_i_term)` exists from 4.0.0 (as `save_iterm`) on; 3.x has only `reset()`. On `jazzy`, `PidROS::reset()` reads `<prefix>save_i_term` and calls `reset(save_i_term)`; `Pid::reset(false)` zeroes the error terms and `cmd_` and calls `clear_saved_iterm()` (`i_term_ = 0`). The follower already calls `initialize_from_args(p, i, d, u_max, u_min, AntiWindupStrategy, bool)`, which first appears in 4.5.0, so every control_toolbox it compiles against has `reset(bool)`.
+
+### Verification
+- Standalone builds (g++ -std=c++17 -Wall -Wextra -D_GLIBCXX_ASSERTIONS, Rolling message headers, -lgtest -pthread, output in the scratchpad), no warnings: `test_cursor_scan` `[  PASSED  ] 18 tests.`; `test_path_geometry` `[  PASSED  ] 23 tests.`; `test_plan_cursor` `[  PASSED  ] 10 tests.`
+- cppcheck 2.19 (`--enable=warning`) on the .cpp and the header: clean.
+- **Not compiled**: `crabbing_path_follower.cpp` (setPlan check, the `reset(false)` call, the scan throw message); no Jazzy and no Nav2 on this machine, and the package does not build on Rolling. Jazzy CI after the host's push is its first compile. No colcon build/test and no linters run (#98).
+
+## Local Review (Pre-Push)
+**Status**: complete
+**When**: 2026-11-30 09:58 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**Branch**: feature/issue-117 at `316e5aa`
+**Base**: origin/jazzy
+**Depth**: Deep (reason: whole-diff classification at round 4, 1127 changed lines incl. records; vessel controller code)
+**Must-fix**: 0 | **Suggestions**: 2
+**Round**: 4 | **Ship**: recommended — no must-fix findings; remaining suggestions can be applied or tracked
+
+Round 3's F1-F4 are addressed by cd5de3a, bce059c, f776e49, 83da116, and they are correct. F1: by reading, no plan-pose orientation or z reaches the command; the only orientation read is `tf2::getYaw(pose_in_plan.pose.orientation)` (the vessel pose, checked first); plan z is interpolated by `lookaheadPoint` but `circumscribedRadius` uses x/y only. F3: control_toolbox has `PidROS::reset(bool)` from 4.0.0 (`save_iterm`) on; `initialize_from_args(..., AntiWindupStrategy, bool)` is absent in 4.4.0 and present in 4.5.0, so the follower already needs 4.5+; rosdistro jazzy releases 4.11.1, where `PidROS::reset(bool)` forwards to `Pid::reset`, which calls `clear_saved_iterm()` when false. F4: cannot fire on real coordinates: a probe of plans at 3e5, 5e6, 1e7, 1e8 and 1e12 m (vehicle on, ahead and behind, and at the origin) raised no flag; it fires only near 1e308. Compile read against navigation2 `origin/jazzy`: no stale `firstNonFinitePose` reference, `reset(false)` is unambiguous; no compile error found. Jazzy CI is still the first compile of the .cpp.
+
+Ran: standalone g++ -std=c++17 -Wall -Wextra -D_GLIBCXX_ASSERTIONS builds (Rolling message headers), no warnings: `test_cursor_scan` 18, `test_path_geometry` 23, `test_plan_cursor` 10 passed; the overflow probe; cppcheck (`--enable=warning`) clean on the .cpp and header; Claude adversarial (fresh subagent); cross-model gemini + codex (both complete). Not run: colcon build/test (no Jazzy here); linters (#98).
+
+Dismissed or already settled: publishing the plan before validation and the zero vessel quaternion (gemini; both dismissed at round 3); zero-length segment (gemini, #118); done latch off-track (codex, part 3); controller-level tests (gemini, slice 5); the error message printing only linear.x/angular.z (gemini; the other components are never set). Codex's "NaN PID output is zeroed by `clampPostScheduleCrab` before the command check" is pre-existing, deliberate (#100). It cannot poison the integral: control_toolbox 4.11.1 `Pid::compute_command` returns NaN for a non-finite error before it updates `i_term_`, and the scan check keeps the error finite. Huge plan coordinates beyond the scan reaching the look-ahead (Claude adversarial) need |x| near 1e308; below threshold.
+
+### Findings
+- [ ] (suggestion) Overflow caused only by the vessel sample (a normal plan, vehicle near 1e308, the case in `OverflowingCoordinatesAreFlaggedNotDone`) throws `InvalidPath` and aborts at once, blaming the plan, whereas the owner's policy for a bad vessel sample is `NoValidControl` (ride-through). Throw `NoValidControl` when `scan.segment_distance` is finite (vessel-side overflow) and keep `InvalidPath` for segment overflow. Raised by Claude adversarial, gemini and codex. Pathological input; the failure is a safe abort with a clear message. — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:902`
+- [ ] (suggestion) The comment says `reset(bool)` exists "in every control_toolbox 4.x release (4.1 on)"; it is 4.0 on (4.0.0's `pid_ros.hpp:179`, `reset(bool save_iterm)`). One-word fix, no effect on the build: the follower needs 4.5+ anyway. — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:1136`
+- [ ] (out of scope) A NaN orientation on the plan's final pose now steers the line, but Jazzy's controller server copies `poses.back()` into `end_pose_`, and `SimpleGoalChecker`'s yaw test (`fabs(NaN) <= tol`) is never true, so such a line ends on zero commands and the progress checker aborts it instead of succeeding. This is the same as on `origin/jazzy`; round 3's check aborted it at once with INVALID_PATH. Add it to #119; the new setPlan comment could mention it. — `marine_nav_crabbing_path_follower/include/marine_nav_crabbing_path_follower/path_geometry.hpp:397`
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-11-30 10:10 -05:00
+**By**: Claude Code Agent (claude-fable-5-2)
+**Decided-by**: owner
+**After**: publish
+**Decision**: publish
+
+Asked: "Publish now (push the branch and open the pull request to `jazzy`, `Part of #117`), with F1 and F2 taken in the first fix round after CI's first compile, if there is one?" Owner's answer: "Publish (Recommended)". Round 4's two suggestions (vessel-side overflow should throw `NoValidControl`; the "(4.1 on)" comment should say 4.0) stay open for the first fix round after publish. Also asked whether to post the goal-checker consequence as a comment on issue 119; owner's answer: "Post it (Recommended)". Posted.
+
+## Integrated Review
+**Status**: complete
+**When**: 2026-11-30 10:17 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Reviews-read**: none
+
+**PR**: #121 at `eeba1a7`
+**Sources**: 2 (Local Review (Pre-Push) @ `316e5aa` (covers eeba1a7 via bookkeeping), CI rollup)
+**Cross-source confirmations**: 0
+**CI**: all-pass
+
+No hosted review and no conversation comment on the pull request; Copilot was not requested (not a gap). CI on `eeba1a7`: `build-and-test (jazzy)` success (run 46447338729, first real compile of `crabbing_path_follower.cpp`; 281 tests, 0 failures, `test_cursor_scan` passed); `build-and-test (rolling)` skipped by design on pull requests to `jazzy`. Both open findings below were checked against the code at the head and still apply; the owner's publish checkpoint keeps them for the first fix round after publish.
+
+### Findings
+- [x] (suggestion, Local Review (Pre-Push) @ `316e5aa`) Overflow caused only by the vessel sample (a normal plan, vehicle near 1e308) throws `InvalidPath` and aborts at once, blaming the plan, whereas the owner's policy for a bad vessel sample is `NoValidControl` (ride-through). Throw `NoValidControl` when `scan.segment_distance` is finite (vessel-side overflow) and keep `InvalidPath` for segment overflow; adjust `OverflowingCoordinatesAreFlaggedNotDone` or add a follower-level note as needed. — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:902`
+- [x] (suggestion, Local Review (Pre-Push) @ `316e5aa`) The comment says `reset(bool)` exists "in every control_toolbox 4.x release (4.1 on)"; it is 4.0 on (4.0.0's `pid_ros.hpp:179`). Change "4.1 on" to "4.0 on". — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:1136`
+- [x] (out of scope, Local Review (Pre-Push) @ `316e5aa`) NaN orientation on the plan's final pose: Jazzy's `SimpleGoalChecker` yaw test never passes, so the line ends on zero commands and the progress checker aborts it (same as `origin/jazzy`). Deferred to #119; posted there as a comment with the owner's yes (Checkpoint 2026-11-30 10:10). — `marine_nav_crabbing_path_follower/include/marine_nav_crabbing_path_follower/path_geometry.hpp:397`
+
+### False positives
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-11-30 10:18 -05:00
+**By**: Claude Code Agent (claude-fable-5-2)
+**Decided-by**: owner
+**After**: findings
+**Decision**: address
+
+Asked: "Fix F1 and F2 in one fix round now (CI needed none of its own), or go to the merge steps with both deferred?" Owner's answer: "Fix F1 and F2 (Recommended)". F1: vessel-side overflow in the scan throws `NoValidControl`, segment overflow stays `InvalidPath`. F2: the comment's "4.1 on" becomes "4.0 on".
+
+## Implementation
+**Status**: complete
+**When**: 2026-11-30 10:19 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**PR**: #121 at `2750321`
+**Addressed**: Integrated Review at `eeba1a7` (2026-11-30 10:17 -05:00)
+**Commits**: 5f43d97, 2750321
+
+### Actions
+- [x] F1: `scanForward` now says which side was bad (`CursorScan::bad_segment`: true for a NaN/Inf segment end point or an overflowing segment length, false for a NaN/Inf vehicle or a vehicle distance that overflows past a finite segment). The follower throws `InvalidPath` for a bad segment and `NoValidControl` for vessel-side overflow (ride-through, cursor unmoved), each message naming the bad input. Tests: `OverflowingCoordinatesAreFlaggedNotDone` checks both sides, and the NaN vehicle / NaN plan pose tests check the flag. — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:902`, `path_geometry.hpp` (5f43d97)
+- [x] F2: "4.1 on" changed to "4.0 on" in the reset(bool) comment. — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:1136` (2750321)
+
+### Checks
+- Standalone g++ -std=c++17 -Wall -Wextra -D_GLIBCXX_ASSERTIONS builds (no warnings): test_cursor_scan `[  PASSED  ] 18 tests.`, test_path_geometry `[  PASSED  ] 23 tests.`, test_plan_cursor `[  PASSED  ] 10 tests.`
+- `crabbing_path_follower.cpp` not compiled here (no Jazzy; the package does not build on Rolling): Jazzy CI after the host's push is the compile check.
+
+## Local Review
+**Status**: complete
+**When**: 2026-11-30 10:26 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: changes-requested
+
+**PR**: #121 at `73c0f01`
+**Depth**: Deep (reason: whole-diff size, 7 files +1196 -41; fix-round re-review scoped to 5f43d97 and 2750321 per handoff)
+**Must-fix**: 1 | **Suggestions**: 1
+
+CI on `73c0f01`: `build-and-test (jazzy)` pass (run 46449135894, 5m22s); `build-and-test (rolling)` skipped by design on pull requests to `jazzy`. Ran: the six pure test binaries built standalone (g++ -std=c++17 -Wall -Wextra -D_GLIBCXX_ASSERTIONS, Rolling message headers), 90 tests, all pass, no warnings (`test_crabbing_control` needs rclcpp and is not standalone); cppcheck clean on the touched lines; Claude adversarial pass scoped to the two commits; cross-model on the whole PR diff: gemini complete, codex complete. 2750321 (4.1 to 4.0) is correct. Already settled, not re-raised: zero-length segment (#118), zero vessel quaternion and publishing the plan before validation (dismissed at round 3), controller-level tests (slice 5). Outside the two commits and not raised as a finding: codex says `clampPostScheduleCrab` (pre-existing) turns a non-finite crab angle into 0 before the final `isFiniteTwist` check, so a NaN PID output skips the reset path that the "last line of defence" comment describes; left for triage to weigh.
+
+### Findings
+- [x] (must-fix) The new comment says "The cursor has not moved either way", but the backward re-localization runs `current_segment_--` before `scanForward`. Before this round, the overflow threw `InvalidPath` (abort), so that did not matter. With `NoValidControl` the decrement survives into the retry. Example: an eastbound line, cursor 3, vessel at (-1.5e308, ±1.5e308); the back-step projection is -Inf, so the cursor steps back, and then the scan overflows with a finite segment. Every bad sample inside `failure_tolerance` steps the cursor back one more segment, which defeats the one-step bound on a weave. Fix: compute the candidate cursor in a local and commit it only after the scan succeeds (or correct the comment). Found by Claude adversarial and codex; gemini flagged the same risk. — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:906` (back-step at :879-887)
+- [x] (suggestion) "A finite segment length means the overflow came from the vehicle" does not hold when the plan itself sits at huge finite coordinates and the vessel is sane. Example: a=(1.5e308, 1.5e308), b=(1.4e308, 1.5e308), vehicle (0, 0): `segment_distance` is finite, `vehicle_distance` is Inf, so `bad_segment` is false. That gives `NoValidControl` with a message blaming the vessel for a plan fault, ridden through until `failure_tolerance` runs out (or indefinitely when it is -1). Possible fix: treat the input as plan-side when `hypot` of an end point overflows, or vessel-side only when the vehicle's own `hypot` overflows. — `marine_nav_crabbing_path_follower/include/marine_nav_crabbing_path_follower/path_geometry.hpp:502`
+
+## Implementation
+**Status**: complete
+**When**: 2026-11-30 10:28 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**PR**: #121 at `4049e59`
+**Addressed**: Local Review at `73c0f01` (2026-11-30 10:26 -05:00)
+**Commits**: ea74cc8, c403c87, 4049e59
+
+### Actions
+- [x] (must-fix) The backward re-localization decremented `current_segment_` before a scan that could end in `NoValidControl`, so each bad sample stepped the cursor back once more. The back-step now goes into a local `start_segment`; `current_segment_` is assigned only after `scanForward` accepts the input (ea74cc8) — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp` (back-step and scan block). State checked for every cycle that ends in `NoValidControl` from bad input (the non-finite vessel pose and the vessel-side scan overflow), plus the `computeVelocityCommands` wrapper: `current_segment_` (was the only member changed; now local until accepted); `last_update_time_`, `pid_` (reset/compute), `slew_initialized_` and `slewed_cross_track_error_` (all assigned only after the scan block); `desired_speed_`, `speed_limit_`, `speed_limit_is_percentage_` (read only; the snapshot and `target_speed` are locals); `cmd_vel`, `pose_in_plan`, `p1`/`p2` (locals); the TF transform (reads `tf_` only); the wrapper's catch only logs. No member state changes on those cycles now.
+- [x] (suggestion) Overflow classification: `scanForward` now blames the vessel only when every segment end point coordinate is within `kSaneCoordinateLimit` (DBL_MAX / 4) and a vehicle coordinate is beyond it; anything else, including a case it cannot tell, is plan-side (`InvalidPath`). With the plan in that bound, a distance to the vehicle can overflow only when a vehicle coordinate exceeds about 0.45 DBL_MAX. The reviewer's example (a=(1.5e308, 1.5e308), b=(1.4e308, 1.5e308), vehicle (0, 0)) and a both-huge case are a new test, `ScanForward.OverflowFromAFarPlanIsBlamedOnThePlan`; the follower comment and `InvalidPath` message updated (c403c87) — `marine_nav_crabbing_path_follower/include/marine_nav_crabbing_path_follower/path_geometry.hpp` (`scanForward`, `CursorScan::bad_segment`), `test/test_cursor_scan.cpp`
+- [x] (triage note, not a box) A NaN PID output was zeroed by `clampPostScheduleCrab` before the final `isFiniteTwist` check, skipping its PID reset. Added a finiteness check of the PID output where it is computed, with the same `reset(false)`, slew reset and `NoValidControl`; `clampPostScheduleCrab` and its #100 design are unchanged. The final check's comment now says which state has already advanced (cursor, `last_update_time_`, slewed error, PID) and that the PID and slew limiter are reset (4049e59) — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp`
+
+### Checks
+- Standalone g++ -std=c++17 -Wall -Wextra -D_GLIBCXX_ASSERTIONS builds against /opt/ros/rolling headers, no warnings: `test_cursor_scan` `[  PASSED  ] 19 tests.`; `test_path_geometry` `[  PASSED  ] 23 tests.`; `test_plan_cursor` `[  PASSED  ] 10 tests.`
+- `crabbing_path_follower.cpp` was not compiled (no Jazzy on this machine; the package does not build on Rolling); Jazzy CI after the host's push is its compile check.
+
+## Local Review
+**Status**: complete
+**When**: 2026-11-30 10:35 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**PR**: #121 at `152171c`
+**Depth**: Standard (reason: whole-PR diff about 1.3k lines on a cmd_vel controller; fix round scoped to ea74cc8, c403c87, 4049e59)
+**Must-fix**: 0 | **Suggestions**: 0
+
+Scope: the three fix commits since `73c0f01` and how they interact with the rest of the code. ea74cc8: with finite inputs the cursor and the command are identical to `73c0f01`. The scan starts from the same value and its result is committed the same way at `crabbing_path_follower.cpp:934`. Nothing in :885-934 reads `current_segment_`; the only other reader is the generic `std::exception` log at :780, and `scanForward` cannot throw. p1/p2, look-ahead, markers and the done return all read the cursor after the commit. 4049e59: `compute_command` is called once (:975) and the check covers it. The guard is `!std::isfinite`, so a finite output never trips it. c403c87: with every coordinate within DBL_MAX/4, every difference is at most DBL_MAX/2, so no distance can overflow. The vessel is therefore blamed only when the overflow is its own, and every case the scan cannot tell apart is plan-side.
+
+Verified: the standalone pure tests (test_cursor_scan 19, test_path_geometry 23, test_plan_cursor 10) pass under g++ -std=c++17 -Wall -Wextra -D_GLIBCXX_ASSERTIONS with no warnings. Jazzy CI `build-and-test (jazzy)` passes on `152171c` (4m52s); Rolling is skipped. The Claude adversarial pass found no defects. Gemini and codex both completed. Every finding they raised is settled or deferred, or is a pathological-input refinement: the zero command once done (part 3), the zero-length segment (#118), publishing before validation, the zero quaternion, and the controller-level harness (slice 5). Gemini also suggested a magnitude check in setPlan for coordinates around 1e160 to 1e307; that is unverified, pathological, and below the suggestion threshold.
+
+### Findings
+- [ ] No issues found. LGTM.
+
+## Integrated Review
+**Status**: complete
+**When**: 2026-11-30 10:36 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Reviews-read**: none
+
+**PR**: #121 at `152171c`
+**Sources**: 2 (Local Review @ `152171c`, CI rollup)
+**Cross-source confirmations**: 0
+**CI**: all-pass
+
+No hosted review and no conversation comment on the pull request; Copilot was not requested (not a gap). CI on `152171c`: `build-and-test (jazzy)` success (run 46450933214, 4m52s); `build-and-test (rolling)` skipped by design on pull requests to `jazzy`. Since the previous Integrated Review (at `eeba1a7`), its two open suggestions were fixed (5f43d97, 2750321); the Local Review at `73c0f01` raised one must-fix and one suggestion (and a triage note), all answered (ea74cc8, c403c87, 4049e59) and closed in the Implementation entry; the Local Review at `152171c` approved with no findings. The `sources` helper returns no open local finding at this head; the only dropped entry is the Pre-Push review at `316e5aa` (stale), whose three findings the previous Integrated Review already ruled on. Deferred with the owner's knowledge: #118 (zero-length segment), #119 (NaN plan orientation), #120 (avoidance decorator setPlan order), the zero command once done (part 3 of #117), the controller-level test harness (slice 5), linters not run by CI (#98, stated in the pull request text).
+
+### Findings
+None open.
+
+### False positives
+None.
+
+## Local Review
+**Status**: complete
+**When**: 2026-11-30 10:39 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**PR**: #121 at `152171c`
+**Depth**: Deep (reason: cold read, cross-model only: codex, per handoff; 1373 changed lines)
+**Must-fix**: 0 | **Suggestions**: 0
+
+Cold read: Codex alone, given the title, URL and diff only (no earlier review entries or findings). Codex completed (EXIT=0) with three findings; on the lead's judgment each restates an item already tracked or decided by the owner, so none is new and none is open.
+
+### Findings
+- [x] (known; codex rated must-fix) Done sentinel latches once the boat crosses the final segment's end plane while still outside goal tolerance, and the follower then returns zero every cycle; wants controller-entry coverage — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:934` — restates the zero command once the path is done (part 3 of #117) and the missing controller-level harness (slice 5)
+- [x] (known; codex rated must-fix) Vessel pose check accepts an all-zero quaternion (tf2::getYaw gives 0), so the follower steers from a fabricated heading — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:845` — considered and dismissed by the owner
+- [x] (known; codex rated suggestion) `setPlan` publishes the path before validating it, so a rejected NaN/Inf plan still reaches subscribers — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:688` — considered and dismissed by the owner
+
+## Integrated Review
+**Status**: complete
+**When**: 2026-11-30 10:40 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Reviews-read**: 6115189327
+
+**PR**: #121 at `152171c`
+**Sources**: 3 (Copilot @ `152171c` could-not-review notice, Local Review @ `152171c` cold read (codex), CI rollup)
+**Cross-source confirmations**: 0
+**CI**: all-pass
+
+Outside reviewer: `copilot-pull-request-reviewer[bot]` review 6115189327 on `152171c` (COMMENTED) says "Copilot was unable to review this pull request because the user who requested the review has insufficient remaining quota." It holds no findings only because its own words say it could not review; no inline comments, no conversation comments. Its `copilot-pull-request-reviewer` check-run shows failure for the same reason; it is not CI. In its place the loop ran one cold read: the Local Review at `152171c` (Deep, cross-model only: codex), verdict approved. Its three Codex findings are each recorded there as checked and known: the zero command once done (part 3 of #117, with the controller-level harness in slice 5); the all-zero vessel quaternion (dismissed by the owner at round 3); `setPlan` publishing before validation (dismissed by the owner at round 3). The `sources` helper returns no open local finding at this head. The only dropped entry is the Pre-Push review at `316e5aa` (stale), already ruled on by an earlier Integrated Review. CI on `152171c`: `build-and-test (jazzy)` pass (run 46450933214, 4m52s); `build-and-test (rolling)` skipped by design on pull requests to `jazzy`. The commits after `152171c` (aa99ed5, ff18126, 2c943d3) are progress records only. Deferred with the owner's knowledge: #118, #119, #120, the zero command once done (part 3 of #117), the controller-level test harness (slice 5), linters not run by CI (#98).
+
+### Findings
+None open.
+
+### False positives
+None.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-11-30 10:42 -05:00
+**By**: Claude Code Agent (claude-fable-5-2)
+**Decided-by**: owner
+**After**: merge
+**Decision**: merge
+
+Asked: "Merge pull request 121 into `jazzy` with a merge commit?" with CI passing on `152171c`, nothing open, Copilot requested and not available ("insufficient remaining quota"), the Codex cold read approved, and the issue staying open (`Part of #117`, five slices remain). Owner's answer: "Merge".

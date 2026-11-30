@@ -7,7 +7,9 @@
 #include <vector>
 
 #include "geometry_msgs/msg/point.hpp"
+#include "geometry_msgs/msg/pose.hpp"
 #include "geometry_msgs/msg/pose_stamped.hpp"
+#include "geometry_msgs/msg/twist.hpp"
 
 namespace marine_nav_crabbing_path_follower
 {
@@ -353,6 +355,193 @@ inline double curvatureSpeedFactor(
     return 1.0;
   }
   return std::clamp(radius / min_radius, min_factor, 1.0);
+}
+
+/// Result of `scanForward`: the segment the vehicle is on (or the done
+/// sentinel) and the geometry of the vehicle relative to that segment's start,
+/// in the terms `computeVelocityCommands` has always used.
+struct CursorScan
+{
+  int segment = 0;                 ///< segment index, or poses.size()-1 when done
+  bool done = false;               ///< true: the vehicle is past the end of the path
+  double segment_azimuth = 0.0;    ///< atan2 of the segment (radians)
+  double segment_distance = 0.0;   ///< segment length (m)
+  double vehicle_distance = 0.0;   ///< vehicle distance from the segment start (m)
+  double sin_error_azimuth = 0.0;  ///< sin(vehicle azimuth - segment azimuth)
+  double cos_error_azimuth = 0.0;  ///< cos(vehicle azimuth - segment azimuth)
+  double progress = 0.0;           ///< signed along-track distance from the start (m)
+  /// true: the vehicle or a plan pose the scan reached is NaN/Inf, or their
+  /// coordinates are so large the derived distances overflow; `segment` is
+  /// the segment where the scan stopped, `done` is false, and the geometry
+  /// fields are not meaningful. The caller must reject the input, not steer.
+  bool non_finite_input = false;
+  /// With `non_finite_input`, which side was bad. true: the PLAN side, or
+  /// cannot tell: a segment end point is NaN/Inf, or a distance overflowed
+  /// and the segment is not provably sane (an end point coordinate beyond
+  /// `kSaneCoordinateLimit`) or the vehicle's own coordinates are not beyond
+  /// that limit. false: the VESSEL side, only when it is certain: a NaN/Inf
+  /// vehicle position with finite segment end points, or an overflow with
+  /// every end point coordinate within the limit and a vehicle coordinate
+  /// beyond it. Always false when `non_finite_input` is false.
+  bool bad_segment = false;
+};
+
+/// Largest coordinate magnitude (m) `scanForward` treats as provably sane when
+/// it decides which input made a distance overflow: a quarter of DBL_MAX. With
+/// every segment end point coordinate within it, the segment's own differences
+/// and length cannot overflow, and a difference to the vehicle can overflow
+/// only when a vehicle coordinate exceeds about 0.45 DBL_MAX, so the overflow
+/// is the vehicle's own magnitude. No real plan or position comes near it.
+constexpr double kSaneCoordinateLimit = std::numeric_limits<double>::max() / 4.0;
+
+/// True when |x| and |y| of `p` are both at most `kSaneCoordinateLimit`
+/// (false for NaN).
+inline bool isSaneMagnitude(const geometry_msgs::msg::Point & p)
+{
+  return std::fabs(p.x) <= kSaneCoordinateLimit && std::fabs(p.y) <= kSaneCoordinateLimit;
+}
+
+/// True when x and y of `p` are both finite (not NaN, not +/-Inf).
+inline bool isFinitePoint(const geometry_msgs::msg::Point & p)
+{
+  return std::isfinite(p.x) && std::isfinite(p.y);
+}
+
+/// True when the x/y position and all four orientation components of `p` are
+/// finite. For the VESSEL pose: the follower steers from the vessel's yaw, so
+/// a NaN quaternion is as bad as a NaN position. A zero quaternion is finite
+/// and passes. (z is not used by the follower and is not checked.)
+inline bool isFinitePose(const geometry_msgs::msg::Pose & p)
+{
+  const auto & q = p.orientation;
+  return isFinitePoint(p.position) && std::isfinite(q.x) && std::isfinite(q.y) &&
+         std::isfinite(q.z) && std::isfinite(q.w);
+}
+
+/// Index of the first PLAN pose whose x/y position is not finite, or -1 when
+/// every position is finite. setPlan rejects a plan with any such pose, so the
+/// scan, the look-ahead and the curvature regulator never read one.
+///
+/// Only x and y are checked because they are all the follower reads of a
+/// plan pose's geometry (scan, back-step, look-ahead, curvature fit, cursor
+/// mapping, goal-move test, markers). It also reads each pose's header stamp
+/// (segment speed) and the first pose's frame_id (markers), and never reads a
+/// plan orientation or z. Orientation is deliberately NOT checked: rejecting
+/// it would abort (INVALID_PATH) a line that steered fine before, and real
+/// sources of NaN plan orientations exist (marine_nav_utilities
+/// adjustPathOrientations on an exactly east or west leg, rolker/
+/// unh_marine_navigation#119, copied into the plan by Smac).
+inline int firstNonFinitePosition(const std::vector<geometry_msgs::msg::PoseStamped> & poses)
+{
+  for (std::size_t i = 0; i < poses.size(); ++i) {
+    if (!isFinitePoint(poses[i].pose.position)) {
+      return static_cast<int>(i);
+    }
+  }
+  return -1;
+}
+
+/// True when all six components of `t` are finite. The follower checks its
+/// command with this before returning it, so no NaN/Inf reaches cmd_vel.
+inline bool isFiniteTwist(const geometry_msgs::msg::Twist & t)
+{
+  return std::isfinite(t.linear.x) && std::isfinite(t.linear.y) &&
+         std::isfinite(t.linear.z) && std::isfinite(t.angular.x) &&
+         std::isfinite(t.angular.y) && std::isfinite(t.angular.z);
+}
+
+/// Advance the segment cursor forward along the path until the vehicle's
+/// along-track projection lies before the end of a segment, and return that
+/// segment's geometry; or report `done` when the vehicle is past the end of the
+/// LAST segment. `start_segment` is first clamped into the traversable range
+/// `[0, poses.size() - 2]`, and from there the cursor only moves forward. The
+/// clamp can move a start back: a start at or past the done sentinel becomes
+/// the last segment, so a vehicle before the end then reports that segment,
+/// not done (the follower never scans from the sentinel; it returns first).
+/// Fewer than two poses is `done`.
+///
+/// The done sentinel is `poses.size() - 1` (the index of the final pose, one
+/// past the last traversable segment), the same sentinel the follower checks
+/// before computing a command. This function never reads a pose beyond the
+/// final one: the in-line scan it replaces advanced the cursor to that sentinel
+/// and then read `poses[sentinel + 1]`, one element past the vector, when a
+/// boat overran the end of its last segment (at 20 m/s with a 10 m goal
+/// tolerance that happens on every survey line); copying that out-of-bounds
+/// PoseStamped threw `std::bad_alloc` from its garbage frame_id and the
+/// controller server aborted the whole follow_path action (2026-10-21).
+///
+/// A NaN/Inf vehicle position or segment end point makes every comparison
+/// false, which would read as "past the end" and report a silent `done`; the
+/// scan instead stops and sets `non_finite_input` (never `done`). It does the
+/// same when finite but huge coordinates overflow the segment or vehicle
+/// distances to Inf. `bad_segment` then says whether the plan or the vehicle
+/// was the bad input; an overflow is blamed on the vehicle only when the
+/// segment's end points are within `kSaneCoordinateLimit` and the vehicle's
+/// own coordinates are not, and on the plan (the follower's abort) otherwise,
+/// including whenever it cannot tell.
+inline CursorScan scanForward(
+  const std::vector<geometry_msgs::msg::PoseStamped> & poses,
+  int start_segment, const geometry_msgs::msg::Point & vehicle)
+{
+  CursorScan scan;
+  const int last = static_cast<int>(poses.size()) - 1;
+  if (last < 1) {
+    scan.segment = std::max(last, 0);
+    scan.done = true;
+    return scan;
+  }
+  int segment = std::clamp(start_segment, 0, last - 1);
+  for (;;) {
+    const auto & a = poses[segment].pose.position;
+    const auto & b = poses[segment + 1].pose.position;
+    scan.segment = segment;
+    if (!isFinitePoint(vehicle) || !isFinitePoint(a) || !isFinitePoint(b)) {
+      scan.non_finite_input = true;
+      scan.bad_segment = !isFinitePoint(a) || !isFinitePoint(b);
+      return scan;
+    }
+    const double sx = b.x - a.x;
+    const double sy = b.y - a.y;
+    scan.segment_azimuth = std::atan2(sy, sx);
+    scan.segment_distance = std::hypot(sx, sy);
+    // vehicle distance and azimuth relative to the segment's start point
+    const double dx = a.x - vehicle.x;
+    const double dy = a.y - vehicle.y;
+    scan.vehicle_distance = std::hypot(dx, dy);
+    const double error_azimuth = std::atan2(-dy, -dx) - scan.segment_azimuth;
+    scan.sin_error_azimuth = std::sin(error_azimuth);
+    scan.cos_error_azimuth = std::cos(error_azimuth);
+    scan.progress = scan.vehicle_distance * scan.cos_error_azimuth;
+    // Finite but huge coordinates (|x| near 1e308) overflow the differences
+    // and distances to Inf, and `progress < segment_distance` would then read
+    // as past the end: the same silent done as a NaN input. Which input made
+    // it overflow is decided from each input's own magnitude, not from which
+    // distance overflowed: a finite segment far out (a=(1.5e308, 1.5e308),
+    // b=(1.4e308, 1.5e308)) overflows the distance to a vessel at (0, 0), and
+    // that is the plan's fault. The vessel is blamed only when the segment is
+    // provably sane and the vessel's coordinates are what is huge; anything
+    // else, including a case it cannot tell, is plan-side (the abort).
+    if (!std::isfinite(scan.segment_distance) || !std::isfinite(scan.vehicle_distance) ||
+      !std::isfinite(scan.progress) || !std::isfinite(scan.sin_error_azimuth))
+    {
+      scan.non_finite_input = true;
+      const bool vessel_side =
+        isSaneMagnitude(a) && isSaneMagnitude(b) && !isSaneMagnitude(vehicle);
+      scan.bad_segment = !vessel_side;
+      return scan;
+    }
+    if (scan.progress < scan.segment_distance) {
+      return scan;
+    }
+    if (segment + 1 >= last) {
+      // Past the end of the last segment: done. The sentinel is the final
+      // pose's index; nothing beyond it is ever read.
+      scan.segment = last;
+      scan.done = true;
+      return scan;
+    }
+    ++segment;
+  }
 }
 
 /// Signed along-track distance of point `p` projected onto the segment a->b,

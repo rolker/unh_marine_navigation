@@ -10,6 +10,7 @@
 #include "marine_nav_crabbing_path_follower/path_geometry.hpp"
 
 #include "geometry_msgs/msg/pose_stamped.hpp"
+#include "nav2_core/controller_exceptions.hpp"
 #include "nav2_util/node_utils.hpp"
 #include "marine_nav_utilities/gz4d/angles.hpp"
 #include "rcl_interfaces/msg/floating_point_range.hpp"
@@ -686,6 +687,21 @@ void CrabbingPathFollower::setPlan(const nav_msgs::msg::Path & path)
 {
   global_pub_->publish(path);
 
+  // Reject a plan with any NaN/Inf x/y position before it touches the cursor
+  // or the stored plan. The scan only checks the poses it reaches; the
+  // look-ahead and curvature regulator read poses ahead of it, and a NaN there
+  // reached cmd_vel. A bad plan does not get better by waiting, so this is
+  // InvalidPath (the controller server aborts the action with INVALID_PATH).
+  // Plan orientations are not checked: the follower never reads them, and a
+  // NaN one can come from adjustPathOrientations (#119) on a line that steers
+  // fine (see firstNonFinitePosition).
+  const int bad_pose = firstNonFinitePosition(path.poses);
+  if (bad_pose >= 0) {
+    throw nav2_core::InvalidPath(
+            "CrabbingPathFollower: non-finite position in plan pose " +
+            std::to_string(bad_pose) + " of " + std::to_string(path.poses.size()));
+  }
+
   // Progress-preserving localization (#99; supersedes the index-preserving
   // 2026-06-04 version). The avoidance decorator
   // (marine_nav_avoidance_controller, #59) re-issues setPlan every control
@@ -746,6 +762,34 @@ geometry_msgs::msg::TwistStamped CrabbingPathFollower::computeVelocityCommands(
   const geometry_msgs::msg::Twist & velocity,
   nav2_core::GoalChecker * goal_checker)
 {
+  try {
+    return computeVelocityCommandsImpl(pose, velocity, goal_checker);
+  } catch (const nav2_core::ControllerException &) {
+    // Thrown on purpose with its own message; the controller server logs it,
+    // so no second ERROR line here. Only NoValidControl may be ridden through
+    // under failure_tolerance; every other class aborts the action at once.
+    throw;
+  } catch (const std::exception & e) {
+    // The controller server aborts the whole follow_path action on an
+    // exception and logs only its what(); name the cursor and the plan so
+    // the next such failure is diagnosable from the log (2026-10-21: a
+    // std::bad_alloc from an out-of-bounds pose read at the end of a line
+    // took every demo boat's survey line down with no context at all).
+    RCLCPP_ERROR(
+      logger_,
+      "CrabbingPathFollower: %s in computeVelocityCommands (current_segment_ %d, "
+      "%zu plan poses, pose %.1f, %.1f in %s)",
+      e.what(), current_segment_, global_plan_.poses.size(),
+      pose.pose.position.x, pose.pose.position.y, pose.header.frame_id.c_str());
+    throw;
+  }
+}
+
+geometry_msgs::msg::TwistStamped CrabbingPathFollower::computeVelocityCommandsImpl(
+  const geometry_msgs::msg::PoseStamped & pose,
+  const geometry_msgs::msg::Twist & velocity,
+  nav2_core::GoalChecker * goal_checker)
+{
 
   int segment_count = std::max<int>(0,global_plan_.poses.size()-1);
 
@@ -782,10 +826,35 @@ geometry_msgs::msg::TwistStamped CrabbingPathFollower::computeVelocityCommands(
   RCLCPP_DEBUG_STREAM(logger_, "CrabbingPathFollower: target_speed: " << target_speed << " desired_speed_: " << desired_speed_snapshot << " speed_limit_: " << speed_limit_ << " speed_limit_is_percentage_: " << speed_limit_is_percentage_);
 
   geometry_msgs::msg::PoseStamped pose_in_plan;
-  nav2_util::transformPoseInTargetFrame(
-    pose, pose_in_plan, *tf_,
-    costmap_ros_->getGlobalFrameID(),
-    transform_tolerance_);
+  // On failure pose_in_plan stays at (0,0), which the scan below would take for
+  // the vehicle's position (a map origin past the end of the line reads as done).
+  if (!nav2_util::transformPoseInTargetFrame(
+      pose, pose_in_plan, *tf_,
+      costmap_ros_->getGlobalFrameID(),
+      transform_tolerance_))
+  {
+    throw nav2_core::ControllerTFError(
+            "CrabbingPathFollower: could not transform the vehicle pose from " +
+            pose.header.frame_id + " to " + costmap_ros_->getGlobalFrameID());
+  }
+
+  // A NaN/Inf position would make the cursor scan read as "past the end" and
+  // stop the boat with no log, and a NaN/Inf orientation would put a NaN yaw
+  // rate on cmd_vel; reject either with a message instead. A bad vessel
+  // sample can be transient (one bad fix), so this is NoValidControl: with
+  // failure_tolerance > 0 the controller server publishes a zero command and
+  // tries again next cycle; with failure_tolerance 0 it aborts the action.
+  // Nothing in the follower's state has changed yet this cycle.
+  if (!isFinitePose(pose_in_plan.pose)) {
+    const auto & q = pose_in_plan.pose.orientation;
+    throw nav2_core::NoValidControl(
+            "CrabbingPathFollower: non-finite vehicle pose: position (" +
+            std::to_string(pose_in_plan.pose.position.x) + ", " +
+            std::to_string(pose_in_plan.pose.position.y) + "), orientation (" +
+            std::to_string(q.x) + ", " + std::to_string(q.y) + ", " +
+            std::to_string(q.z) + ", " + std::to_string(q.w) + ") in " +
+            pose_in_plan.header.frame_id);
+  }
 
   using marine_nav_utilities::gz4d::AngleDegrees;
   using marine_nav_utilities::gz4d::AngleRadians;
@@ -794,7 +863,6 @@ geometry_msgs::msg::TwistStamped CrabbingPathFollower::computeVelocityCommands(
   double segment_distance = 0.0;
   double vehicle_distance = 0.0;
   double sin_error_azimuth = 0.0;
-  double cos_error_azimuth = 0.0;
   double progress = 0.0;
   geometry_msgs::msg::PoseStamped p1;
   geometry_msgs::msg::PoseStamped p2;
@@ -809,55 +877,71 @@ geometry_msgs::msg::TwistStamped CrabbingPathFollower::computeVelocityCommands(
   // without a weave/loop snapping the cursor all the way back to the start (the
   // regression this change fixes). current_segment_ is in [1, segment_count-1]
   // inside this guard, so indexing current_segment_+1 stays in range.
-  if (current_segment_ > 0) {
+  // The step back goes into a local, start_segment, and current_segment_ is
+  // assigned only after the scan below accepts its input: a bad vessel sample
+  // that ends this cycle in NoValidControl must not leave the cursor stepped
+  // back, or every bad sample under failure_tolerance would step it back one
+  // more segment and defeat the one-step bound.
+  int start_segment = current_segment_;
+  if (start_segment > 0) {
     const double proj = alongTrackProjection(
-      global_plan_.poses[current_segment_].pose.position,
-      global_plan_.poses[current_segment_ + 1].pose.position,
+      global_plan_.poses[start_segment].pose.position,
+      global_plan_.poses[start_segment + 1].pose.position,
       pose_in_plan.pose.position);
     if (proj < 0.0) {
-      current_segment_--;
+      start_segment--;
     }
   }
 
-  bool current_segment_is_good = false;
-
-  while(!current_segment_is_good)
+  // Forward scan of the cursor (scanForward, path_geometry.hpp): advance until
+  // the boat projects before the end of a segment, or report done when it is
+  // past the end of the LAST one. The scan used to live in-line here and read
+  // poses[segment_count + 1], one past the plan, after advancing the cursor
+  // onto the done sentinel: std::bad_alloc on every overrun line (2026-10-21).
   {
-
-    p1 = global_plan_.poses[current_segment_];
-    p2 = global_plan_.poses[current_segment_+1];
-
-    auto segment_dx = p2.pose.position.x - p1.pose.position.x;
-    auto segment_dy = p2.pose.position.y - p1.pose.position.y;
-
-    segment_azimuth = AngleRadians(atan2(segment_dy, segment_dx));
-    segment_distance = sqrt(segment_dx*segment_dx+segment_dy*segment_dy);
-
-    // vehicle distance and azimuth relative to the segment's start point
-    double dx = p1.pose.position.x - pose_in_plan.pose.position.x;
-    double dy = p1.pose.position.y - pose_in_plan.pose.position.y;
-    vehicle_distance = sqrt(dx*dx+dy*dy);
-
-    AngleRadians vehicle_azimuth(atan2(-dy, -dx));
-
-    auto error_azimuth = vehicle_azimuth - segment_azimuth;
-
-    sin_error_azimuth = sin(error_azimuth);
-    cos_error_azimuth = cos(error_azimuth);
-
-    // Distance traveled along the line.
-    progress = vehicle_distance*cos_error_azimuth;
-
-    if (progress < segment_distance)
-      current_segment_is_good = true;
-    else
-    {
-      current_segment_++;
-      if(current_segment_ > segment_count)
-      {
-        return cmd_vel;
+    const CursorScan scan =
+      scanForward(global_plan_.poses, start_segment, pose_in_plan.pose.position);
+    if (scan.non_finite_input) {
+      // The vehicle position was checked above and setPlan rejects a plan with
+      // a NaN/Inf position, so this is reached only when finite but huge
+      // coordinates overflow to Inf (or defensively). scan.bad_segment says
+      // which input was bad, from each input's own magnitude. Plan-side, or
+      // when the scan cannot tell: InvalidPath, the action aborts. Vessel-side
+      // only when the segment's end points are provably sane and the vessel's
+      // own coordinates are what is huge (kSaneCoordinateLimit): a bad vessel
+      // sample, treated like the non-finite vessel pose above: NoValidControl,
+      // so failure_tolerance can ride through it. No member state has changed this cycle on either
+      // path: the back-step above is still in the local start_segment, and
+      // current_segment_, last_update_time_, the slew limiter and the PID are
+      // all assigned only after this check.
+      if (scan.bad_segment) {
+        throw nav2_core::InvalidPath(
+                "CrabbingPathFollower: non-finite segment geometry (NaN/Inf, or coordinates "
+                "so large its length or its distance to the vehicle overflows) at segment " +
+                std::to_string(scan.segment) + " of " +
+                std::to_string(global_plan_.poses.size()) + " plan poses, vehicle at (" +
+                std::to_string(pose_in_plan.pose.position.x) + ", " +
+                std::to_string(pose_in_plan.pose.position.y) + ")");
       }
+      throw nav2_core::NoValidControl(
+              "CrabbingPathFollower: vehicle position (" +
+              std::to_string(pose_in_plan.pose.position.x) + ", " +
+              std::to_string(pose_in_plan.pose.position.y) + ") is so far from segment " +
+              std::to_string(scan.segment) + " of " +
+              std::to_string(global_plan_.poses.size()) +
+              " plan poses that its distance overflows (NaN/Inf)");
     }
+    current_segment_ = scan.segment;
+    if (scan.done) {
+      return cmd_vel;
+    }
+    p1 = global_plan_.poses[current_segment_];
+    p2 = global_plan_.poses[current_segment_ + 1];
+    segment_azimuth = AngleRadians(scan.segment_azimuth);
+    segment_distance = scan.segment_distance;
+    vehicle_distance = scan.vehicle_distance;
+    sin_error_azimuth = scan.sin_error_azimuth;
+    progress = scan.progress;
   }
 
   rclcpp::Time timestamp(pose.header.stamp);
@@ -888,7 +972,23 @@ geometry_msgs::msg::TwistStamped CrabbingPathFollower::computeVelocityCommands(
   const double pid_cross_track_error = slewLimitError(
     slewed_cross_track_error_, slew_initialized_, cross_track_error,
     cross_track_error_slew_rate_.load(), dt.seconds());
-  auto crab_angle = AngleDegrees(pid_->compute_command(pid_cross_track_error, dt));
+  const double pid_output = pid_->compute_command(pid_cross_track_error, dt);
+  // clampPostScheduleCrab below turns a non-finite angle into 0, so a NaN/Inf
+  // PID output would otherwise never reach the final isFiniteTwist check and
+  // its PID reset. Reject it here with the same reset and NoValidControl.
+  // The scan check keeps the error finite, so this is defensive. As at the
+  // final check, current_segment_, last_update_time_ and the slewed error
+  // have already advanced this cycle; the PID and the slew limiter are reset.
+  if (!std::isfinite(pid_output)) {
+    pid_->reset(false);
+    slew_initialized_ = false;
+    throw nav2_core::NoValidControl(
+            "CrabbingPathFollower: non-finite PID output (" + std::to_string(pid_output) +
+            ") for cross-track error " + std::to_string(pid_cross_track_error) +
+            " at segment " + std::to_string(current_segment_) + " of " +
+            std::to_string(global_plan_.poses.size()) + " plan poses");
+  }
+  auto crab_angle = AngleDegrees(pid_output);
 
   // Speed-normalize the cross-track gain (#76). The outer loop's effective gain
   // is proportional to commanded speed v (ė ≈ v·sin(crab)), so fixed PID gains
@@ -1066,6 +1166,32 @@ geometry_msgs::msg::TwistStamped CrabbingPathFollower::computeVelocityCommands(
   cmd_vel.twist.linear.x = regulated_target_speed/cos_crab;
 
   RCLCPP_DEBUG_STREAM(logger_, "CrabbingPathFollower: regulated target_speed: " << regulated_target_speed << " adjusted for crab angle: " << cmd_vel.twist.linear.x);
+
+  // Last line of defence: the plan and the vessel pose are checked above, and
+  // a non-finite PID output is rejected where it is computed, so a NaN/Inf
+  // here is an internal fault (a non-finite regulator or speed term). Never
+  // put it on cmd_vel. Reset the PID and the slew limiter so a poisoned
+  // integral does not make every later cycle fail too, and throw NoValidControl
+  // so the controller server's failure_tolerance can ride through one cycle.
+  // Unlike the bad-input rejections above, this cycle has already advanced
+  // state: current_segment_ (the scan's accepted cursor), last_update_time_,
+  // the slewed cross-track error and the PID's own state. The cursor and the
+  // time stay advanced (they describe where the boat is and when it was last
+  // seen); the PID and the slew limiter are reset here.
+  // reset(false), not reset(): the no-argument PidROS::reset() reads the ROS
+  // parameter <plugin>.pid.save_i_term and keeps the integral when it is true.
+  // reset(bool) exists in every control_toolbox 4.x release (4.0 on); the
+  // AntiWindupStrategy initialize_from_args above already needs 4.5 or later.
+  if (!isFiniteTwist(cmd_vel.twist)) {
+    pid_->reset(false);
+    slew_initialized_ = false;
+    throw nav2_core::NoValidControl(
+            "CrabbingPathFollower: non-finite command (linear.x " +
+            std::to_string(cmd_vel.twist.linear.x) + ", angular.z " +
+            std::to_string(cmd_vel.twist.angular.z) + ") at segment " +
+            std::to_string(current_segment_) + " of " +
+            std::to_string(global_plan_.poses.size()) + " plan poses");
+  }
 
   if(visualize_)
   {
