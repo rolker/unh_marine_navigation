@@ -738,3 +738,13 @@ c3779ed checked: the comment matches crabbing_path_follower.cpp (start_segment =
 - [x] (suggestion, Local Review @ `85bc559`) Deferred to part 3's plan (owner decision, as above; same item deferred in the first triage as "window one cycle early"): a progress sample zeroes no_progress_s_ and then adds that cycle's dt, so rule 1 fires one sample period early (same for the hold caps) — `marine_nav_crabbing_path_follower/src/stall_monitor.cpp:186`
 
 ### False positives
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-11-30 12:46 -05:00
+**By**: Claude Code Agent (claude-fable-5-2)
+**Decided-by**: owner
+**After**: findings
+**Decision**: merge
+
+Asked: "Fix F1 to F3 in one more small round, or go to the merge steps and carry them into part 3, which reworks the stall monitor and wires the avoidance flag anyway?" Owner's answer: "Carry into part 3 (Recommended)". The three open suggestions (the `scanForward` comment's "the follower relies on this"; `TheLastMetresStillCountAsProgress` not testing the half-of-what-is-left rule; the `AvoidanceStateSink` contract naming one thread) are deferred to part 3's plan. The merge itself is not decided here: the independent read (step 9a) runs first and the merge question goes to the owner again.
