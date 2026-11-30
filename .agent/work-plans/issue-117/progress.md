@@ -121,3 +121,23 @@ The plan is sound for part 1: the merge is clean, the commit is fetchable by has
 **Decision**: proceed
 
 Asked: "Proceed to implementation with F1 and F2 given to the implementer as corrections (8 test cases; linters not checked by CI, test result read from the Jazzy Test step's output), or send the plan back for a rewrite first?" Owner's answer: "Proceed (Recommended)". The plan file keeps its two sentences as written; the corrections are quoted in the implement handoff: `test_cursor_scan.cpp` has 8 `TEST` cases, not 13; CI excludes the linter label (#98), so linters are not checked on this pull request, and the `test_cursor_scan` result is read from the Jazzy Test step's output.
+
+## Implementation
+**Status**: complete
+**When**: 2026-11-30 08:44 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Branch**: feature/issue-117 at `f3b246c`
+
+Part 1 only (field commit `466e7b6`).
+
+- Merged `466e7b6` with `git merge --no-ff` (merge commit `f3b246c`), fetched by hash from the scratch clone; no remote added. Clean merge, 5 files: `CMakeLists.txt` (new `test_cursor_scan` target, mirrors `test_path_geometry`), `path_geometry.hpp` (`CursorScan`, `scanForward()`), `crabbing_path_follower.h` (`computeVelocityCommandsImpl` declaration), `crabbing_path_follower.cpp` (uses `scanForward`; logging wrapper that rethrows), `test/test_cursor_scan.cpp` (new, 8 `TEST` cases).
+- Draft review, no follow-up commit:
+  - `scanForward` never indexes past `poses[last]`; done sentinel is `poses.size()-1`, equal to the follower's `segment_count` early return; 0 and 1 pose plans are done; the loop advances every iteration, so it is bounded. No division by `segment_distance` anywhere.
+  - Math matches the removed loop (`progress = vehicle_distance*cos(error)`, same azimuth signs; the old `AngleRadians` subtraction only wraps, which sin/cos do not see). `cos_error_azimuth` local removal is harmless.
+  - Wrapper: catches `std::exception`, logs, `throw;` (nothing swallowed); `%d` for `int current_segment_`, `%zu` for `size()`.
+  - A done scan returns a zero `cmd_vel` and the cursor stays on the sentinel (the latch part 3 changes); expected, not a part 1 defect.
+  - The tests pin the overrun (`VehiclePastTheEndIsDoneAtTheSentinelWithoutReadingBeyondIt`, with `shrink_to_fit` so the old read would be past the allocation). They cannot run against the old in-line loop. Coincident poses are not tested.
+  - Pre-existing defect, kept as in the old loop, not fixed here: a zero-length segment (two equal consecutive poses) gets azimuth `atan2(0,0)=0` (east). On a line not heading east, a boat past the duplicate projects negative on it, so the cursor sticks there: not done, and cross-track is measured against an east line. Probed in the scratchpad: westbound `100,50,0,0` at x=-50 gives segment 2, not done, progress -50; `100,50,50,0` at x=10 sticks on segment 1. Eastbound is unaffected. The later field commits do not change this. Proposed to the host as a separate issue.
+- Local check (extra, not the gate): standalone `g++ -std=c++17` build of `test_cursor_scan.cpp` against `/opt/ros/rolling/include` headers and `-lgtest -pthread`: `[  PASSED  ] 8 tests.` Scratch files removed.
+- Local linters (Rolling `ament_*`; CI does not run them, #98): copyright notice missing in the new test (package-wide, as before). cpplint flags `build/include_order` for `<gtest/gtest.h>` after the C++ headers in the test. uncrustify wants `for (;; )` in `scanForward` (the old header was clean). These are minor field-code nits, reported and not reformatted. The field commit message's "adds no finding of its own" is therefore not quite true under Rolling's linters.
+- No Jazzy build here and no colcon build of the follower (not ported to Rolling). The `test_cursor_scan` result has to be read from the Jazzy Test step after the host pushes.
