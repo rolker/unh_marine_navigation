@@ -457,3 +457,22 @@ Verified: the standalone pure tests (test_cursor_scan 19, test_path_geometry 23,
 
 ### Findings
 - [ ] No issues found. LGTM.
+
+## Integrated Review
+**Status**: complete
+**When**: 2026-11-30 10:36 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Reviews-read**: none
+
+**PR**: #121 at `152171c`
+**Sources**: 2 (Local Review @ `152171c`, CI rollup)
+**Cross-source confirmations**: 0
+**CI**: all-pass
+
+No hosted review and no conversation comment on the pull request; Copilot was not requested (not a gap). CI on `152171c`: `build-and-test (jazzy)` success (run 46450933214, 4m52s); `build-and-test (rolling)` skipped by design on pull requests to `jazzy`. Since the previous Integrated Review (at `eeba1a7`), its two open suggestions were fixed (5f43d97, 2750321); the Local Review at `73c0f01` raised one must-fix and one suggestion (and a triage note), all answered (ea74cc8, c403c87, 4049e59) and closed in the Implementation entry; the Local Review at `152171c` approved with no findings. The `sources` helper returns no open local finding at this head; the only dropped entry is the Pre-Push review at `316e5aa` (stale), whose three findings the previous Integrated Review already ruled on. Deferred with the owner's knowledge: #118 (zero-length segment), #119 (NaN plan orientation), #120 (avoidance decorator setPlan order), the zero command once done (part 3 of #117), the controller-level test harness (slice 5), linters not run by CI (#98, stated in the pull request text).
+
+### Findings
+None open.
+
+### False positives
+None.
