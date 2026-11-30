@@ -522,3 +522,276 @@ None.
 **Decision**: merge
 
 Asked: "Merge pull request 121 into `jazzy` with a merge commit?" with CI passing on `152171c`, nothing open, Copilot requested and not available ("insufficient remaining quota"), the Codex cold read approved, and the issue staying open (`Part of #117`, five slices remain). Owner's answer: "Merge".
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-11-30 10:56 -05:00
+**By**: Claude Code Agent (claude-fable-5-2)
+**Decided-by**: owner
+**After**: plan
+**Decision**: revise
+
+Pull request #121 (part 1) merged into `jazzy` as `d8677f5`; the issue stays open (`Part of #117`, five slices remained). Asked: "Plan slice 2 alone as the issue says, or take slices 2 and 3 together in one pull request (three field commits, still a prefix of the field branch)?" Owner's answer: "Slices 2 and 3 together (Recommended)". So the next part is field commits `2f3879e`, `55aa7b6` and `a7f3dbd` in one pull request, and the issue is delivered in five pull requests, not six. The plan is refreshed for that part.
+
+## Plan Authored
+**Status**: complete
+**When**: 2026-11-30 11:20 -05:00
+**By**: Claude Code Agent (claude-sonnet-5-5)
+**Plan**: `.agent/work-plans/issue-117/plan.md` at `10f91a6`
+
+Revised for part 2 (field commits 2f3879e, 55aa7b6, a7f3dbd as one pull request; five pull requests in all, part 1 marked delivered). Trial merge conflicts only in crabbing_path_follower.cpp (computeVelocityCommandsImpl, re-localisation hunk); the plan resolves it with a local start_segment seed so a7f3dbd's sentinel step-back never writes the member before the scan accepts the input. Adds a pin test and an optional throttled done log as follow-ups.
+
+## Plan Review
+**Status**: complete
+**When**: 2026-11-30 11:00 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: ready
+
+**Issue**: #117 — Field import: unh_marine_navigation (2026-10-22), crabbing follower end-of-line work from the Ocean Discovery Day demo
+**Plan**: `.agent/work-plans/issue-117/plan.md` at `10f91a6` (revised for part 2; the earlier Plan Review covered part 1's version)
+**Branch**: `feature/issue-117`
+**Serves**: none (the project keeps no goals or design document).
+
+### Evaluation
+
+| Dimension | Verdict | Notes |
+|---|---|---|
+| Scope | Good | One pull request: a `--no-ff` merge of three field commits (one hand-resolved hunk) plus two small follow-ups. Parts 3-5 deferred with the issue review's findings kept against them. |
+| Issue alignment | Good | Matches the owner's 2026-11-30 decisions (slices 2+3 as part 2, merge not cherry-pick, target `jazzy`, records ride, CI-only Jazzy verification, behaviour defaults left to parts 3 and 5). |
+| File targeting | Good | Re-ran `git merge-tree --write-tree --name-only HEAD a7f3dbd`: exactly one conflicted file, `crabbing_path_follower.cpp`, as the plan says. The top-of-function early-return hunk auto-merges into the field version (with the member write), which the plan's resolution explicitly undoes. |
+| Consequences | Good | Drift-back recovers; past-end-and-outside-tolerance still sits on zero with nothing aborting it, routed to part 3; part 5's past-end steering routed. |
+| Principle alignment | Good | Resolution keeps part 1's guarantees; follow-up test pins them and fails on the unadjusted field resolution (cursor would read 0, not the sentinel). Verification stated plainly (Jazzy CI gate, g++ extra). |
+| ADR compliance | Good | ADR-0013 records ride in the pull request; no other ADR triggered. |
+| ROS conventions | Good | No parameter, topic or QoS change; `test_depend tf2_ros` and test-target deps only. |
+
+### Resolution check (read, not run)
+
+Read the current `computeVelocityCommandsImpl` (HEAD `45b6270`) and `a7f3dbd`'s version and diff. For finite input, seeding `int start_segment = std::min(current_segment_, segment_count - 1)` behind the early return `current_segment_ < 0 || segment_count == 0` gives the same cursor and command as the field commit in every case it handles:
+- On the sentinel, boat still past the end: start = last segment; back-step does not fire (proj >= 0); `scanForward` reports done, `scan.segment` = sentinel; `current_segment_` = sentinel; zero. Same as field.
+- On the sentinel, drifted back alongside the last segment: start = last; scan stays there, not done; tracks. Same.
+- On the sentinel, drifted behind the last segment's start (3+ poses): start = last >= 1, proj < 0, start-- ; scan from there. Same one-step bound as field.
+- 2-pose line on the sentinel: start = min(1, 0) = 0; guard `start_segment > 0` false; scan from 0. Same as field (which writes 0 to the member and skips the guard).
+- New plan: `setPlan` resets to 0 or re-maps via `mapCursorToNewPath`, which clamps a sentinel/out-of-range old index to `[0, new_poses.size()-2]`; both versions then behave identically. The removed `current_segment_ > segment_count` early return was a silent zero; now clamped by the `std::min`, same as the field `>=` clamp.
+- `FollowerDoneTest.DriftingBackAlongsideTheLineReEngages` (50,0 -> 110,5 -> cursor 1 -> 90,5 -> cursor 0, positive speed) and `...MultiSegmentLineReEngagesOnTheLastSegment` (75,0 -> 120,0 -> cursor 2 -> 80,2 -> cursor 1) trace to the asserted values under the resolution, unmodified. `current_segment_` is protected in the current header, so `TestFollower::cursor()` compiles; `makeNode()` has a defaulted argument.
+- Reads of the cursor in the cycle: before the scan only the DEBUG log and the early return read the member; after `current_segment_ = scan.segment` every read (p1/p2, look-ahead, curvature, PID-failure message, markers) sees the accepted value, as in the field code.
+Only intended divergence: a cycle ending in `ControllerTFError` or bad-input `NoValidControl` leaves the cursor on the sentinel (field would have stepped it to the last segment); the next good cycle is identical.
+
+`2f3879e` (33-line header, include guard in package style, under the installed `include/` tree, not included anywhere) and `55aa7b6` (std-only `stall_monitor.cpp` added to the library, not referenced by the follower; `git grep -i stall` at HEAD finds only unrelated comments) change no behaviour: claim confirmed.
+
+### Findings
+
+1. **[Principle alignment]** (Minor) — Optional throttled INFO at the `scan.done` return: `RCLCPP_INFO_THROTTLE` throttles per call site, not per goal, so the first done of a second goal within 10 s of the previous one is silent; and it will likely also print on an ordinary arrival when the boat crosses the last pose inside goal tolerance, since Jazzy's controller_server computes the command before it checks `isGoalReached` on that cycle. Neither is a defect for a diagnostic; word the message so it does not read as a fault ("past the end of the path ... commanding zero until the goal checker or a re-plan ends the goal") and say in the pull request that it can print once on a normal arrival.
+2. **[File targeting]** (Minor) — Resolution step 4's grep list of pre-scan cursor reads ("only the DEBUG log, the early return and the seed") omits the `RCLCPP_ERROR` in the `computeVelocityCommands` wrapper (~line 780), which prints `current_segment_` on an unexpected `std::exception`. Under the resolution it prints the sentinel (== segment count) where the field code would print the last segment. Harmless, arguably more accurate; note it in the merge commit message alongside resolution item 5 so a log reader is not puzzled.
+
+### Summary
+
+The conflict resolution reproduces `a7f3dbd`'s behaviour for finite input in every case checked, both field tests pass unmodified by trace, and part 1's no-state-change-on-bad-input and commit-after-scan guarantees hold; the follow-up test pins the one intended divergence. The no-behaviour-change claims for `2f3879e` and `55aa7b6` hold. Ready for implementation.
+
+### Recommended Actions
+
+- [ ] Word the optional INFO line as non-alarming and mention in the pull request that it can fire once on a normal arrival (finding 1).
+- [ ] Mention the wrapper ERROR log's cursor value in the merge message with resolution item 5 (finding 2).
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-11-30 11:04 -05:00
+**By**: Claude Code Agent (claude-fable-5-2)
+**Decided-by**: owner
+**After**: plan
+**Decision**: proceed
+
+Asked: "Proceed to implementation with F1 and F2 given to the implementer as directions (neutral wording for the log line; the note in the merge commit message)?" Owner's answer: "Proceed (Recommended)". Directions quoted in the implement handoff: the done log line is worded so it does not read as a fault, and the pull request says it can print once on a normal arrival; the merge commit message notes that the wrapper's ERROR line prints the sentinel as the cursor where the field code would print the last segment.
+
+## Implementation
+**Status**: complete
+**When**: 2026-11-30 11:07 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Branch**: feature/issue-117 at `e19f2a6`
+
+Part 2 (field commits `2f3879e`, `55aa7b6`, `a7f3dbd`):
+
+- `6406846`: `git merge --no-ff a7f3dbd` (brings all three field commits). Conflict in `computeVelocityCommandsImpl` resolved per the plan: `a7f3dbd`'s early return kept, its member write at the top dropped, the local seeded `int start_segment = std::min(current_segment_, segment_count - 1)`, part 1's guard on the local; `current_segment_` is still assigned only after the scan accepts the input. `a7f3dbd`'s two `FollowerDoneTest` cases unchanged. Message notes the wrapper's ERROR line now prints the sentinel as the cursor where the field code printed the last segment.
+- `86544bc`: `FollowerDoneTest.NonFinitePoseOnTheSentinelLeavesTheCursorThere` (NaN vessel x on the sentinel throws `NoValidControl`, cursor stays on the sentinel; a good pose re-engages).
+- `26a368d`: `RCLCPP_INFO_THROTTLE` (10 s) at the `scan.done` return, worded as a state, not a fault; per call site, not per goal; can print once on a normal arrival.
+- `e19f2a6`: draft-review fix in `StallMonitor`: a NaN/Inf first distance seeded the progress reference with 0, after which no progress could ever count (rule 1 trips on a boat making progress). First finite distance now seeds it; new test fails on the field code.
+
+Verification: `test_stall_monitor` 20/20, `test_cursor_scan` 19/19, `test_path_geometry` 23/23, `test_plan_cursor` 10/10, `test_curvature_speed_factor` 15/15, `test_gain_schedule` 17/17, `test_turn_speed_factor` 7/7 (standalone g++ -std=c++17 -Wall -Wextra -D_GLIBCXX_ASSERTIONS, no warnings); `avoidance_state_sink.hpp` syntax check with a derived class clean; the INFO macro call syntax-checked against Rolling rclcpp. `crabbing_path_follower.cpp` and `test_crabbing_control.cpp` NOT compiled locally (no Jazzy here, follower does not build on Rolling); Jazzy CI is the check.
+
+## Local Review (Pre-Push)
+**Status**: complete
+**When**: 2026-11-30 11:16 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**Branch**: feature/issue-117 at `266262c`
+**Base**: origin/jazzy
+**Depth**: Standard (reason: ~1100 lines in a vessel controller package; safety-critical path, not security or cross-layer)
+**Must-fix**: 0 | **Suggestions**: 7
+**Round**: 1 | **Ship**: recommended — no must-fix findings; remaining suggestions can be applied or tracked
+
+Merge resolution checked against `a7f3dbd`: for finite input the merged code gives the same cursor and command as the field commit in every case (on the sentinel past the end, drifted back alongside the last segment, drifted behind its start, 2-pose plan, new plan); the only difference is the intended one (a bad-input cycle on the sentinel leaves the cursor there). Jazzy API read for the harness (`Costmap2DROS(const std::string &, const bool & = false)`, protected `global_frame_`, `GoalChecker` signatures, `configure` WeakPtr) and `RCLCPP_INFO_THROTTLE(logger_, *clock_, ...)`: no compile error found; the three `FollowerDoneTest` cases traced to pass. Pure tests built with g++ -Wall -Wextra -D_GLIBCXX_ASSERTIONS: test_stall_monitor 20, test_cursor_scan 19, test_path_geometry 23, test_plan_cursor 10, all pass; cppcheck clean on the new files. Not run: the follower library and test_crabbing_control (Jazzy CI only). Cross-model: gemini and codex completed; their must-fix ratings on StallMonitor are taken as suggestions because the monitor is not wired in this part. Dismissed: shared throttle static (one control thread; per-call-site is documented), Inf timestamps, signed `segment_count` (`std::max<int>(0, ...)` covers it), header-only typeinfo across plugins, diagnostics showing 0.0 m when no distance was seen.
+
+### Findings
+- [ ] (suggestion) StallMonitor: `zero_command_s_` is not cleared on a nonzero command during an avoidance or at-goal hold, so time left from before the hold can trip rule 2 on the first cycle after it; fix before part 3 wires the monitor — `marine_nav_crabbing_path_follower/src/stall_monitor.cpp:157`
+- [ ] (suggestion) StallMonitor rule 1: the reference only ratchets down (a 0 or tiny reference after a near-arrival makes later progress impossible or very hard; a same-goal plan that lengthens without the avoiding flag needs added length + 10 m in 30 s; a fixed 0.33 m/s net closure against 1-4 m/s currents); decide re-seeding and a speed-relative threshold before wiring — `marine_nav_crabbing_path_follower/src/stall_monitor.cpp:140`
+- [ ] (suggestion) StallConfig is not validated: `zero_command_timeout_s <= 0` trips rule 2 at full speed, `min_progress_m <= 0` guarantees rule 1, NaN thresholds silently disable rules; validate when they become parameters in part 3 — `marine_nav_crabbing_path_follower/src/stall_monitor.cpp:113`
+- [ ] (suggestion) StallMonitor minor: the cycle that records progress re-adds its dt, so the window ends one cycle early; rules 3 and at-goal use `>` while rules 1 and 2 use `>=` — `marine_nav_crabbing_path_follower/src/stall_monitor.cpp:186`
+- [ ] (suggestion) Stale doc: the `scanForward` comment still says the follower never scans from the sentinel because it returns first, and that the follower checks the sentinel before computing a command; it now clamps to the last segment and scans — `marine_nav_crabbing_path_follower/include/marine_nav_crabbing_path_follower/path_geometry.hpp:458`
+- [ ] (suggestion) `NeverReachedGoalChecker` counts `isGoalReached` calls ("the follower must not call it") but no test asserts `checker_.reached_calls == 0` — `marine_nav_crabbing_path_follower/test/test_crabbing_control.cpp:458`
+- [ ] (suggestion) For part 3, not this part: done is declared on the along-track projection alone, so a boat past the end with a cross-track offset larger than the xy goal tolerance (or blocked by a yaw or stopped check while crabbing) gets zero commands (rule 2 in 5 s), or dithers between re-engaging and done (rule 1 in 30 s, cursor on the final segment); the likely cause of most final-segment aborts. Also for the wiring: a goal re-sent within restart_gap_s inherits a latched verdict unless reset() is called; a NoValidControl streak over 2 s clears timers and latch; feed the node clock, not the pose stamp — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:944`
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-11-30 12:14 -05:00
+**By**: Claude Code Agent (claude-fable-5-2)
+**Decided-by**: owner
+**After**: publish
+**Decision**: publish
+
+Asked: "Publish now, take F5 and F6 in the first fix round after CI, and carry F1 to F4 and F7 into part 3's plan (where the monitor is wired in and you decide its default)?" Owner's answer: "Publish; F5, F6 after CI (Recommended)". F5 is the stale `scanForward` comment about the sentinel; F6 is the missing assertion that `NeverReachedGoalChecker.reached_calls == 0`. For part 3's plan: the four StallMonitor suggestions (`zero_command_s_` not cleared during a hold; rule 1's reference only ratchets down and its fixed 0.33 m/s closure; StallConfig not validated; the window one cycle early and mixed `>`/`>=`), the done-on-along-track-only suggestion, and the three wiring hazards the review lists (a re-sent goal inheriting a latched verdict, a `NoValidControl` streak clearing timers, time taken from the pose stamp). Also asked whether to open the design issue "who decides a line is finished"; owner's answer: "Open it (Recommended)". Opened.
+
+## Integrated Review
+**Status**: complete
+**When**: 2026-11-30 12:19 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Reviews-read**: none
+
+**PR**: #123 at `6d70739`
+**Sources**: 2 (Local Review (Pre-Push) @ `266262c` (covers 6d70739 via bookkeeping), CI rollup)
+**Cross-source confirmations**: 0
+**CI**: all-pass
+
+### Findings
+- [x] (suggestion, Local Review (Pre-Push) @ `266262c`) Stale doc: the `scanForward` comment still says the follower never scans from the sentinel because it returns first, and that the follower checks the sentinel before computing a command; it now clamps to the last segment and scans — `marine_nav_crabbing_path_follower/include/marine_nav_crabbing_path_follower/path_geometry.hpp:458`
+- [x] (suggestion, Local Review (Pre-Push) @ `266262c`) `NeverReachedGoalChecker` counts `isGoalReached` calls ("the follower must not call it") but no test asserts `checker_.reached_calls == 0` — `marine_nav_crabbing_path_follower/test/test_crabbing_control.cpp:458`
+- [x] (suggestion, Local Review (Pre-Push) @ `266262c`) StallMonitor: `zero_command_s_` is not cleared on a nonzero command during an avoidance or at-goal hold, so time left from before the hold can trip rule 2 on the first cycle after it; fix before part 3 wires the monitor — `marine_nav_crabbing_path_follower/src/stall_monitor.cpp:157` — deferred to part 3's plan (owner, publish checkpoint), where the monitor is wired in
+- [x] (suggestion, Local Review (Pre-Push) @ `266262c`) StallMonitor rule 1: the reference only ratchets down (a 0 or tiny reference after a near-arrival makes later progress impossible or very hard; a same-goal plan that lengthens without the avoiding flag needs added length + 10 m in 30 s; a fixed 0.33 m/s net closure against 1-4 m/s currents); decide re-seeding and a speed-relative threshold before wiring — `marine_nav_crabbing_path_follower/src/stall_monitor.cpp:140` — deferred to part 3's plan (owner, publish checkpoint); design question is issue #122
+- [x] (suggestion, Local Review (Pre-Push) @ `266262c`) StallConfig is not validated: `zero_command_timeout_s <= 0` trips rule 2 at full speed, `min_progress_m <= 0` guarantees rule 1, NaN thresholds silently disable rules; validate when they become parameters in part 3 — `marine_nav_crabbing_path_follower/src/stall_monitor.cpp:113` — deferred to part 3's plan (owner, publish checkpoint)
+- [x] (suggestion, Local Review (Pre-Push) @ `266262c`) StallMonitor minor: the cycle that records progress re-adds its dt, so the window ends one cycle early; rules 3 and at-goal use `>` while rules 1 and 2 use `>=` — `marine_nav_crabbing_path_follower/src/stall_monitor.cpp:186` — deferred to part 3's plan (owner, publish checkpoint)
+- [x] (suggestion, Local Review (Pre-Push) @ `266262c`) For part 3, not this part: done is declared on the along-track projection alone, so a boat past the end with a cross-track offset larger than the xy goal tolerance (or blocked by a yaw or stopped check while crabbing) gets zero commands (rule 2 in 5 s), or dithers between re-engaging and done (rule 1 in 30 s, cursor on the final segment); the likely cause of most final-segment aborts. Also for the wiring: a goal re-sent within restart_gap_s inherits a latched verdict unless reset() is called; a NoValidControl streak over 2 s clears timers and latch; feed the node clock, not the pose stamp — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:944` — deferred to part 3's plan (owner, publish checkpoint), where the owner decides the monitor's default
+
+### False positives
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-11-30 12:19 -05:00
+**By**: Claude Code Agent (claude-fable-5-2)
+**Decided-by**: owner
+**After**: findings
+**Decision**: address
+
+Not asked again: the owner answered this at the publish checkpoint of this part, before the pull request existed. Asked then: "Publish now, take F5 and F6 in the first fix round after CI, and carry F1 to F4 and F7 into part 3's plan (where the monitor is wired in and you decide its default)?" His answer: "Publish; F5, F6 after CI (Recommended)". CI has since passed on `6d70739` (306 tests, 0 failures). The two open boxes of the Integrated Review are those two: the stale `scanForward` comment about the sentinel, and the missing assertion that `NeverReachedGoalChecker.reached_calls == 0`.
+
+## Implementation
+**Status**: complete
+**When**: 2026-11-30 12:20 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**PR**: #123 at `9679c88`
+**Addressed**: Integrated Review at `6d70739` (2026-11-30 12:19 -05:00)
+**Commits**: c3779ed, 9679c88
+
+### Actions
+- [x] Stale `scanForward` doc: now says the follower seeds the scan from `min(cursor, last segment)` (stepped back at most one by re-localisation) and that the sentinel is the value it stores when the scan reports done; comment only — `marine_nav_crabbing_path_follower/include/marine_nav_crabbing_path_follower/path_geometry.hpp:458`
+- [x] `EXPECT_EQ(checker_.reached_calls, 0)` added to `FollowerDoneTest::TearDown`, covering all three cases — `marine_nav_crabbing_path_follower/test/test_crabbing_control.cpp:525`
+
+### Checks
+- Standalone g++ build of `test/test_cursor_scan.cpp` (includes the edited header, -Wall -Wextra -D_GLIBCXX_ASSERTIONS, Rolling headers): `[  PASSED  ] 19 tests.`
+- `test_crabbing_control.cpp` not compiled: no Jazzy here and the package does not build on Rolling; Jazzy CI after the host's push is the check.
+
+## Local Review
+**Status**: complete
+**When**: 2026-11-30 12:30 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**PR**: #123 at `85bc559`
+**Depth**: Standard (reason: whole-PR diff 1262 lines in a vessel controller package; fix round c3779ed + 9679c88 checked in full, cross-model kept per the fix-round rule)
+**Must-fix**: 0 | **Suggestions**: 5
+**CI**: build-and-test (jazzy) pass (4m45s) at `85bc559`; rolling skipped
+
+c3779ed checked: the comment matches crabbing_path_follower.cpp (start_segment = min(current_segment_, segment_count - 1), one-segment back-step, current_segment_ = scan.segment, which is poses.size() - 1 on done). 9679c88 checked: compiles (public int member) and holds for all three FollowerDoneTest cases; the follower never dereferences goal_checker; CI's test run passed. Cross-model (gemini, codex) items on the StallMonitor reference ratchet, zero_command_s_ and config validation are the deferred part-3 items; segment_count < 0 (it is max<int>(0, ...)), a non-finite now_s (ROS time) and the per-call-site throttle static were dropped as false or not reachable.
+
+### Findings
+- [ ] (suggestion) "The follower relies on this" points at scanForward's own clamp, but the follower clamps before calling (it needs to, for its back-step), so that clamp is never used on this path; say the follower does the same clamp itself — `marine_nav_crabbing_path_follower/include/marine_nav_crabbing_path_follower/path_geometry.hpp:460`
+- [ ] (suggestion) `TheLastMetresStillCountAsProgress` runs 23 s against the default 30 s progress_window_s, so it passes with the half-of-what-is-left rule removed; run it past the window — `marine_nav_crabbing_path_follower/test/test_stall_monitor.cpp:310`
+- [ ] (suggestion) The contract says both setAvoiding calls run on the controller_server's control thread, but deactivate runs on the lifecycle thread (after the action server stops); state the ordering, not one thread — `marine_nav_utilities/include/marine_nav_utilities/avoidance_state_sink.hpp:20`
+- [ ] (suggestion, for part 3's plan) `avoiding` is checked before `at_goal`, so a boat inside the goal circle with avoidance asserted waits the 120 s avoid cap, not the 30 s at-goal cap; decide the precedence when wiring — `marine_nav_crabbing_path_follower/src/stall_monitor.cpp:157`
+- [ ] (suggestion, for part 3's plan) A progress sample zeroes no_progress_s_ and then adds that cycle's dt, so rule 1 fires one sample period early (same for the hold caps) — `marine_nav_crabbing_path_follower/src/stall_monitor.cpp:186`
+
+## Integrated Review
+**Status**: complete
+**When**: 2026-11-30 12:35 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Reviews-read**: none
+
+**PR**: #123 at `85bc559`
+**Sources**: 2 (Local Review @ `85bc559`, CI rollup)
+**Cross-source confirmations**: 0
+**CI**: all-pass
+
+### Findings
+- [x] (suggestion, Local Review @ `85bc559`) "The follower relies on this" points at scanForward's own clamp, but the follower clamps before calling (`std::min(current_segment_, segment_count - 1)`, crabbing_path_follower.cpp:894, needed for its back-step), so that clamp is never used on this path; say the follower does the same clamp itself — `marine_nav_crabbing_path_follower/include/marine_nav_crabbing_path_follower/path_geometry.hpp:460` (deferred: carried into part 3's plan (owner, findings checkpoint 2026-11-30: "Carry into part 3"))
+- [x] (suggestion, Local Review @ `85bc559`) `TheLastMetresStillCountAsProgress` runs 23 s against the default 30 s progress_window_s, and at -0.5 m/s from 12 m the boat also drops the full 10 m (to 2 m) at 20 s, so the test passes with the half-of-what-is-left rule removed; run it past the window with a drop that is under 10 m but at least half of what is left — `marine_nav_crabbing_path_follower/test/test_stall_monitor.cpp:310` (deferred: carried into part 3's plan (owner, findings checkpoint 2026-11-30: "Carry into part 3"))
+- [x] (suggestion, Local Review @ `85bc559`) The contract says both setAvoiding calls run on the controller_server's control thread, but deactivate runs on the lifecycle thread (controller_server's on_deactivate, after the action server stops); state the ordering, not one thread — `marine_nav_utilities/include/marine_nav_utilities/avoidance_state_sink.hpp:20` (deferred: carried into part 3's plan (owner, findings checkpoint 2026-11-30: "Carry into part 3"))
+- [x] (suggestion, Local Review @ `85bc559`) Deferred to part 3's plan (owner decision: StallMonitor rule and wiring suggestions go to part 3, design issue #122): `avoiding` is checked before `at_goal`, so a boat inside the goal circle with avoidance asserted waits the 120 s avoid cap, not the 30 s at-goal cap; decide the precedence when wiring — `marine_nav_crabbing_path_follower/src/stall_monitor.cpp:157`
+- [x] (suggestion, Local Review @ `85bc559`) Deferred to part 3's plan (owner decision, as above; same item deferred in the first triage as "window one cycle early"): a progress sample zeroes no_progress_s_ and then adds that cycle's dt, so rule 1 fires one sample period early (same for the hold caps) — `marine_nav_crabbing_path_follower/src/stall_monitor.cpp:186`
+
+### False positives
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-11-30 12:46 -05:00
+**By**: Claude Code Agent (claude-fable-5-2)
+**Decided-by**: owner
+**After**: findings
+**Decision**: merge
+
+Asked: "Fix F1 to F3 in one more small round, or go to the merge steps and carry them into part 3, which reworks the stall monitor and wires the avoidance flag anyway?" Owner's answer: "Carry into part 3 (Recommended)". The three open suggestions (the `scanForward` comment's "the follower relies on this"; `TheLastMetresStillCountAsProgress` not testing the half-of-what-is-left rule; the `AvoidanceStateSink` contract naming one thread) are deferred to part 3's plan. The merge itself is not decided here: the independent read (step 9a) runs first and the merge question goes to the owner again.
+
+## Local Review
+**Status**: complete
+**When**: 2026-11-30 12:48 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**PR**: #123 at `85bc559`
+**Depth**: Deep (reason: cold read, cross-model only: codex, per handoff; 1262 changed lines, 11 files)
+**Must-fix**: 0 | **Suggestions**: 4
+
+Codex (EXIT=0) read the title, URL and diff only. Its finding 1 was must-fix; the lead downgrades it: a trailing repeated pose already left the boat on the latched sentinel before this PR, so it is not a regression, and it is the zero-length-segment defect tracked in #118. Findings 3 and 4 fall under the StallMonitor rules and timing carried into part 3 (#122). Finding 2 is the one new item, low priority.
+
+### Findings
+- [ ] (suggestion) Known, #118 (new facet): a repeated final waypoint (zero-length last segment) defeats this PR's re-engagement. The retry starts on that segment, alongTrackProjection returns 0 so there is no step back, and the scan reports done again. Codex graded this must-fix; the lead downgrades it: not a regression, add the case to #118 — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:894`
+- [ ] (suggestion) New: the RCLCPP_INFO_THROTTLE timestamp is static per call site, so it is shared by every follower instance in one process. Instances can race on it, and one can suppress another's past-the-end log. Use a per-instance throttle — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:951`
+- [ ] (suggestion) Known, StallMonitor rules (part 3, #122): once the progress reference reaches 0, no later progress counts. A boat that drifts off the endpoint and makes steady progress back still runs toward a latched no-progress verdict — `marine_nav_crabbing_path_follower/src/stall_monitor.cpp:148`
+- [ ] (suggestion) Known, StallMonitor timing/validation (part 3, #122): a NaN timestamp clears a latched verdict and restarts the monitor, and repeated +Inf timestamps can give a NaN dt. Reject non-finite timestamps before any state changes — `marine_nav_crabbing_path_follower/src/stall_monitor.cpp:118`
+
+## Integrated Review
+**Status**: complete
+**When**: 2026-11-30 12:49 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Reviews-read**: none
+
+**PR**: #123 at `85bc559`
+**Sources**: 2 (Local Review @ `85bc559` (cold read, cross-model only: codex), CI rollup). No hosted review and no conversation comment on the PR. Copilot was not requested here: on this repository's previous PR (#121) it answered today that it could not review ("insufficient remaining quota").
+**Cross-source confirmations**: 0
+**CI**: all-pass (`build-and-test (jazzy)` passed at `85bc559`; `build-and-test (rolling)` skipped by design; later commits are progress records only)
+
+### Findings
+- [x] (suggestion, Local Review @ `85bc559`) Valid, deferred to #118: a repeated final waypoint (zero-length last segment, e.g. `(0,0) → (0,100) → (0,100)`) defeats this PR's re-engagement; the retry starts on that segment, `alongTrackProjection` returns 0 so there is no back-step, and the scan reports done again. Pre-existing in kind (before this PR the sentinel latched, so the boat stayed done anyway), a new facet of #118's zero-length segments, not a regression. The host will ask the owner whether to add the trailing-repeated-pose case to #118 as a comment — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:894`
+- [x] (suggestion, low priority, Local Review @ `85bc559`) Valid, new: `RCLCPP_INFO_THROTTLE` keeps its last-logged time in a static per call site, shared by every follower instance in one process, so with several controller servers in one process one instance can suppress another's past-the-end log line. Log-only (no control effect). Fix: a per-instance throttle (member timestamp checked against `clock_`). Left open for the owner at the next checkpoint — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:951` (deferred: carried into part 3's plan (owner, merge answer 2026-11-30))
+- [x] (suggestion, Local Review @ `85bc559`) Valid, deferred to part 3 (#122, standing owner decision on StallMonitor rules): once the progress reference reaches 0, later progress no longer counts until reset — `marine_nav_crabbing_path_follower/src/stall_monitor.cpp:148`
+- [x] (suggestion, Local Review @ `85bc559`) Valid, deferred to part 3 (#122, standing owner decision on StallMonitor timing/validation): a NaN timestamp clears a latched verdict; repeated +Inf timestamps can give a NaN dt. Reject non-finite timestamps before any state change — `marine_nav_crabbing_path_follower/src/stall_monitor.cpp:118`
+
+### False positives
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-11-30 12:51 -05:00
+**By**: Claude Code Agent (claude-fable-5-2)
+**Decided-by**: owner
+**After**: findings
+**Decision**: merge
+
+Asked: "Merge pull request 123 into `jazzy` with a merge commit, with F1 carried into part 3 like the others?" (F1: the past-the-end INFO line's throttle is shared by every follower instance in one process), with CI passing on `85bc559`, Copilot not requested (it answered "insufficient remaining quota" on pull request 121 the same day), and the Codex cold read approved. Owner's answer: "Merge, carry F1 into part 3". Also asked whether to post the trailing-repeated-pose case as a comment on issue 118; owner's answer: "Post it (Recommended)". Posted. The issue stays open: three parts remain.

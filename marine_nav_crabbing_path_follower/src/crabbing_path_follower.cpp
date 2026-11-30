@@ -799,14 +799,21 @@ geometry_msgs::msg::TwistStamped CrabbingPathFollower::computeVelocityCommandsIm
   cmd_vel.header.frame_id = pose.header.frame_id;
   cmd_vel.header.stamp = clock_->now();
 
-  if(current_segment_ < 0 || current_segment_ > segment_count)
+  // No plan yet (cursor -1) or nothing to traverse (fewer than two poses):
+  // zero command.
+  if(current_segment_ < 0 || segment_count == 0)
   {
     return cmd_vel;
   }
 
-  // We're done if we are at the segment past the last one
-  if(current_segment_ == segment_count)
-    return cmd_vel;
+  // The done sentinel (current_segment_ == segment_count, the boat was past
+  // the end of the last segment on an earlier cycle) is NOT a latch: the
+  // re-localisation and the forward scan below start from the last segment
+  // (start_segment, a local) and decide again. A boat that drifted back
+  // alongside the line re-engages instead of sitting on a zero command for
+  // good (2026-10-22 demo: bluefin and beluga, bare follower). If it is still
+  // past the end, the scan reports done again. current_segment_ itself is not
+  // touched until the scan accepts this cycle's input.
 
   // Snapshot the atomic once per cycle so the speed-limit math and the
   // DEBUG log below see the same value, even if a SetParameters update
@@ -875,14 +882,16 @@ geometry_msgs::msg::TwistStamped CrabbingPathFollower::computeVelocityCommandsIm
   // If the boat now projects behind the current segment's start, step back one
   // segment. The single-step bound is deliberate: it lets a reshape re-localize
   // without a weave/loop snapping the cursor all the way back to the start (the
-  // regression this change fixes). current_segment_ is in [1, segment_count-1]
-  // inside this guard, so indexing current_segment_+1 stays in range.
-  // The step back goes into a local, start_segment, and current_segment_ is
-  // assigned only after the scan below accepts its input: a bad vessel sample
-  // that ends this cycle in NoValidControl must not leave the cursor stepped
-  // back, or every bad sample under failure_tolerance would step it back one
-  // more segment and defeat the one-step bound.
-  int start_segment = current_segment_;
+  // regression this change fixes). The step back goes into a local,
+  // start_segment, seeded from the cursor with the done sentinel (or any cursor
+  // above the last segment) stepped back onto the last segment, so
+  // start_segment is in [1, segment_count-1] inside this guard and indexing
+  // start_segment+1 stays in range. current_segment_ is assigned only after
+  // the scan below accepts its input: a bad vessel sample that ends this cycle
+  // in NoValidControl must not leave the cursor stepped back (or off the
+  // sentinel), or every bad sample under failure_tolerance would step it back
+  // one more segment and defeat the one-step bound.
+  int start_segment = std::min(current_segment_, segment_count - 1);
   if (start_segment > 0) {
     const double proj = alongTrackProjection(
       global_plan_.poses[start_segment].pose.position,
@@ -933,6 +942,19 @@ geometry_msgs::msg::TwistStamped CrabbingPathFollower::computeVelocityCommandsIm
     }
     current_segment_ = scan.segment;
     if (scan.done) {
+      // Past the end of the last segment and the goal checker has not ended
+      // the goal: zero command, every cycle, until the goal checker or a
+      // re-plan ends it (or the boat drifts back alongside the line and the
+      // scan re-engages). Not a fault, but it used to be silent, so a boat
+      // sitting here looked stuck with nothing in the log. Throttled per call
+      // site (not per goal); it can print once on a normal arrival.
+      RCLCPP_INFO_THROTTLE(
+        logger_, *clock_, 10000,
+        "CrabbingPathFollower: past the end of the path (segment cursor %d of %d, "
+        "vessel at %.1f, %.1f in %s), commanding zero until the goal checker or a "
+        "re-plan ends the goal",
+        current_segment_, segment_count, pose_in_plan.pose.position.x,
+        pose_in_plan.pose.position.y, pose_in_plan.header.frame_id.c_str());
       return cmd_vel;
     }
     p1 = global_plan_.poses[current_segment_];

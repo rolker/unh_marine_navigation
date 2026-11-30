@@ -20,8 +20,10 @@
 #include <cmath>
 #include <cstdint>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -33,6 +35,15 @@
 #include "marine_control_interfaces/msg/control_item.hpp"
 #include "marine_control_interfaces/msg/control_set.hpp"
 #include "marine_control_interfaces/msg/control_value.hpp"
+
+#include "geometry_msgs/msg/pose_stamped.hpp"
+#include "geometry_msgs/msg/transform_stamped.hpp"
+#include "geometry_msgs/msg/twist.hpp"
+#include "nav2_core/controller_exceptions.hpp"
+#include "nav2_core/goal_checker.hpp"
+#include "nav2_costmap_2d/costmap_2d_ros.hpp"
+#include "nav_msgs/msg/path.hpp"
+#include "tf2_ros/buffer.h"
 
 #include "marine_nav_crabbing_path_follower/crabbing_path_follower.h"
 
@@ -423,4 +434,160 @@ TEST_F(CrabbingControlChannelTest, TurnSpeedMinFactorAboveOneIsRejected)
   // The out-of-range value must never have taken effect (cap held at 1.0).
   EXPECT_LE(paramValue("turn_speed_min_factor"), 1.0);
   EXPECT_DOUBLE_EQ(paramValue("turn_speed_min_factor"), 0.7);
+}
+// ---------------------------------------------------------------------------
+// The done latch, through the real CrabbingPathFollower (configure + activate
+// + setPlan + computeVelocityCommands) on a bare LifecycleNode. The costmap
+// stand-in only supplies the global frame id; the tf buffer holds one static
+// transform so the "map" frame exists.
+// ---------------------------------------------------------------------------
+
+namespace
+{
+
+// Costmap2DROS stand-in: the follower only asks it for the global frame.
+class FrameOnlyCostmap : public nav2_costmap_2d::Costmap2DROS
+{
+public:
+  FrameOnlyCostmap()
+  : nav2_costmap_2d::Costmap2DROS("stall_test_costmap")
+  {
+    global_frame_ = "map";
+  }
+};
+
+// A goal checker that is never satisfied and counts isGoalReached calls (the
+// follower must not call it: SimpleGoalChecker is stateful).
+class NeverReachedGoalChecker : public nav2_core::GoalChecker
+{
+public:
+  void initialize(
+    const rclcpp_lifecycle::LifecycleNode::WeakPtr &, const std::string &,
+    const std::shared_ptr<nav2_costmap_2d::Costmap2DROS>) override {}
+  void reset() override {}
+  bool isGoalReached(
+    const geometry_msgs::msg::Pose &, const geometry_msgs::msg::Pose &,
+    const geometry_msgs::msg::Twist &) override
+  {
+    ++reached_calls;
+    return false;
+  }
+  bool getTolerances(geometry_msgs::msg::Pose & pose, geometry_msgs::msg::Twist &) override
+  {
+    pose.position.x = 10.0;
+    pose.position.y = 10.0;
+    return true;
+  }
+  int reached_calls = 0;
+};
+
+// The follower with its protected cursor visible to the tests.
+class TestFollower : public marine_nav_crabbing_path_follower::CrabbingPathFollower
+{
+public:
+  int cursor() const {return current_segment_;}
+};
+
+nav_msgs::msg::Path line(std::vector<std::pair<double, double>> points)
+{
+  nav_msgs::msg::Path path;
+  path.header.frame_id = "map";
+  for (const auto & xy : points) {
+    geometry_msgs::msg::PoseStamped p;
+    p.header.frame_id = "map";
+    p.pose.position.x = xy.first;
+    p.pose.position.y = xy.second;
+    p.pose.orientation.w = 1.0;
+    path.poses.push_back(p);
+  }
+  return path;
+}
+
+}  // namespace
+
+class FollowerDoneTest : public CrabbingControlTest
+{
+protected:
+  void SetUp() override
+  {
+    node_ = makeNode();
+    tf_ = std::make_shared<tf2_ros::Buffer>(node_->get_clock());
+    geometry_msgs::msg::TransformStamped anchor;
+    anchor.header.frame_id = "map";
+    anchor.child_frame_id = "anchor";
+    anchor.transform.rotation.w = 1.0;
+    tf_->setTransform(anchor, "test", true);
+    costmap_ = std::make_shared<FrameOnlyCostmap>();
+    follower_.configure(node_, kName, tf_, costmap_);
+    follower_.activate();
+  }
+
+  void TearDown() override
+  {
+    // Every case drives the follower through step() with checker_: the
+    // follower must never call isGoalReached (SimpleGoalChecker is stateful).
+    EXPECT_EQ(checker_.reached_calls, 0);
+    follower_.deactivate();
+    follower_.cleanup();
+  }
+
+  geometry_msgs::msg::TwistStamped step(double x, double y)
+  {
+    geometry_msgs::msg::PoseStamped pose;
+    pose.header.frame_id = "map";
+    pose.header.stamp = node_->get_clock()->now();
+    pose.pose.position.x = x;
+    pose.pose.position.y = y;
+    pose.pose.orientation.w = 1.0;
+    rclcpp::sleep_for(milliseconds(20));
+    return follower_.computeVelocityCommands(pose, geometry_msgs::msg::Twist(), &checker_);
+  }
+
+  rclcpp_lifecycle::LifecycleNode::SharedPtr node_;
+  std::shared_ptr<tf2_ros::Buffer> tf_;
+  std::shared_ptr<FrameOnlyCostmap> costmap_;
+  NeverReachedGoalChecker checker_;
+  TestFollower follower_;
+};
+
+// Fix A: the done sentinel is not a latch. Past the end the follower commands
+// zero; once the boat drifts back alongside the line it re-engages.
+TEST_F(FollowerDoneTest, DriftingBackAlongsideTheLineReEngages)
+{
+  follower_.setPlan(line({{0.0, 0.0}, {100.0, 0.0}}));
+  EXPECT_GT(step(50.0, 0.0).twist.linear.x, 0.0);
+  const auto past = step(110.0, 5.0);
+  EXPECT_DOUBLE_EQ(past.twist.linear.x, 0.0);
+  EXPECT_EQ(follower_.cursor(), 1);  // the done sentinel
+  const auto back = step(90.0, 5.0);
+  EXPECT_GT(back.twist.linear.x, 0.0);
+  EXPECT_EQ(follower_.cursor(), 0);
+}
+
+TEST_F(FollowerDoneTest, DriftingBackOnAMultiSegmentLineReEngagesOnTheLastSegment)
+{
+  follower_.setPlan(line({{0.0, 0.0}, {50.0, 0.0}, {100.0, 0.0}}));
+  EXPECT_GT(step(75.0, 0.0).twist.linear.x, 0.0);
+  EXPECT_DOUBLE_EQ(step(120.0, 0.0).twist.linear.x, 0.0);
+  EXPECT_EQ(follower_.cursor(), 2);
+  EXPECT_GT(step(80.0, 2.0).twist.linear.x, 0.0);
+  EXPECT_EQ(follower_.cursor(), 1);
+}
+
+// The import of a7f3dbd steps the sentinel back in a local (start_segment),
+// not in the member, so a cycle that ends in the bad-input NoValidControl
+// leaves the cursor where it was (part 1's guarantee). A non-finite vessel
+// pose while on the done sentinel throws NoValidControl and the cursor stays
+// on the sentinel; the next good pose alongside the line re-engages.
+TEST_F(FollowerDoneTest, NonFinitePoseOnTheSentinelLeavesTheCursorThere)
+{
+  follower_.setPlan(line({{0.0, 0.0}, {100.0, 0.0}}));
+  EXPECT_GT(step(50.0, 0.0).twist.linear.x, 0.0);
+  EXPECT_DOUBLE_EQ(step(110.0, 5.0).twist.linear.x, 0.0);
+  ASSERT_EQ(follower_.cursor(), 1);  // the done sentinel
+  EXPECT_THROW(
+    step(std::numeric_limits<double>::quiet_NaN(), 5.0), nav2_core::NoValidControl);
+  EXPECT_EQ(follower_.cursor(), 1);  // still the sentinel, not stepped back
+  EXPECT_GT(step(90.0, 5.0).twist.linear.x, 0.0);
+  EXPECT_EQ(follower_.cursor(), 0);
 }
