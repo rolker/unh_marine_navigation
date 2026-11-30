@@ -20,6 +20,7 @@
 #include <cmath>
 #include <cstdint>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <string>
 #include <utility>
@@ -38,6 +39,7 @@
 #include "geometry_msgs/msg/pose_stamped.hpp"
 #include "geometry_msgs/msg/transform_stamped.hpp"
 #include "geometry_msgs/msg/twist.hpp"
+#include "nav2_core/controller_exceptions.hpp"
 #include "nav2_core/goal_checker.hpp"
 #include "nav2_costmap_2d/costmap_2d_ros.hpp"
 #include "nav_msgs/msg/path.hpp"
@@ -567,4 +569,22 @@ TEST_F(FollowerDoneTest, DriftingBackOnAMultiSegmentLineReEngagesOnTheLastSegmen
   EXPECT_EQ(follower_.cursor(), 2);
   EXPECT_GT(step(80.0, 2.0).twist.linear.x, 0.0);
   EXPECT_EQ(follower_.cursor(), 1);
+}
+
+// The import of a7f3dbd steps the sentinel back in a local (start_segment),
+// not in the member, so a cycle that ends in the bad-input NoValidControl
+// leaves the cursor where it was (part 1's guarantee). A non-finite vessel
+// pose while on the done sentinel throws NoValidControl and the cursor stays
+// on the sentinel; the next good pose alongside the line re-engages.
+TEST_F(FollowerDoneTest, NonFinitePoseOnTheSentinelLeavesTheCursorThere)
+{
+  follower_.setPlan(line({{0.0, 0.0}, {100.0, 0.0}}));
+  EXPECT_GT(step(50.0, 0.0).twist.linear.x, 0.0);
+  EXPECT_DOUBLE_EQ(step(110.0, 5.0).twist.linear.x, 0.0);
+  ASSERT_EQ(follower_.cursor(), 1);  // the done sentinel
+  EXPECT_THROW(
+    step(std::numeric_limits<double>::quiet_NaN(), 5.0), nav2_core::NoValidControl);
+  EXPECT_EQ(follower_.cursor(), 1);  // still the sentinel, not stepped back
+  EXPECT_GT(step(90.0, 5.0).twist.linear.x, 0.0);
+  EXPECT_EQ(follower_.cursor(), 0);
 }
