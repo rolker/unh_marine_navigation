@@ -379,3 +379,13 @@ No hosted review and no conversation comment on the pull request; Copilot was no
 - [x] (out of scope, Local Review (Pre-Push) @ `316e5aa`) NaN orientation on the plan's final pose: Jazzy's `SimpleGoalChecker` yaw test never passes, so the line ends on zero commands and the progress checker aborts it (same as `origin/jazzy`). Deferred to #119; posted there as a comment with the owner's yes (Checkpoint 2026-11-30 10:10). — `marine_nav_crabbing_path_follower/include/marine_nav_crabbing_path_follower/path_geometry.hpp:397`
 
 ### False positives
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-11-30 10:18 -05:00
+**By**: Claude Code Agent (claude-fable-5-2)
+**Decided-by**: owner
+**After**: findings
+**Decision**: address
+
+Asked: "Fix F1 and F2 in one fix round now (CI needed none of its own), or go to the merge steps with both deferred?" Owner's answer: "Fix F1 and F2 (Recommended)". F1: vessel-side overflow in the scan throws `NoValidControl`, segment overflow stays `InvalidPath`. F2: the comment's "4.1 on" becomes "4.0 on".
