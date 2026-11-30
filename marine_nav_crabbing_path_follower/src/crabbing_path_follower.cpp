@@ -749,6 +749,10 @@ geometry_msgs::msg::TwistStamped CrabbingPathFollower::computeVelocityCommands(
 {
   try {
     return computeVelocityCommandsImpl(pose, velocity, goal_checker);
+  } catch (const nav2_core::ControllerException &) {
+    // Thrown on purpose with its own message; the controller server logs it
+    // (and may retry under failure_tolerance), so no second ERROR line here.
+    throw;
   } catch (const std::exception & e) {
     // The controller server aborts the whole follow_path action on an
     // exception and logs only its what(); name the cursor and the plan so
