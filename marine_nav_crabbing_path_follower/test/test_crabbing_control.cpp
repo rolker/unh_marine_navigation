@@ -524,6 +524,9 @@ protected:
 
   void TearDown() override
   {
+    // Every case drives the follower through step() with checker_: the
+    // follower must never call isGoalReached (SimpleGoalChecker is stateful).
+    EXPECT_EQ(checker_.reached_calls, 0);
     follower_.deactivate();
     follower_.cleanup();
   }
