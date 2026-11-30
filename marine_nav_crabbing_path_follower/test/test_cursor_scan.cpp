@@ -220,6 +220,34 @@ TEST(ScanForward, NonFinitePlanPoseIsFlaggedWhereTheScanReachesIt)
   EXPECT_EQ(before.segment, 10);
 }
 
+TEST(ScanForward, OverflowingCoordinatesAreFlaggedNotDone)
+{
+  // Finite but huge coordinates: the differences and distances overflow to
+  // Inf, and `progress < segment_distance` would read as past the end (a
+  // silent done with a zero command).
+  const double huge = 1e308;
+  std::vector<geometry_msgs::msg::PoseStamped> poses(3);
+  poses[0].pose.position.x = -huge;
+  poses[1].pose.position.x = huge;    // segment 0 spans 2e308: Inf length
+  poses[2].pose.position.x = huge + 10.0;
+  for (const auto & p : poses) {
+    ASSERT_TRUE(std::isfinite(p.pose.position.x));
+  }
+  const CursorScan scan = scanForward(poses, 0, at(0.0, 0.0));
+  EXPECT_TRUE(scan.non_finite_input);
+  EXPECT_FALSE(scan.done);
+  EXPECT_EQ(scan.segment, 0);
+
+  // A normal plan with a vehicle far enough ahead that its distance overflows
+  // (hypot(1.5e308, 1.5e308) > DBL_MAX): progress is +Inf, which used to
+  // advance the scan over every segment and report done.
+  const auto line = straightLine(700.0, 10.0);
+  const CursorScan far = scanForward(line, 3, at(1.5e308, 1.5e308));
+  EXPECT_TRUE(far.non_finite_input);
+  EXPECT_FALSE(far.done);
+  EXPECT_EQ(far.segment, 3);
+}
+
 TEST(PlanValidation, EveryPosePositionIsChecked)
 {
   // setPlan rejects the plan on the first non-finite x/y position, wherever

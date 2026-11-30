@@ -370,7 +370,8 @@ struct CursorScan
   double sin_error_azimuth = 0.0;  ///< sin(vehicle azimuth - segment azimuth)
   double cos_error_azimuth = 0.0;  ///< cos(vehicle azimuth - segment azimuth)
   double progress = 0.0;           ///< signed along-track distance from the start (m)
-  /// true: the vehicle or a plan pose the scan reached is NaN/Inf; `segment` is
+  /// true: the vehicle or a plan pose the scan reached is NaN/Inf, or their
+  /// coordinates are so large the derived distances overflow; `segment` is
   /// the segment where the scan stopped, `done` is false, and the geometry
   /// fields are not meaningful. The caller must reject the input, not steer.
   bool non_finite_input = false;
@@ -447,7 +448,9 @@ inline bool isFiniteTwist(const geometry_msgs::msg::Twist & t)
 ///
 /// A NaN/Inf vehicle position or segment end point makes every comparison
 /// false, which would read as "past the end" and report a silent `done`; the
-/// scan instead stops and sets `non_finite_input` (never `done`).
+/// scan instead stops and sets `non_finite_input` (never `done`). It does the
+/// same when finite but huge coordinates overflow the segment or vehicle
+/// distances to Inf.
 inline CursorScan scanForward(
   const std::vector<geometry_msgs::msg::PoseStamped> & poses,
   int start_segment, const geometry_msgs::msg::Point & vehicle)
@@ -480,6 +483,15 @@ inline CursorScan scanForward(
     scan.sin_error_azimuth = std::sin(error_azimuth);
     scan.cos_error_azimuth = std::cos(error_azimuth);
     scan.progress = scan.vehicle_distance * scan.cos_error_azimuth;
+    // Finite but huge coordinates (|x| near 1e308) overflow the differences
+    // and distances to Inf, and `progress < segment_distance` would then read
+    // as past the end: the same silent done as a NaN input.
+    if (!std::isfinite(scan.segment_distance) || !std::isfinite(scan.vehicle_distance) ||
+      !std::isfinite(scan.progress) || !std::isfinite(scan.sin_error_azimuth))
+    {
+      scan.non_finite_input = true;
+      return scan;
+    }
     if (scan.progress < scan.segment_distance) {
       return scan;
     }
