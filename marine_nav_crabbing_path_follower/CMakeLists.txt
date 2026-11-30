@@ -25,6 +25,7 @@ find_package(visualization_msgs REQUIRED)
 
 add_library(${PROJECT_NAME} SHARED
   src/crabbing_path_follower.cpp
+  src/stall_monitor.cpp
 )
 
 target_include_directories(
@@ -105,6 +106,13 @@ if(BUILD_TESTING)
     ament_target_dependencies(test_turn_speed_factor geometry_msgs)
   endif()
 
+  # StallMonitor is ROS-free: compile it straight into its test.
+  ament_add_gtest(test_stall_monitor test/test_stall_monitor.cpp src/stall_monitor.cpp)
+  if(TARGET test_stall_monitor)
+    target_include_directories(test_stall_monitor PRIVATE
+      "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>")
+  endif()
+
   ament_add_gtest(test_curvature_speed_factor test/test_curvature_speed_factor.cpp)
   if(TARGET test_curvature_speed_factor)
     target_include_directories(test_curvature_speed_factor PRIVATE
@@ -121,11 +129,15 @@ if(BUILD_TESTING)
   # out-of-range change is rejected by the FloatingPointRange over the channel.
   ament_add_gtest(test_crabbing_control test/test_crabbing_control.cpp)
   target_link_libraries(test_crabbing_control ${PROJECT_NAME})
+  find_package(tf2_ros REQUIRED)
   ament_target_dependencies(test_crabbing_control
     marine_control
     marine_control_interfaces
+    nav2_core
+    nav2_costmap_2d
     rclcpp
     rclcpp_lifecycle
+    tf2_ros
   )
 endif()
 
