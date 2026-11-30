@@ -389,3 +389,20 @@ No hosted review and no conversation comment on the pull request; Copilot was no
 **Decision**: address
 
 Asked: "Fix F1 and F2 in one fix round now (CI needed none of its own), or go to the merge steps with both deferred?" Owner's answer: "Fix F1 and F2 (Recommended)". F1: vessel-side overflow in the scan throws `NoValidControl`, segment overflow stays `InvalidPath`. F2: the comment's "4.1 on" becomes "4.0 on".
+
+## Implementation
+**Status**: complete
+**When**: 2026-11-30 10:19 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**PR**: #121 at `2750321`
+**Addressed**: Integrated Review at `eeba1a7` (2026-11-30 10:17 -05:00)
+**Commits**: 5f43d97, 2750321
+
+### Actions
+- [x] F1: `scanForward` now says which side was bad (`CursorScan::bad_segment`: true for a NaN/Inf segment end point or an overflowing segment length, false for a NaN/Inf vehicle or a vehicle distance that overflows past a finite segment). The follower throws `InvalidPath` for a bad segment and `NoValidControl` for vessel-side overflow (ride-through, cursor unmoved), each message naming the bad input. Tests: `OverflowingCoordinatesAreFlaggedNotDone` checks both sides, and the NaN vehicle / NaN plan pose tests check the flag. — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:902`, `path_geometry.hpp` (5f43d97)
+- [x] F2: "4.1 on" changed to "4.0 on" in the reset(bool) comment. — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:1136` (2750321)
+
+### Checks
+- Standalone g++ -std=c++17 -Wall -Wextra -D_GLIBCXX_ASSERTIONS builds (no warnings): test_cursor_scan `[  PASSED  ] 18 tests.`, test_path_geometry `[  PASSED  ] 23 tests.`, test_plan_cursor `[  PASSED  ] 10 tests.`
+- `crabbing_path_follower.cpp` not compiled here (no Jazzy; the package does not build on Rolling): Jazzy CI after the host's push is the compile check.
