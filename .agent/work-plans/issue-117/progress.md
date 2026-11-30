@@ -601,3 +601,18 @@ The conflict resolution reproduces `a7f3dbd`'s behaviour for finite input in eve
 **Decision**: proceed
 
 Asked: "Proceed to implementation with F1 and F2 given to the implementer as directions (neutral wording for the log line; the note in the merge commit message)?" Owner's answer: "Proceed (Recommended)". Directions quoted in the implement handoff: the done log line is worded so it does not read as a fault, and the pull request says it can print once on a normal arrival; the merge commit message notes that the wrapper's ERROR line prints the sentinel as the cursor where the field code would print the last segment.
+
+## Implementation
+**Status**: complete
+**When**: 2026-11-30 11:07 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Branch**: feature/issue-117 at `e19f2a6`
+
+Part 2 (field commits `2f3879e`, `55aa7b6`, `a7f3dbd`):
+
+- `6406846`: `git merge --no-ff a7f3dbd` (brings all three field commits). Conflict in `computeVelocityCommandsImpl` resolved per the plan: `a7f3dbd`'s early return kept, its member write at the top dropped, the local seeded `int start_segment = std::min(current_segment_, segment_count - 1)`, part 1's guard on the local; `current_segment_` is still assigned only after the scan accepts the input. `a7f3dbd`'s two `FollowerDoneTest` cases unchanged. Message notes the wrapper's ERROR line now prints the sentinel as the cursor where the field code printed the last segment.
+- `86544bc`: `FollowerDoneTest.NonFinitePoseOnTheSentinelLeavesTheCursorThere` (NaN vessel x on the sentinel throws `NoValidControl`, cursor stays on the sentinel; a good pose re-engages).
+- `26a368d`: `RCLCPP_INFO_THROTTLE` (10 s) at the `scan.done` return, worded as a state, not a fault; per call site, not per goal; can print once on a normal arrival.
+- `e19f2a6`: draft-review fix in `StallMonitor`: a NaN/Inf first distance seeded the progress reference with 0, after which no progress could ever count (rule 1 trips on a boat making progress). First finite distance now seeds it; new test fails on the field code.
+
+Verification: `test_stall_monitor` 20/20, `test_cursor_scan` 19/19, `test_path_geometry` 23/23, `test_plan_cursor` 10/10, `test_curvature_speed_factor` 15/15, `test_gain_schedule` 17/17, `test_turn_speed_factor` 7/7 (standalone g++ -std=c++17 -Wall -Wextra -D_GLIBCXX_ASSERTIONS, no warnings); `avoidance_state_sink.hpp` syntax check with a derived class clean; the INFO macro call syntax-checked against Rolling rclcpp. `crabbing_path_follower.cpp` and `test_crabbing_control.cpp` NOT compiled locally (no Jazzy here, follower does not build on Rolling); Jazzy CI is the check.
