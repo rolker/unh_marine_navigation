@@ -698,3 +698,23 @@ Not asked again: the owner answered this at the publish checkpoint of this part,
 ### Checks
 - Standalone g++ build of `test/test_cursor_scan.cpp` (includes the edited header, -Wall -Wextra -D_GLIBCXX_ASSERTIONS, Rolling headers): `[  PASSED  ] 19 tests.`
 - `test_crabbing_control.cpp` not compiled: no Jazzy here and the package does not build on Rolling; Jazzy CI after the host's push is the check.
+
+## Local Review
+**Status**: complete
+**When**: 2026-11-30 12:30 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**PR**: #123 at `85bc559`
+**Depth**: Standard (reason: whole-PR diff 1262 lines in a vessel controller package; fix round c3779ed + 9679c88 checked in full, cross-model kept per the fix-round rule)
+**Must-fix**: 0 | **Suggestions**: 5
+**CI**: build-and-test (jazzy) pass (4m45s) at `85bc559`; rolling skipped
+
+c3779ed checked: the comment matches crabbing_path_follower.cpp (start_segment = min(current_segment_, segment_count - 1), one-segment back-step, current_segment_ = scan.segment, which is poses.size() - 1 on done). 9679c88 checked: compiles (public int member) and holds for all three FollowerDoneTest cases; the follower never dereferences goal_checker; CI's test run passed. Cross-model (gemini, codex) items on the StallMonitor reference ratchet, zero_command_s_ and config validation are the deferred part-3 items; segment_count < 0 (it is max<int>(0, ...)), a non-finite now_s (ROS time) and the per-call-site throttle static were dropped as false or not reachable.
+
+### Findings
+- [ ] (suggestion) "The follower relies on this" points at scanForward's own clamp, but the follower clamps before calling (it needs to, for its back-step), so that clamp is never used on this path; say the follower does the same clamp itself — `marine_nav_crabbing_path_follower/include/marine_nav_crabbing_path_follower/path_geometry.hpp:460`
+- [ ] (suggestion) `TheLastMetresStillCountAsProgress` runs 23 s against the default 30 s progress_window_s, so it passes with the half-of-what-is-left rule removed; run it past the window — `marine_nav_crabbing_path_follower/test/test_stall_monitor.cpp:310`
+- [ ] (suggestion) The contract says both setAvoiding calls run on the controller_server's control thread, but deactivate runs on the lifecycle thread (after the action server stops); state the ordering, not one thread — `marine_nav_utilities/include/marine_nav_utilities/avoidance_state_sink.hpp:20`
+- [ ] (suggestion, for part 3's plan) `avoiding` is checked before `at_goal`, so a boat inside the goal circle with avoidance asserted waits the 120 s avoid cap, not the 30 s at-goal cap; decide the precedence when wiring — `marine_nav_crabbing_path_follower/src/stall_monitor.cpp:157`
+- [ ] (suggestion, for part 3's plan) A progress sample zeroes no_progress_s_ and then adds that cycle's dt, so rule 1 fires one sample period early (same for the hold caps) — `marine_nav_crabbing_path_follower/src/stall_monitor.cpp:186`
