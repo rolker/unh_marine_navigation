@@ -806,10 +806,17 @@ geometry_msgs::msg::TwistStamped CrabbingPathFollower::computeVelocityCommandsIm
   RCLCPP_DEBUG_STREAM(logger_, "CrabbingPathFollower: target_speed: " << target_speed << " desired_speed_: " << desired_speed_snapshot << " speed_limit_: " << speed_limit_ << " speed_limit_is_percentage_: " << speed_limit_is_percentage_);
 
   geometry_msgs::msg::PoseStamped pose_in_plan;
-  nav2_util::transformPoseInTargetFrame(
-    pose, pose_in_plan, *tf_,
-    costmap_ros_->getGlobalFrameID(),
-    transform_tolerance_);
+  // On failure pose_in_plan stays at (0,0), which the scan below would take for
+  // the vehicle's position (a map origin past the end of the line reads as done).
+  if (!nav2_util::transformPoseInTargetFrame(
+      pose, pose_in_plan, *tf_,
+      costmap_ros_->getGlobalFrameID(),
+      transform_tolerance_))
+  {
+    throw nav2_core::ControllerTFError(
+            "CrabbingPathFollower: could not transform the vehicle pose from " +
+            pose.header.frame_id + " to " + costmap_ros_->getGlobalFrameID());
+  }
 
   // A NaN/Inf position would make the cursor scan read as "past the end" and
   // stop the boat with no log; reject it so the controller server aborts the
