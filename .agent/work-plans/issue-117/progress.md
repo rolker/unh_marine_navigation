@@ -65,3 +65,11 @@ No comment was posted: this is a dispatched phase whose host owns every push and
 **Decision**: proceed
 
 Asked: "Accept the issue review and go on to the plan for slice 1 (the cursor scan fix, `466e7b6`), carrying F1 to F5 into the plan as notes for their slices?" Owner's answer: "Proceed (Recommended)". The five actions change nothing in slice 1; they are carried into the plan as notes for slices 4, 5, 6 and for every slice's pull request text.
+
+## Plan Authored
+**Status**: complete
+**When**: 2026-11-30 12:30 -05:00
+**By**: Claude Code Agent (claude-sonnet-5-5)
+**Plan**: `.agent/work-plans/issue-117/plan.md` at `37a93b0`
+
+Six pull requests, one per slice, each a --no-ff merge of a field prefix with jazzy (merge-commit merge, which merge_pr.sh does by default via --merge). Part 1 is detailed: fetch 466e7b6 from the scratch clone, merge it, review the diff as a draft, small follow-ups for defects, CI on Jazzy as the gate, plus a local g++/gtest run of test_cursor_scan (header-only geometry_msgs dependency, read not built). Parts 2 to 6 are short paragraphs with the owner-checkpoint notes.
