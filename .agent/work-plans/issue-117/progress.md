@@ -282,3 +282,15 @@ Dismissed: publishing the path before validation (Claude, gemini, codex) — the
 - [ ] (suggestion) Finite but huge coordinates (|x| ~ 1e308) overflow `segment_distance`/`progress` to Inf, and the scan reports done with a finite zero command (gemini, codex). Set `non_finite_input` when the derived values are not finite. Cheap, and it closes the last silent-done path. — `marine_nav_crabbing_path_follower/include/marine_nav_crabbing_path_follower/path_geometry.hpp:473`
 - [ ] (out of scope) `marine_nav_utilities::adjustPathOrientations` (used by the BT's `FixPathOrientations` on `{goals}`) builds `tf2::Quaternion(x_axis.cross(dir), theta)`, which is NaN (x,y,z) for an exactly east or west leg whose input orientation was invalid, for example a zero quaternion. Smac copies the goal orientation into the plan only when start and goal share a cell (smac_planner_hybrid.cpp:429-432). In that corner the new `setPlan` check now aborts with `INVALID_PATH`; before, the orientation was ignored. Pre-existing; open an issue to use atan2/`setRPY` there. — `marine_nav_utilities/src/utilities.cpp:70`
 - [ ] (out of scope) `AvoidanceController::setPlan` stores `nominal_plan_`, clears `prev_offsets_` and restores the speed limit before `primary_->setPlan` can throw `InvalidPath`. This is harmless today because the server terminates the action and the next goal's `setPlan` overwrites the state, but validating first (or assigning after) would keep the decorator consistent. — `marine_nav_avoidance_controller/src/avoidance_controller.cpp:337`
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-11-30 09:46 -05:00
+**By**: Claude Code Agent (claude-fable-5-2)
+**Decided-by**: owner
+**After**: publish
+**Decision**: address
+
+Asked: "Narrow the plan check to what the follower actually reads (so F1 cannot abort a line that worked before), fix F2 to F4, and review once more before publishing?" Owner's answer: "Fix F1 to F4, then publish (Recommended)". To address: F1, the `setPlan` check rejects a non-finite orientation in a plan pose, which the follower did not read before, and `adjustPathOrientations` can produce one for an exactly east or west leg, so narrow the plan check to what the follower reads; F2, a test that a zero quaternion is accepted; F3, `pid_->reset()` keeps the integral when `pid.save_i_term` is true; F4, finite but huge coordinates overflow to Inf and the scan reports done.
+
+Asked whether to open two issues (the NaN quaternion in `adjustPathOrientations`, the avoidance decorator's `setPlan` ordering); owner's answer: "Open both (Recommended)". Both opened.
