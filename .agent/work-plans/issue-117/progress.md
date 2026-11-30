@@ -681,3 +681,20 @@ Asked: "Publish now, take F5 and F6 in the first fix round after CI, and carry F
 **Decision**: address
 
 Not asked again: the owner answered this at the publish checkpoint of this part, before the pull request existed. Asked then: "Publish now, take F5 and F6 in the first fix round after CI, and carry F1 to F4 and F7 into part 3's plan (where the monitor is wired in and you decide its default)?" His answer: "Publish; F5, F6 after CI (Recommended)". CI has since passed on `6d70739` (306 tests, 0 failures). The two open boxes of the Integrated Review are those two: the stale `scanForward` comment about the sentinel, and the missing assertion that `NeverReachedGoalChecker.reached_calls == 0`.
+
+## Implementation
+**Status**: complete
+**When**: 2026-11-30 12:20 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**PR**: #123 at `9679c88`
+**Addressed**: Integrated Review at `6d70739` (2026-11-30 12:19 -05:00)
+**Commits**: c3779ed, 9679c88
+
+### Actions
+- [x] Stale `scanForward` doc: now says the follower seeds the scan from `min(cursor, last segment)` (stepped back at most one by re-localisation) and that the sentinel is the value it stores when the scan reports done; comment only — `marine_nav_crabbing_path_follower/include/marine_nav_crabbing_path_follower/path_geometry.hpp:458`
+- [x] `EXPECT_EQ(checker_.reached_calls, 0)` added to `FollowerDoneTest::TearDown`, covering all three cases — `marine_nav_crabbing_path_follower/test/test_crabbing_control.cpp:525`
+
+### Checks
+- Standalone g++ build of `test/test_cursor_scan.cpp` (includes the edited header, -Wall -Wextra -D_GLIBCXX_ASSERTIONS, Rolling headers): `[  PASSED  ] 19 tests.`
+- `test_crabbing_control.cpp` not compiled: no Jazzy here and the package does not build on Rolling; Jazzy CI after the host's push is the check.
