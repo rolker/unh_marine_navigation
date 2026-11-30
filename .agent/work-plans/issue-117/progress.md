@@ -196,3 +196,25 @@ Part 1 only (field commit `466e7b6` via merge `f3b246c`). The out-of-bounds read
 
 ### Note for part 3's plan (finding 8)
 With the done latch (`a7f3dbd`) the zero command on done is new on the water: if the goal checker is not satisfied when the scan reports done, the boat drifts on zero commands until the progress checker aborts. Consider a once-per-plan INFO log when done is reached.
+
+## Local Review (Pre-Push)
+**Status**: complete
+**When**: 2026-11-30 08:58 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**Branch**: feature/issue-117 at `bb60c0d`
+**Base**: origin/jazzy
+**Depth**: Deep (reason: 725 changed lines; vessel controller code; whole-diff classification at round 2)
+**Must-fix**: 0 | **Suggestions**: 2
+**Round**: 2 | **Ship**: recommended — no must-fix findings; remaining suggestions can be applied or tracked
+
+Round 1's must-fix and suggestions are addressed by 78ebf45, 66fe969, 8d06497, 2dbcab5, 351e404. Compile read against navigation2 `origin/jazzy`: `nav2_core/controller_exceptions.hpp` has `ControllerException`, `ControllerTFError`, `InvalidPath` (explicit `std::string` ctors); `nav2_util::transformPoseInTargetFrame` returns `bool`; `computeVelocityCommandsImpl` declaration matches its definition; catch order derived-before-base; `<string>` included for `std::to_string`; `isFinitePoint`/`scanForward` used inside their namespace. No compile error found; Jazzy CI is still the first compile of the .cpp. Jazzy `controller_server.cpp` catches every class thrown (lines 552-614). Ran: standalone `test_cursor_scan` (g++ -std=c++17 -Wall -Wextra -D_GLIBCXX_ASSERTIONS, Rolling message headers): 12 passed, no warnings; Claude adversarial (fresh subagent); cross-model gemini + codex (both complete). Not run: colcon build/test (no Jazzy here; package does not build on Rolling); linters (deferred, #98).
+
+Notes for the pull request text (behaviour, not findings): a failed pose transform now aborts the action with TF_ERROR instead of steering from (0,0) (pose is normally already in the global frame, so low risk); a non-finite vehicle position aborts at once as UNKNOWN (plain `ControllerException`); throwing `NoValidControl` instead would let `failure_tolerance` ride through a single bad sample — the owner's call.
+
+### Findings
+- [ ] (suggestion) The plan-pose finiteness check only covers poses the scan reaches; with look-ahead enabled (`lookahead_distance`/`lookahead_time` > 0, default off) a NaN pose ahead reaches `lookaheadSegmentAzimuth` -> `base_heading` -> NaN `angular.z` on `cmd_vel`; a NaN orientation in `pose_in_plan` does the same (only x/y are checked). Pre-existing; raised by Claude adversarial, gemini and codex. Validate every plan pose once in `setPlan` (throw `nav2_core::InvalidPath`) and/or check the command is finite before returning. — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:1000`
+- [ ] (suggestion) Wrapper comment says the controller server "may retry under failure_tolerance" for any `ControllerException`; in Jazzy only `NoValidControl` gets that (controller_server.cpp:675); `ControllerTFError`, `InvalidPath` and the base class abort at once. Correct the comment. — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:752`
+- [ ] (out of scope) Zero-length segment (repeated pose) traps the cursor with an east azimuth; re-raised as must-fix by gemini and codex. Already deferred to the separate issue proposed in the Implementation entry. — `marine_nav_crabbing_path_follower/include/marine_nav_crabbing_path_follower/path_geometry.hpp:438`
+- [ ] (out of scope) No controller-level test of the overrun -> zero twist -> sentinel early return, or of the three new throws (gemini, codex); the package has no `computeVelocityCommands` harness in part 1 (`test_wraps_crabbing_follower` arrives with slice 5). Consider adding the case there. — `marine_nav_crabbing_path_follower/test/test_cursor_scan.cpp:76`
