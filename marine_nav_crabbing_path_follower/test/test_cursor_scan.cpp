@@ -9,6 +9,7 @@
 // (no slowdown) past the end.
 
 #include <cmath>
+#include <limits>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -132,6 +133,38 @@ TEST(ScanForward, NegativeStartSegmentIsClampedToTheFirst)
   EXPECT_FALSE(scan.done);
   EXPECT_EQ(scan.segment, 0);
   EXPECT_NEAR(scan.progress, 2.0, 1e-9);
+}
+
+TEST(ScanForward, NonFiniteVehiclePositionIsFlaggedNotDone)
+{
+  // NaN/Inf makes `progress < segment_distance` false on every segment, which
+  // used to read as "past the end": a silent done and zero commands.
+  const auto poses = straightLine(700.0, 10.0);
+  const double nan = std::numeric_limits<double>::quiet_NaN();
+  const double inf = std::numeric_limits<double>::infinity();
+  for (const auto & v : {at(nan, 0.0), at(0.0, nan), at(inf, 0.0), at(0.0, -inf)}) {
+    const CursorScan scan = scanForward(poses, 12, v);
+    EXPECT_TRUE(scan.non_finite_input);
+    EXPECT_FALSE(scan.done);
+    EXPECT_EQ(scan.segment, 12);   // the cursor does not move
+  }
+  EXPECT_FALSE(scanForward(poses, 12, at(125.0, 0.0)).non_finite_input);
+}
+
+TEST(ScanForward, NonFinitePlanPoseIsFlaggedWhereTheScanReachesIt)
+{
+  auto poses = straightLine(700.0, 10.0);
+  poses[20].pose.position.y = std::numeric_limits<double>::quiet_NaN();
+  // The scan advances over the good segments and stops at the first one that
+  // touches the bad pose (segment 19 ends at pose 20).
+  const CursorScan scan = scanForward(poses, 10, at(500.0, 0.0));
+  EXPECT_TRUE(scan.non_finite_input);
+  EXPECT_FALSE(scan.done);
+  EXPECT_EQ(scan.segment, 19);
+  // A vehicle before the bad pose is unaffected.
+  const CursorScan before = scanForward(poses, 10, at(105.0, 0.0));
+  EXPECT_FALSE(before.non_finite_input);
+  EXPECT_EQ(before.segment, 10);
 }
 
 TEST(CurvatureRegulatorPastTheEnd, StraightLineNearTheGoalIsNoSlowdown)

@@ -368,7 +368,17 @@ struct CursorScan
   double sin_error_azimuth = 0.0;  ///< sin(vehicle azimuth - segment azimuth)
   double cos_error_azimuth = 0.0;  ///< cos(vehicle azimuth - segment azimuth)
   double progress = 0.0;           ///< signed along-track distance from the start (m)
+  /// true: the vehicle or a plan pose the scan reached is NaN/Inf; `segment` is
+  /// the segment where the scan stopped, `done` is false, and the geometry
+  /// fields are not meaningful. The caller must reject the input, not steer.
+  bool non_finite_input = false;
 };
+
+/// True when x and y of `p` are both finite (not NaN, not +/-Inf).
+inline bool isFinitePoint(const geometry_msgs::msg::Point & p)
+{
+  return std::isfinite(p.x) && std::isfinite(p.y);
+}
 
 /// Advance the segment cursor forward along the path until the vehicle's
 /// along-track projection lies before the end of a segment, and return that
@@ -385,6 +395,10 @@ struct CursorScan
 /// tolerance that happens on every survey line); copying that out-of-bounds
 /// PoseStamped threw `std::bad_alloc` from its garbage frame_id and the
 /// controller server aborted the whole follow_path action (2026-10-21).
+///
+/// A NaN/Inf vehicle position or segment end point makes every comparison
+/// false, which would read as "past the end" and report a silent `done`; the
+/// scan instead stops and sets `non_finite_input` (never `done`).
 inline CursorScan scanForward(
   const std::vector<geometry_msgs::msg::PoseStamped> & poses,
   int start_segment, const geometry_msgs::msg::Point & vehicle)
@@ -400,9 +414,13 @@ inline CursorScan scanForward(
   for (;;) {
     const auto & a = poses[segment].pose.position;
     const auto & b = poses[segment + 1].pose.position;
+    scan.segment = segment;
+    if (!isFinitePoint(vehicle) || !isFinitePoint(a) || !isFinitePoint(b)) {
+      scan.non_finite_input = true;
+      return scan;
+    }
     const double sx = b.x - a.x;
     const double sy = b.y - a.y;
-    scan.segment = segment;
     scan.segment_azimuth = std::atan2(sy, sx);
     scan.segment_distance = std::hypot(sx, sy);
     // vehicle distance and azimuth relative to the segment's start point

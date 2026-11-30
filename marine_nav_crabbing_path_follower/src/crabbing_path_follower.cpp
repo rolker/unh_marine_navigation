@@ -10,6 +10,7 @@
 #include "marine_nav_crabbing_path_follower/path_geometry.hpp"
 
 #include "geometry_msgs/msg/pose_stamped.hpp"
+#include "nav2_core/controller_exceptions.hpp"
 #include "nav2_util/node_utils.hpp"
 #include "marine_nav_utilities/gz4d/angles.hpp"
 #include "rcl_interfaces/msg/floating_point_range.hpp"
@@ -810,6 +811,17 @@ geometry_msgs::msg::TwistStamped CrabbingPathFollower::computeVelocityCommandsIm
     costmap_ros_->getGlobalFrameID(),
     transform_tolerance_);
 
+  // A NaN/Inf position would make the cursor scan read as "past the end" and
+  // stop the boat with no log; reject it so the controller server aborts the
+  // action with a message instead.
+  if (!isFinitePoint(pose_in_plan.pose.position)) {
+    throw nav2_core::ControllerException(
+            "CrabbingPathFollower: non-finite vehicle position (" +
+            std::to_string(pose_in_plan.pose.position.x) + ", " +
+            std::to_string(pose_in_plan.pose.position.y) + ") in " +
+            pose_in_plan.header.frame_id);
+  }
+
   using marine_nav_utilities::gz4d::AngleDegrees;
   using marine_nav_utilities::gz4d::AngleRadians;
   using marine_nav_utilities::gz4d::AngleRadiansZeroCentered;
@@ -849,6 +861,13 @@ geometry_msgs::msg::TwistStamped CrabbingPathFollower::computeVelocityCommandsIm
   {
     const CursorScan scan =
       scanForward(global_plan_.poses, current_segment_, pose_in_plan.pose.position);
+    if (scan.non_finite_input) {
+      // The vehicle position was checked above, so a plan pose is NaN/Inf.
+      throw nav2_core::InvalidPath(
+              "CrabbingPathFollower: non-finite plan pose at segment " +
+              std::to_string(scan.segment) + " of " +
+              std::to_string(global_plan_.poses.size()) + " plan poses");
+    }
     current_segment_ = scan.segment;
     if (scan.done) {
       return cmd_vel;
