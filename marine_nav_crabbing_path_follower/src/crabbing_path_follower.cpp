@@ -835,13 +835,17 @@ geometry_msgs::msg::TwistStamped CrabbingPathFollower::computeVelocityCommandsIm
   }
 
   // A NaN/Inf position would make the cursor scan read as "past the end" and
-  // stop the boat with no log; reject it so the controller server aborts the
-  // action with a message instead.
-  if (!isFinitePoint(pose_in_plan.pose.position)) {
+  // stop the boat with no log, and a NaN/Inf orientation would put a NaN yaw
+  // rate on cmd_vel; reject either so the controller server aborts the action
+  // with a message instead.
+  if (!isFinitePose(pose_in_plan.pose)) {
+    const auto & q = pose_in_plan.pose.orientation;
     throw nav2_core::ControllerException(
-            "CrabbingPathFollower: non-finite vehicle position (" +
+            "CrabbingPathFollower: non-finite vehicle pose: position (" +
             std::to_string(pose_in_plan.pose.position.x) + ", " +
-            std::to_string(pose_in_plan.pose.position.y) + ") in " +
+            std::to_string(pose_in_plan.pose.position.y) + "), orientation (" +
+            std::to_string(q.x) + ", " + std::to_string(q.y) + ", " +
+            std::to_string(q.z) + ", " + std::to_string(q.w) + ") in " +
             pose_in_plan.header.frame_id);
   }
 
