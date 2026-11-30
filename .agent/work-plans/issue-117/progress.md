@@ -359,3 +359,23 @@ Dismissed or already settled: publishing the plan before validation and the zero
 **Decision**: publish
 
 Asked: "Publish now (push the branch and open the pull request to `jazzy`, `Part of #117`), with F1 and F2 taken in the first fix round after CI's first compile, if there is one?" Owner's answer: "Publish (Recommended)". Round 4's two suggestions (vessel-side overflow should throw `NoValidControl`; the "(4.1 on)" comment should say 4.0) stay open for the first fix round after publish. Also asked whether to post the goal-checker consequence as a comment on issue 119; owner's answer: "Post it (Recommended)". Posted.
+
+## Integrated Review
+**Status**: complete
+**When**: 2026-11-30 10:17 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Reviews-read**: none
+
+**PR**: #121 at `eeba1a7`
+**Sources**: 2 (Local Review (Pre-Push) @ `316e5aa` (covers eeba1a7 via bookkeeping), CI rollup)
+**Cross-source confirmations**: 0
+**CI**: all-pass
+
+No hosted review and no conversation comment on the pull request; Copilot was not requested (not a gap). CI on `eeba1a7`: `build-and-test (jazzy)` success (run 46447338729, first real compile of `crabbing_path_follower.cpp`; 281 tests, 0 failures, `test_cursor_scan` passed); `build-and-test (rolling)` skipped by design on pull requests to `jazzy`. Both open findings below were checked against the code at the head and still apply; the owner's publish checkpoint keeps them for the first fix round after publish.
+
+### Findings
+- [ ] (suggestion, Local Review (Pre-Push) @ `316e5aa`) Overflow caused only by the vessel sample (a normal plan, vehicle near 1e308) throws `InvalidPath` and aborts at once, blaming the plan, whereas the owner's policy for a bad vessel sample is `NoValidControl` (ride-through). Throw `NoValidControl` when `scan.segment_distance` is finite (vessel-side overflow) and keep `InvalidPath` for segment overflow; adjust `OverflowingCoordinatesAreFlaggedNotDone` or add a follower-level note as needed. — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:902`
+- [ ] (suggestion, Local Review (Pre-Push) @ `316e5aa`) The comment says `reset(bool)` exists "in every control_toolbox 4.x release (4.1 on)"; it is 4.0 on (4.0.0's `pid_ros.hpp:179`). Change "4.1 on" to "4.0 on". — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:1136`
+- [x] (out of scope, Local Review (Pre-Push) @ `316e5aa`) NaN orientation on the plan's final pose: Jazzy's `SimpleGoalChecker` yaw test never passes, so the line ends on zero commands and the progress checker aborts it (same as `origin/jazzy`). Deferred to #119; posted there as a comment with the owner's yes (Checkpoint 2026-11-30 10:10). — `marine_nav_crabbing_path_follower/include/marine_nav_crabbing_path_follower/path_geometry.hpp:397`
+
+### False positives
