@@ -1147,7 +1147,7 @@ geometry_msgs::msg::TwistStamped CrabbingPathFollower::computeVelocityCommandsIm
   // so the controller server's failure_tolerance can ride through one cycle.
   // reset(false), not reset(): the no-argument PidROS::reset() reads the ROS
   // parameter <plugin>.pid.save_i_term and keeps the integral when it is true.
-  // reset(bool) exists in every control_toolbox 4.x release (4.1 on); the
+  // reset(bool) exists in every control_toolbox 4.x release (4.0 on); the
   // AntiWindupStrategy initialize_from_args above already needs 4.5 or later.
   if (!isFiniteTwist(cmd_vel.twist)) {
     pid_->reset(false);
