@@ -942,6 +942,19 @@ geometry_msgs::msg::TwistStamped CrabbingPathFollower::computeVelocityCommandsIm
     }
     current_segment_ = scan.segment;
     if (scan.done) {
+      // Past the end of the last segment and the goal checker has not ended
+      // the goal: zero command, every cycle, until the goal checker or a
+      // re-plan ends it (or the boat drifts back alongside the line and the
+      // scan re-engages). Not a fault, but it used to be silent, so a boat
+      // sitting here looked stuck with nothing in the log. Throttled per call
+      // site (not per goal); it can print once on a normal arrival.
+      RCLCPP_INFO_THROTTLE(
+        logger_, *clock_, 10000,
+        "CrabbingPathFollower: past the end of the path (segment cursor %d of %d, "
+        "vessel at %.1f, %.1f in %s), commanding zero until the goal checker or a "
+        "re-plan ends the goal",
+        current_segment_, segment_count, pose_in_plan.pose.position.x,
+        pose_in_plan.pose.position.y, pose_in_plan.header.frame_id.c_str());
       return cmd_vel;
     }
     p1 = global_plan_.poses[current_segment_];
