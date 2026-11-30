@@ -457,12 +457,15 @@ inline bool isFiniteTwist(const geometry_msgs::msg::Twist & t)
 /// `[0, poses.size() - 2]`, and from there the cursor only moves forward. The
 /// clamp can move a start back: a start at or past the done sentinel becomes
 /// the last segment, so a vehicle before the end then reports that segment,
-/// not done (the follower never scans from the sentinel; it returns first).
+/// not done. The follower relies on this: the sentinel is not a latch, so it
+/// seeds the scan from `min(cursor, last segment)` (stepped back at most one
+/// segment by its re-localisation) and lets the scan decide again each cycle,
+/// so a boat that drifted back alongside the line re-engages.
 /// Fewer than two poses is `done`.
 ///
 /// The done sentinel is `poses.size() - 1` (the index of the final pose, one
-/// past the last traversable segment), the same sentinel the follower checks
-/// before computing a command. This function never reads a pose beyond the
+/// past the last traversable segment), the value the follower stores in its
+/// cursor when this scan reports done. This function never reads a pose beyond the
 /// final one: the in-line scan it replaces advanced the cursor to that sentinel
 /// and then read `poses[sentinel + 1]`, one element past the vector, when a
 /// boat overran the end of its last segment (at 20 m/s with a 10 m goal
