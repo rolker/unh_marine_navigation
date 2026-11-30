@@ -877,13 +877,19 @@ geometry_msgs::msg::TwistStamped CrabbingPathFollower::computeVelocityCommandsIm
   // without a weave/loop snapping the cursor all the way back to the start (the
   // regression this change fixes). current_segment_ is in [1, segment_count-1]
   // inside this guard, so indexing current_segment_+1 stays in range.
-  if (current_segment_ > 0) {
+  // The step back goes into a local, start_segment, and current_segment_ is
+  // assigned only after the scan below accepts its input: a bad vessel sample
+  // that ends this cycle in NoValidControl must not leave the cursor stepped
+  // back, or every bad sample under failure_tolerance would step it back one
+  // more segment and defeat the one-step bound.
+  int start_segment = current_segment_;
+  if (start_segment > 0) {
     const double proj = alongTrackProjection(
-      global_plan_.poses[current_segment_].pose.position,
-      global_plan_.poses[current_segment_ + 1].pose.position,
+      global_plan_.poses[start_segment].pose.position,
+      global_plan_.poses[start_segment + 1].pose.position,
       pose_in_plan.pose.position);
     if (proj < 0.0) {
-      current_segment_--;
+      start_segment--;
     }
   }
 
@@ -894,7 +900,7 @@ geometry_msgs::msg::TwistStamped CrabbingPathFollower::computeVelocityCommandsIm
   // onto the done sentinel: std::bad_alloc on every overrun line (2026-10-21).
   {
     const CursorScan scan =
-      scanForward(global_plan_.poses, current_segment_, pose_in_plan.pose.position);
+      scanForward(global_plan_.poses, start_segment, pose_in_plan.pose.position);
     if (scan.non_finite_input) {
       // The vehicle position was checked above and setPlan rejects a plan with
       // a NaN/Inf position, so this is reached only when finite but huge
@@ -903,7 +909,10 @@ geometry_msgs::msg::TwistStamped CrabbingPathFollower::computeVelocityCommandsIm
       // plan's fault: InvalidPath, the action aborts. A finite segment whose
       // distance to the vehicle overflows is a bad vessel sample, treated like
       // the non-finite vessel pose above: NoValidControl, so failure_tolerance
-      // can ride through it. The cursor has not moved either way.
+      // can ride through it. No member state has changed this cycle on either
+      // path: the back-step above is still in the local start_segment, and
+      // current_segment_, last_update_time_, the slew limiter and the PID are
+      // all assigned only after this check.
       if (scan.bad_segment) {
         throw nav2_core::InvalidPath(
                 "CrabbingPathFollower: non-finite segment geometry (NaN/Inf or overflowing "
