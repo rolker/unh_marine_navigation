@@ -649,3 +649,25 @@ Merge resolution checked against `a7f3dbd`: for finite input the merged code giv
 **Decision**: publish
 
 Asked: "Publish now, take F5 and F6 in the first fix round after CI, and carry F1 to F4 and F7 into part 3's plan (where the monitor is wired in and you decide its default)?" Owner's answer: "Publish; F5, F6 after CI (Recommended)". F5 is the stale `scanForward` comment about the sentinel; F6 is the missing assertion that `NeverReachedGoalChecker.reached_calls == 0`. For part 3's plan: the four StallMonitor suggestions (`zero_command_s_` not cleared during a hold; rule 1's reference only ratchets down and its fixed 0.33 m/s closure; StallConfig not validated; the window one cycle early and mixed `>`/`>=`), the done-on-along-track-only suggestion, and the three wiring hazards the review lists (a re-sent goal inheriting a latched verdict, a `NoValidControl` streak clearing timers, time taken from the pose stamp). Also asked whether to open the design issue "who decides a line is finished"; owner's answer: "Open it (Recommended)". Opened.
+
+## Integrated Review
+**Status**: complete
+**When**: 2026-11-30 12:19 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Reviews-read**: none
+
+**PR**: #123 at `6d70739`
+**Sources**: 2 (Local Review (Pre-Push) @ `266262c` (covers 6d70739 via bookkeeping), CI rollup)
+**Cross-source confirmations**: 0
+**CI**: all-pass
+
+### Findings
+- [ ] (suggestion, Local Review (Pre-Push) @ `266262c`) Stale doc: the `scanForward` comment still says the follower never scans from the sentinel because it returns first, and that the follower checks the sentinel before computing a command; it now clamps to the last segment and scans — `marine_nav_crabbing_path_follower/include/marine_nav_crabbing_path_follower/path_geometry.hpp:458`
+- [ ] (suggestion, Local Review (Pre-Push) @ `266262c`) `NeverReachedGoalChecker` counts `isGoalReached` calls ("the follower must not call it") but no test asserts `checker_.reached_calls == 0` — `marine_nav_crabbing_path_follower/test/test_crabbing_control.cpp:458`
+- [x] (suggestion, Local Review (Pre-Push) @ `266262c`) StallMonitor: `zero_command_s_` is not cleared on a nonzero command during an avoidance or at-goal hold, so time left from before the hold can trip rule 2 on the first cycle after it; fix before part 3 wires the monitor — `marine_nav_crabbing_path_follower/src/stall_monitor.cpp:157` — deferred to part 3's plan (owner, publish checkpoint), where the monitor is wired in
+- [x] (suggestion, Local Review (Pre-Push) @ `266262c`) StallMonitor rule 1: the reference only ratchets down (a 0 or tiny reference after a near-arrival makes later progress impossible or very hard; a same-goal plan that lengthens without the avoiding flag needs added length + 10 m in 30 s; a fixed 0.33 m/s net closure against 1-4 m/s currents); decide re-seeding and a speed-relative threshold before wiring — `marine_nav_crabbing_path_follower/src/stall_monitor.cpp:140` — deferred to part 3's plan (owner, publish checkpoint); design question is issue #122
+- [x] (suggestion, Local Review (Pre-Push) @ `266262c`) StallConfig is not validated: `zero_command_timeout_s <= 0` trips rule 2 at full speed, `min_progress_m <= 0` guarantees rule 1, NaN thresholds silently disable rules; validate when they become parameters in part 3 — `marine_nav_crabbing_path_follower/src/stall_monitor.cpp:113` — deferred to part 3's plan (owner, publish checkpoint)
+- [x] (suggestion, Local Review (Pre-Push) @ `266262c`) StallMonitor minor: the cycle that records progress re-adds its dt, so the window ends one cycle early; rules 3 and at-goal use `>` while rules 1 and 2 use `>=` — `marine_nav_crabbing_path_follower/src/stall_monitor.cpp:186` — deferred to part 3's plan (owner, publish checkpoint)
+- [x] (suggestion, Local Review (Pre-Push) @ `266262c`) For part 3, not this part: done is declared on the along-track projection alone, so a boat past the end with a cross-track offset larger than the xy goal tolerance (or blocked by a yaw or stopped check while crabbing) gets zero commands (rule 2 in 5 s), or dithers between re-engaging and done (rule 1 in 30 s, cursor on the final segment); the likely cause of most final-segment aborts. Also for the wiring: a goal re-sent within restart_gap_s inherits a latched verdict unless reset() is called; a NoValidControl streak over 2 s clears timers and latch; feed the node clock, not the pose stamp — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:944` — deferred to part 3's plan (owner, publish checkpoint), where the owner decides the monitor's default
+
+### False positives
