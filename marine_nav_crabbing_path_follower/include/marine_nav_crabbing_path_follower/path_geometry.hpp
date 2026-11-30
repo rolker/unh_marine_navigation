@@ -383,9 +383,9 @@ inline bool isFinitePoint(const geometry_msgs::msg::Point & p)
 }
 
 /// True when the x/y position and all four orientation components of `p` are
-/// finite. The follower steers from the vessel's yaw, and the goal checker
-/// reads the final plan pose's yaw, so a NaN quaternion is as bad as a NaN
-/// position. (z is not used by the follower and is not checked.)
+/// finite. For the VESSEL pose: the follower steers from the vessel's yaw, so
+/// a NaN quaternion is as bad as a NaN position. A zero quaternion is finite
+/// and passes. (z is not used by the follower and is not checked.)
 inline bool isFinitePose(const geometry_msgs::msg::Pose & p)
 {
   const auto & q = p.orientation;
@@ -393,13 +393,23 @@ inline bool isFinitePose(const geometry_msgs::msg::Pose & p)
          std::isfinite(q.z) && std::isfinite(q.w);
 }
 
-/// Index of the first pose in `poses` that is not `isFinitePose`, or -1 when
-/// every pose is finite. setPlan rejects a plan with any such pose, so the
+/// Index of the first PLAN pose whose x/y position is not finite, or -1 when
+/// every position is finite. setPlan rejects a plan with any such pose, so the
 /// scan, the look-ahead and the curvature regulator never read one.
-inline int firstNonFinitePose(const std::vector<geometry_msgs::msg::PoseStamped> & poses)
+///
+/// Only x and y are checked because they are all the follower reads of a
+/// plan pose's geometry (scan, back-step, look-ahead, curvature fit, cursor
+/// mapping, goal-move test, markers). It also reads each pose's header stamp
+/// (segment speed) and the first pose's frame_id (markers), and never reads a
+/// plan orientation or z. Orientation is deliberately NOT checked: rejecting
+/// it would abort (INVALID_PATH) a line that steered fine before, and real
+/// sources of NaN plan orientations exist (marine_nav_utilities
+/// adjustPathOrientations on an exactly east or west leg, rolker/
+/// unh_marine_navigation#119, copied into the plan by Smac).
+inline int firstNonFinitePosition(const std::vector<geometry_msgs::msg::PoseStamped> & poses)
 {
   for (std::size_t i = 0; i < poses.size(); ++i) {
-    if (!isFinitePose(poses[i].pose)) {
+    if (!isFinitePoint(poses[i].pose.position)) {
       return static_cast<int>(i);
     }
   }

@@ -21,7 +21,7 @@
 using marine_nav_crabbing_path_follower::circumscribedRadius;
 using marine_nav_crabbing_path_follower::CursorScan;
 using marine_nav_crabbing_path_follower::curvatureSpeedFactor;
-using marine_nav_crabbing_path_follower::firstNonFinitePose;
+using marine_nav_crabbing_path_follower::firstNonFinitePosition;
 using marine_nav_crabbing_path_follower::isFinitePose;
 using marine_nav_crabbing_path_follower::isFiniteTwist;
 using marine_nav_crabbing_path_follower::lookaheadPoint;
@@ -220,28 +220,46 @@ TEST(ScanForward, NonFinitePlanPoseIsFlaggedWhereTheScanReachesIt)
   EXPECT_EQ(before.segment, 10);
 }
 
-TEST(PlanValidation, EveryPoseIsCheckedForPositionAndOrientation)
+TEST(PlanValidation, EveryPosePositionIsChecked)
 {
-  // setPlan rejects the plan on the first non-finite pose, wherever it is:
-  // the look-ahead reads poses the scan has not reached.
+  // setPlan rejects the plan on the first non-finite x/y position, wherever
+  // it is: the look-ahead reads poses the scan has not reached.
   const double nan = std::numeric_limits<double>::quiet_NaN();
   const double inf = std::numeric_limits<double>::infinity();
   auto poses = straightLine(700.0, 10.0);
-  EXPECT_EQ(firstNonFinitePose(poses), -1);
-  EXPECT_EQ(firstNonFinitePose({}), -1);
+  EXPECT_EQ(firstNonFinitePosition(poses), -1);
+  EXPECT_EQ(firstNonFinitePosition({}), -1);
 
   auto far_ahead = poses;
   far_ahead[60].pose.position.x = inf;
-  EXPECT_EQ(firstNonFinitePose(far_ahead), 60);
+  EXPECT_EQ(firstNonFinitePosition(far_ahead), 60);
 
-  auto bad_yaw = poses;
-  bad_yaw[45].pose.orientation.z = nan;
-  bad_yaw[50].pose.position.y = nan;
-  EXPECT_EQ(firstNonFinitePose(bad_yaw), 45);   // the first one
+  auto two_bad = poses;
+  two_bad[45].pose.position.y = nan;
+  two_bad[50].pose.position.x = -inf;
+  EXPECT_EQ(firstNonFinitePosition(two_bad), 45);   // the first one
 
   auto bad_goal = poses;
-  bad_goal.back().pose.orientation.w = nan;
-  EXPECT_EQ(firstNonFinitePose(bad_goal), static_cast<int>(poses.size()) - 1);
+  bad_goal.back().pose.position.y = nan;
+  EXPECT_EQ(firstNonFinitePosition(bad_goal), static_cast<int>(poses.size()) - 1);
+}
+
+TEST(PlanValidation, NonFinitePlanOrientationWithFinitePositionIsAccepted)
+{
+  // The follower never reads a plan pose's orientation (only x/y, the header
+  // stamp and the first frame_id), and adjustPathOrientations can put a NaN
+  // quaternion on an exactly east or west leg (#119) of a line that steers
+  // fine. Rejecting it would abort that line with INVALID_PATH, so it passes.
+  const double nan = std::numeric_limits<double>::quiet_NaN();
+  auto poses = straightLine(700.0, 10.0);
+  poses[45].pose.orientation.x = nan;
+  poses[45].pose.orientation.y = nan;
+  poses[45].pose.orientation.z = nan;
+  poses.back().pose.orientation.w = nan;
+  EXPECT_EQ(firstNonFinitePosition(poses), -1);
+  // z is not read either.
+  poses[10].pose.position.z = nan;
+  EXPECT_EQ(firstNonFinitePosition(poses), -1);
 }
 
 TEST(PlanValidation, IsFinitePoseChecksEachComponentButNotZ)

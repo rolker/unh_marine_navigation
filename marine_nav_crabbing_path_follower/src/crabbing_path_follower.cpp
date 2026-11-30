@@ -687,15 +687,18 @@ void CrabbingPathFollower::setPlan(const nav_msgs::msg::Path & path)
 {
   global_pub_->publish(path);
 
-  // Reject a plan with any NaN/Inf pose before it touches the cursor or the
-  // stored plan. The scan only checks the poses it reaches; the look-ahead and
-  // curvature regulator read poses ahead of it, and a NaN there reached
-  // cmd_vel. A bad plan does not get better by waiting, so this is InvalidPath
-  // (the controller server aborts the action with INVALID_PATH).
-  const int bad_pose = firstNonFinitePose(path.poses);
+  // Reject a plan with any NaN/Inf x/y position before it touches the cursor
+  // or the stored plan. The scan only checks the poses it reaches; the
+  // look-ahead and curvature regulator read poses ahead of it, and a NaN there
+  // reached cmd_vel. A bad plan does not get better by waiting, so this is
+  // InvalidPath (the controller server aborts the action with INVALID_PATH).
+  // Plan orientations are not checked: the follower never reads them, and a
+  // NaN one can come from adjustPathOrientations (#119) on a line that steers
+  // fine (see firstNonFinitePosition).
+  const int bad_pose = firstNonFinitePosition(path.poses);
   if (bad_pose >= 0) {
     throw nav2_core::InvalidPath(
-            "CrabbingPathFollower: non-finite position or orientation in plan pose " +
+            "CrabbingPathFollower: non-finite position in plan pose " +
             std::to_string(bad_pose) + " of " + std::to_string(path.poses.size()));
   }
 
@@ -894,9 +897,9 @@ geometry_msgs::msg::TwistStamped CrabbingPathFollower::computeVelocityCommandsIm
       scanForward(global_plan_.poses, current_segment_, pose_in_plan.pose.position);
     if (scan.non_finite_input) {
       // The vehicle position was checked above and setPlan rejects a plan with
-      // a NaN/Inf pose, so this is a defensive check only.
+      // a NaN/Inf position, so this is a defensive check only.
       throw nav2_core::InvalidPath(
-              "CrabbingPathFollower: non-finite plan pose at segment " +
+              "CrabbingPathFollower: non-finite plan position at segment " +
               std::to_string(scan.segment) + " of " +
               std::to_string(global_plan_.poses.size()) + " plan poses");
     }
