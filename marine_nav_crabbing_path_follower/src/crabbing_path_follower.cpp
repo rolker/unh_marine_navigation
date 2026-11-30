@@ -972,7 +972,23 @@ geometry_msgs::msg::TwistStamped CrabbingPathFollower::computeVelocityCommandsIm
   const double pid_cross_track_error = slewLimitError(
     slewed_cross_track_error_, slew_initialized_, cross_track_error,
     cross_track_error_slew_rate_.load(), dt.seconds());
-  auto crab_angle = AngleDegrees(pid_->compute_command(pid_cross_track_error, dt));
+  const double pid_output = pid_->compute_command(pid_cross_track_error, dt);
+  // clampPostScheduleCrab below turns a non-finite angle into 0, so a NaN/Inf
+  // PID output would otherwise never reach the final isFiniteTwist check and
+  // its PID reset. Reject it here with the same reset and NoValidControl.
+  // The scan check keeps the error finite, so this is defensive. As at the
+  // final check, current_segment_, last_update_time_ and the slewed error
+  // have already advanced this cycle; the PID and the slew limiter are reset.
+  if (!std::isfinite(pid_output)) {
+    pid_->reset(false);
+    slew_initialized_ = false;
+    throw nav2_core::NoValidControl(
+            "CrabbingPathFollower: non-finite PID output (" + std::to_string(pid_output) +
+            ") for cross-track error " + std::to_string(pid_cross_track_error) +
+            " at segment " + std::to_string(current_segment_) + " of " +
+            std::to_string(global_plan_.poses.size()) + " plan poses");
+  }
+  auto crab_angle = AngleDegrees(pid_output);
 
   // Speed-normalize the cross-track gain (#76). The outer loop's effective gain
   // is proportional to commanded speed v (ė ≈ v·sin(crab)), so fixed PID gains
@@ -1151,11 +1167,17 @@ geometry_msgs::msg::TwistStamped CrabbingPathFollower::computeVelocityCommandsIm
 
   RCLCPP_DEBUG_STREAM(logger_, "CrabbingPathFollower: regulated target_speed: " << regulated_target_speed << " adjusted for crab angle: " << cmd_vel.twist.linear.x);
 
-  // Last line of defence: the plan and the vessel pose are checked above, so a
-  // NaN/Inf here is an internal fault (a non-finite PID or regulator output).
-  // Never put it on cmd_vel. Reset the PID and the slew limiter so a poisoned
+  // Last line of defence: the plan and the vessel pose are checked above, and
+  // a non-finite PID output is rejected where it is computed, so a NaN/Inf
+  // here is an internal fault (a non-finite regulator or speed term). Never
+  // put it on cmd_vel. Reset the PID and the slew limiter so a poisoned
   // integral does not make every later cycle fail too, and throw NoValidControl
   // so the controller server's failure_tolerance can ride through one cycle.
+  // Unlike the bad-input rejections above, this cycle has already advanced
+  // state: current_segment_ (the scan's accepted cursor), last_update_time_,
+  // the slewed cross-track error and the PID's own state. The cursor and the
+  // time stay advanced (they describe where the boat is and when it was last
+  // seen); the PID and the slew limiter are reset here.
   // reset(false), not reset(): the no-argument PidROS::reset() reads the ROS
   // parameter <plugin>.pid.save_i_term and keeps the integral when it is true.
   // reset(bool) exists in every control_toolbox 4.x release (4.0 on); the
