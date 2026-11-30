@@ -616,3 +616,26 @@ Part 2 (field commits `2f3879e`, `55aa7b6`, `a7f3dbd`):
 - `e19f2a6`: draft-review fix in `StallMonitor`: a NaN/Inf first distance seeded the progress reference with 0, after which no progress could ever count (rule 1 trips on a boat making progress). First finite distance now seeds it; new test fails on the field code.
 
 Verification: `test_stall_monitor` 20/20, `test_cursor_scan` 19/19, `test_path_geometry` 23/23, `test_plan_cursor` 10/10, `test_curvature_speed_factor` 15/15, `test_gain_schedule` 17/17, `test_turn_speed_factor` 7/7 (standalone g++ -std=c++17 -Wall -Wextra -D_GLIBCXX_ASSERTIONS, no warnings); `avoidance_state_sink.hpp` syntax check with a derived class clean; the INFO macro call syntax-checked against Rolling rclcpp. `crabbing_path_follower.cpp` and `test_crabbing_control.cpp` NOT compiled locally (no Jazzy here, follower does not build on Rolling); Jazzy CI is the check.
+
+## Local Review (Pre-Push)
+**Status**: complete
+**When**: 2026-11-30 11:16 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**Branch**: feature/issue-117 at `266262c`
+**Base**: origin/jazzy
+**Depth**: Standard (reason: ~1100 lines in a vessel controller package; safety-critical path, not security or cross-layer)
+**Must-fix**: 0 | **Suggestions**: 7
+**Round**: 1 | **Ship**: recommended — no must-fix findings; remaining suggestions can be applied or tracked
+
+Merge resolution checked against `a7f3dbd`: for finite input the merged code gives the same cursor and command as the field commit in every case (on the sentinel past the end, drifted back alongside the last segment, drifted behind its start, 2-pose plan, new plan); the only difference is the intended one (a bad-input cycle on the sentinel leaves the cursor there). Jazzy API read for the harness (`Costmap2DROS(const std::string &, const bool & = false)`, protected `global_frame_`, `GoalChecker` signatures, `configure` WeakPtr) and `RCLCPP_INFO_THROTTLE(logger_, *clock_, ...)`: no compile error found; the three `FollowerDoneTest` cases traced to pass. Pure tests built with g++ -Wall -Wextra -D_GLIBCXX_ASSERTIONS: test_stall_monitor 20, test_cursor_scan 19, test_path_geometry 23, test_plan_cursor 10, all pass; cppcheck clean on the new files. Not run: the follower library and test_crabbing_control (Jazzy CI only). Cross-model: gemini and codex completed; their must-fix ratings on StallMonitor are taken as suggestions because the monitor is not wired in this part. Dismissed: shared throttle static (one control thread; per-call-site is documented), Inf timestamps, signed `segment_count` (`std::max<int>(0, ...)` covers it), header-only typeinfo across plugins, diagnostics showing 0.0 m when no distance was seen.
+
+### Findings
+- [ ] (suggestion) StallMonitor: `zero_command_s_` is not cleared on a nonzero command during an avoidance or at-goal hold, so time left from before the hold can trip rule 2 on the first cycle after it; fix before part 3 wires the monitor — `marine_nav_crabbing_path_follower/src/stall_monitor.cpp:157`
+- [ ] (suggestion) StallMonitor rule 1: the reference only ratchets down (a 0 or tiny reference after a near-arrival makes later progress impossible or very hard; a same-goal plan that lengthens without the avoiding flag needs added length + 10 m in 30 s; a fixed 0.33 m/s net closure against 1-4 m/s currents); decide re-seeding and a speed-relative threshold before wiring — `marine_nav_crabbing_path_follower/src/stall_monitor.cpp:140`
+- [ ] (suggestion) StallConfig is not validated: `zero_command_timeout_s <= 0` trips rule 2 at full speed, `min_progress_m <= 0` guarantees rule 1, NaN thresholds silently disable rules; validate when they become parameters in part 3 — `marine_nav_crabbing_path_follower/src/stall_monitor.cpp:113`
+- [ ] (suggestion) StallMonitor minor: the cycle that records progress re-adds its dt, so the window ends one cycle early; rules 3 and at-goal use `>` while rules 1 and 2 use `>=` — `marine_nav_crabbing_path_follower/src/stall_monitor.cpp:186`
+- [ ] (suggestion) Stale doc: the `scanForward` comment still says the follower never scans from the sentinel because it returns first, and that the follower checks the sentinel before computing a command; it now clamps to the last segment and scans — `marine_nav_crabbing_path_follower/include/marine_nav_crabbing_path_follower/path_geometry.hpp:458`
+- [ ] (suggestion) `NeverReachedGoalChecker` counts `isGoalReached` calls ("the follower must not call it") but no test asserts `checker_.reached_calls == 0` — `marine_nav_crabbing_path_follower/test/test_crabbing_control.cpp:458`
+- [ ] (suggestion) For part 3, not this part: done is declared on the along-track projection alone, so a boat past the end with a cross-track offset larger than the xy goal tolerance (or blocked by a yaw or stopped check while crabbing) gets zero commands (rule 2 in 5 s), or dithers between re-engaging and done (rule 1 in 30 s, cursor on the final segment); the likely cause of most final-segment aborts. Also for the wiring: a goal re-sent within restart_gap_s inherits a latched verdict unless reset() is called; a NoValidControl streak over 2 s clears timers and latch; feed the node clock, not the pose stamp — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:944`
