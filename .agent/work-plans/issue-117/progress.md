@@ -540,3 +540,54 @@ Pull request #121 (part 1) merged into `jazzy` as `d8677f5`; the issue stays ope
 **Plan**: `.agent/work-plans/issue-117/plan.md` at `10f91a6`
 
 Revised for part 2 (field commits 2f3879e, 55aa7b6, a7f3dbd as one pull request; five pull requests in all, part 1 marked delivered). Trial merge conflicts only in crabbing_path_follower.cpp (computeVelocityCommandsImpl, re-localisation hunk); the plan resolves it with a local start_segment seed so a7f3dbd's sentinel step-back never writes the member before the scan accepts the input. Adds a pin test and an optional throttled done log as follow-ups.
+
+## Plan Review
+**Status**: complete
+**When**: 2026-11-30 11:00 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: ready
+
+**Issue**: #117 — Field import: unh_marine_navigation (2026-10-22), crabbing follower end-of-line work from the Ocean Discovery Day demo
+**Plan**: `.agent/work-plans/issue-117/plan.md` at `10f91a6` (revised for part 2; the earlier Plan Review covered part 1's version)
+**Branch**: `feature/issue-117`
+**Serves**: none (the project keeps no goals or design document).
+
+### Evaluation
+
+| Dimension | Verdict | Notes |
+|---|---|---|
+| Scope | Good | One pull request: a `--no-ff` merge of three field commits (one hand-resolved hunk) plus two small follow-ups. Parts 3-5 deferred with the issue review's findings kept against them. |
+| Issue alignment | Good | Matches the owner's 2026-11-30 decisions (slices 2+3 as part 2, merge not cherry-pick, target `jazzy`, records ride, CI-only Jazzy verification, behaviour defaults left to parts 3 and 5). |
+| File targeting | Good | Re-ran `git merge-tree --write-tree --name-only HEAD a7f3dbd`: exactly one conflicted file, `crabbing_path_follower.cpp`, as the plan says. The top-of-function early-return hunk auto-merges into the field version (with the member write), which the plan's resolution explicitly undoes. |
+| Consequences | Good | Drift-back recovers; past-end-and-outside-tolerance still sits on zero with nothing aborting it, routed to part 3; part 5's past-end steering routed. |
+| Principle alignment | Good | Resolution keeps part 1's guarantees; follow-up test pins them and fails on the unadjusted field resolution (cursor would read 0, not the sentinel). Verification stated plainly (Jazzy CI gate, g++ extra). |
+| ADR compliance | Good | ADR-0013 records ride in the pull request; no other ADR triggered. |
+| ROS conventions | Good | No parameter, topic or QoS change; `test_depend tf2_ros` and test-target deps only. |
+
+### Resolution check (read, not run)
+
+Read the current `computeVelocityCommandsImpl` (HEAD `45b6270`) and `a7f3dbd`'s version and diff. For finite input, seeding `int start_segment = std::min(current_segment_, segment_count - 1)` behind the early return `current_segment_ < 0 || segment_count == 0` gives the same cursor and command as the field commit in every case it handles:
+- On the sentinel, boat still past the end: start = last segment; back-step does not fire (proj >= 0); `scanForward` reports done, `scan.segment` = sentinel; `current_segment_` = sentinel; zero. Same as field.
+- On the sentinel, drifted back alongside the last segment: start = last; scan stays there, not done; tracks. Same.
+- On the sentinel, drifted behind the last segment's start (3+ poses): start = last >= 1, proj < 0, start-- ; scan from there. Same one-step bound as field.
+- 2-pose line on the sentinel: start = min(1, 0) = 0; guard `start_segment > 0` false; scan from 0. Same as field (which writes 0 to the member and skips the guard).
+- New plan: `setPlan` resets to 0 or re-maps via `mapCursorToNewPath`, which clamps a sentinel/out-of-range old index to `[0, new_poses.size()-2]`; both versions then behave identically. The removed `current_segment_ > segment_count` early return was a silent zero; now clamped by the `std::min`, same as the field `>=` clamp.
+- `FollowerDoneTest.DriftingBackAlongsideTheLineReEngages` (50,0 -> 110,5 -> cursor 1 -> 90,5 -> cursor 0, positive speed) and `...MultiSegmentLineReEngagesOnTheLastSegment` (75,0 -> 120,0 -> cursor 2 -> 80,2 -> cursor 1) trace to the asserted values under the resolution, unmodified. `current_segment_` is protected in the current header, so `TestFollower::cursor()` compiles; `makeNode()` has a defaulted argument.
+- Reads of the cursor in the cycle: before the scan only the DEBUG log and the early return read the member; after `current_segment_ = scan.segment` every read (p1/p2, look-ahead, curvature, PID-failure message, markers) sees the accepted value, as in the field code.
+Only intended divergence: a cycle ending in `ControllerTFError` or bad-input `NoValidControl` leaves the cursor on the sentinel (field would have stepped it to the last segment); the next good cycle is identical.
+
+`2f3879e` (33-line header, include guard in package style, under the installed `include/` tree, not included anywhere) and `55aa7b6` (std-only `stall_monitor.cpp` added to the library, not referenced by the follower; `git grep -i stall` at HEAD finds only unrelated comments) change no behaviour: claim confirmed.
+
+### Findings
+
+1. **[Principle alignment]** (Minor) — Optional throttled INFO at the `scan.done` return: `RCLCPP_INFO_THROTTLE` throttles per call site, not per goal, so the first done of a second goal within 10 s of the previous one is silent; and it will likely also print on an ordinary arrival when the boat crosses the last pose inside goal tolerance, since Jazzy's controller_server computes the command before it checks `isGoalReached` on that cycle. Neither is a defect for a diagnostic; word the message so it does not read as a fault ("past the end of the path ... commanding zero until the goal checker or a re-plan ends the goal") and say in the pull request that it can print once on a normal arrival.
+2. **[File targeting]** (Minor) — Resolution step 4's grep list of pre-scan cursor reads ("only the DEBUG log, the early return and the seed") omits the `RCLCPP_ERROR` in the `computeVelocityCommands` wrapper (~line 780), which prints `current_segment_` on an unexpected `std::exception`. Under the resolution it prints the sentinel (== segment count) where the field code would print the last segment. Harmless, arguably more accurate; note it in the merge commit message alongside resolution item 5 so a log reader is not puzzled.
+
+### Summary
+
+The conflict resolution reproduces `a7f3dbd`'s behaviour for finite input in every case checked, both field tests pass unmodified by trace, and part 1's no-state-change-on-bad-input and commit-after-scan guarantees hold; the follow-up test pins the one intended divergence. The no-behaviour-change claims for `2f3879e` and `55aa7b6` hold. Ready for implementation.
+
+### Recommended Actions
+
+- [ ] Word the optional INFO line as non-alarming and mention in the pull request that it can fire once on a normal arrival (finding 1).
+- [ ] Mention the wrapper ERROR log's cursor value in the merge message with resolution item 5 (finding 2).
