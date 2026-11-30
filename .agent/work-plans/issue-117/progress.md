@@ -766,3 +766,22 @@ Codex (EXIT=0) read the title, URL and diff only. Its finding 1 was must-fix; th
 - [ ] (suggestion) New: the RCLCPP_INFO_THROTTLE timestamp is static per call site, so it is shared by every follower instance in one process. Instances can race on it, and one can suppress another's past-the-end log. Use a per-instance throttle — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:951`
 - [ ] (suggestion) Known, StallMonitor rules (part 3, #122): once the progress reference reaches 0, no later progress counts. A boat that drifts off the endpoint and makes steady progress back still runs toward a latched no-progress verdict — `marine_nav_crabbing_path_follower/src/stall_monitor.cpp:148`
 - [ ] (suggestion) Known, StallMonitor timing/validation (part 3, #122): a NaN timestamp clears a latched verdict and restarts the monitor, and repeated +Inf timestamps can give a NaN dt. Reject non-finite timestamps before any state changes — `marine_nav_crabbing_path_follower/src/stall_monitor.cpp:118`
+
+## Integrated Review
+**Status**: complete
+**When**: 2026-11-30 12:49 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Reviews-read**: none
+
+**PR**: #123 at `85bc559`
+**Sources**: 2 (Local Review @ `85bc559` (cold read, cross-model only: codex), CI rollup). No hosted review and no conversation comment on the PR. Copilot was not requested here: on this repository's previous PR (#121) it answered today that it could not review ("insufficient remaining quota").
+**Cross-source confirmations**: 0
+**CI**: all-pass (`build-and-test (jazzy)` passed at `85bc559`; `build-and-test (rolling)` skipped by design; later commits are progress records only)
+
+### Findings
+- [x] (suggestion, Local Review @ `85bc559`) Valid, deferred to #118: a repeated final waypoint (zero-length last segment, e.g. `(0,0) → (0,100) → (0,100)`) defeats this PR's re-engagement; the retry starts on that segment, `alongTrackProjection` returns 0 so there is no back-step, and the scan reports done again. Pre-existing in kind (before this PR the sentinel latched, so the boat stayed done anyway), a new facet of #118's zero-length segments, not a regression. The host will ask the owner whether to add the trailing-repeated-pose case to #118 as a comment — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:894`
+- [ ] (suggestion, low priority, Local Review @ `85bc559`) Valid, new: `RCLCPP_INFO_THROTTLE` keeps its last-logged time in a static per call site, shared by every follower instance in one process, so with several controller servers in one process one instance can suppress another's past-the-end log line. Log-only (no control effect). Fix: a per-instance throttle (member timestamp checked against `clock_`). Left open for the owner at the next checkpoint — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:951`
+- [x] (suggestion, Local Review @ `85bc559`) Valid, deferred to part 3 (#122, standing owner decision on StallMonitor rules): once the progress reference reaches 0, later progress no longer counts until reset — `marine_nav_crabbing_path_follower/src/stall_monitor.cpp:148`
+- [x] (suggestion, Local Review @ `85bc559`) Valid, deferred to part 3 (#122, standing owner decision on StallMonitor timing/validation): a NaN timestamp clears a latched verdict; repeated +Inf timestamps can give a NaN dt. Reject non-finite timestamps before any state change — `marine_nav_crabbing_path_follower/src/stall_monitor.cpp:118`
+
+### False positives
