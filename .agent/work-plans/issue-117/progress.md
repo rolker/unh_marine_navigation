@@ -785,3 +785,13 @@ Codex (EXIT=0) read the title, URL and diff only. Its finding 1 was must-fix; th
 - [x] (suggestion, Local Review @ `85bc559`) Valid, deferred to part 3 (#122, standing owner decision on StallMonitor timing/validation): a NaN timestamp clears a latched verdict; repeated +Inf timestamps can give a NaN dt. Reject non-finite timestamps before any state change — `marine_nav_crabbing_path_follower/src/stall_monitor.cpp:118`
 
 ### False positives
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-11-30 12:51 -05:00
+**By**: Claude Code Agent (claude-fable-5-2)
+**Decided-by**: owner
+**After**: findings
+**Decision**: merge
+
+Asked: "Merge pull request 123 into `jazzy` with a merge commit, with F1 carried into part 3 like the others?" (F1: the past-the-end INFO line's throttle is shared by every follower instance in one process), with CI passing on `85bc559`, Copilot not requested (it answered "insufficient remaining quota" on pull request 121 the same day), and the Codex cold read approved. Owner's answer: "Merge, carry F1 into part 3". Also asked whether to post the trailing-repeated-pose case as a comment on issue 118; owner's answer: "Post it (Recommended)". Posted. The issue stays open: three parts remain.
