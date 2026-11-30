@@ -512,3 +512,13 @@ None open.
 
 ### False positives
 None.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-11-30 10:42 -05:00
+**By**: Claude Code Agent (claude-fable-5-2)
+**Decided-by**: owner
+**After**: merge
+**Decision**: merge
+
+Asked: "Merge pull request 121 into `jazzy` with a merge commit?" with CI passing on `152171c`, nothing open, Copilot requested and not available ("insufficient remaining quota"), the Codex cold read approved, and the issue staying open (`Part of #117`, five slices remain). Owner's answer: "Merge".
