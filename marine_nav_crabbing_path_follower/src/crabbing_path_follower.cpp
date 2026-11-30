@@ -762,8 +762,9 @@ geometry_msgs::msg::TwistStamped CrabbingPathFollower::computeVelocityCommands(
   try {
     return computeVelocityCommandsImpl(pose, velocity, goal_checker);
   } catch (const nav2_core::ControllerException &) {
-    // Thrown on purpose with its own message; the controller server logs it
-    // (and may retry under failure_tolerance), so no second ERROR line here.
+    // Thrown on purpose with its own message; the controller server logs it,
+    // so no second ERROR line here. Only NoValidControl may be ridden through
+    // under failure_tolerance; every other class aborts the action at once.
     throw;
   } catch (const std::exception & e) {
     // The controller server aborts the whole follow_path action on an
