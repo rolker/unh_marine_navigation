@@ -639,3 +639,13 @@ Merge resolution checked against `a7f3dbd`: for finite input the merged code giv
 - [ ] (suggestion) Stale doc: the `scanForward` comment still says the follower never scans from the sentinel because it returns first, and that the follower checks the sentinel before computing a command; it now clamps to the last segment and scans — `marine_nav_crabbing_path_follower/include/marine_nav_crabbing_path_follower/path_geometry.hpp:458`
 - [ ] (suggestion) `NeverReachedGoalChecker` counts `isGoalReached` calls ("the follower must not call it") but no test asserts `checker_.reached_calls == 0` — `marine_nav_crabbing_path_follower/test/test_crabbing_control.cpp:458`
 - [ ] (suggestion) For part 3, not this part: done is declared on the along-track projection alone, so a boat past the end with a cross-track offset larger than the xy goal tolerance (or blocked by a yaw or stopped check while crabbing) gets zero commands (rule 2 in 5 s), or dithers between re-engaging and done (rule 1 in 30 s, cursor on the final segment); the likely cause of most final-segment aborts. Also for the wiring: a goal re-sent within restart_gap_s inherits a latched verdict unless reset() is called; a NoValidControl streak over 2 s clears timers and latch; feed the node clock, not the pose stamp — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:944`
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-11-30 12:14 -05:00
+**By**: Claude Code Agent (claude-fable-5-2)
+**Decided-by**: owner
+**After**: publish
+**Decision**: publish
+
+Asked: "Publish now, take F5 and F6 in the first fix round after CI, and carry F1 to F4 and F7 into part 3's plan (where the monitor is wired in and you decide its default)?" Owner's answer: "Publish; F5, F6 after CI (Recommended)". F5 is the stale `scanForward` comment about the sentinel; F6 is the missing assertion that `NeverReachedGoalChecker.reached_calls == 0`. For part 3's plan: the four StallMonitor suggestions (`zero_command_s_` not cleared during a hold; rule 1's reference only ratchets down and its fixed 0.33 m/s closure; StallConfig not validated; the window one cycle early and mixed `>`/`>=`), the done-on-along-track-only suggestion, and the three wiring hazards the review lists (a re-sent goal inheriting a latched verdict, a `NoValidControl` streak clearing timers, time taken from the pose stamp). Also asked whether to open the design issue "who decides a line is finished"; owner's answer: "Open it (Recommended)". Opened.
