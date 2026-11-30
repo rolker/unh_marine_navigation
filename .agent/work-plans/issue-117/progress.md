@@ -748,3 +748,21 @@ c3779ed checked: the comment matches crabbing_path_follower.cpp (start_segment =
 **Decision**: merge
 
 Asked: "Fix F1 to F3 in one more small round, or go to the merge steps and carry them into part 3, which reworks the stall monitor and wires the avoidance flag anyway?" Owner's answer: "Carry into part 3 (Recommended)". The three open suggestions (the `scanForward` comment's "the follower relies on this"; `TheLastMetresStillCountAsProgress` not testing the half-of-what-is-left rule; the `AvoidanceStateSink` contract naming one thread) are deferred to part 3's plan. The merge itself is not decided here: the independent read (step 9a) runs first and the merge question goes to the owner again.
+
+## Local Review
+**Status**: complete
+**When**: 2026-11-30 12:48 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**PR**: #123 at `85bc559`
+**Depth**: Deep (reason: cold read, cross-model only: codex, per handoff; 1262 changed lines, 11 files)
+**Must-fix**: 0 | **Suggestions**: 4
+
+Codex (EXIT=0) read the title, URL and diff only. Its finding 1 was must-fix; the lead downgrades it: a trailing repeated pose already left the boat on the latched sentinel before this PR, so it is not a regression, and it is the zero-length-segment defect tracked in #118. Findings 3 and 4 fall under the StallMonitor rules and timing carried into part 3 (#122). Finding 2 is the one new item, low priority.
+
+### Findings
+- [ ] (suggestion) Known, #118 (new facet): a repeated final waypoint (zero-length last segment) defeats this PR's re-engagement. The retry starts on that segment, alongTrackProjection returns 0 so there is no step back, and the scan reports done again. Codex graded this must-fix; the lead downgrades it: not a regression, add the case to #118 — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:894`
+- [ ] (suggestion) New: the RCLCPP_INFO_THROTTLE timestamp is static per call site, so it is shared by every follower instance in one process. Instances can race on it, and one can suppress another's past-the-end log. Use a per-instance throttle — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:951`
+- [ ] (suggestion) Known, StallMonitor rules (part 3, #122): once the progress reference reaches 0, no later progress counts. A boat that drifts off the endpoint and makes steady progress back still runs toward a latched no-progress verdict — `marine_nav_crabbing_path_follower/src/stall_monitor.cpp:148`
+- [ ] (suggestion) Known, StallMonitor timing/validation (part 3, #122): a NaN timestamp clears a latched verdict and restarts the monitor, and repeated +Inf timestamps can give a NaN dt. Reject non-finite timestamps before any state changes — `marine_nav_crabbing_path_follower/src/stall_monitor.cpp:118`
