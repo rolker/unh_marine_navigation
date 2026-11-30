@@ -671,3 +671,13 @@ Asked: "Publish now, take F5 and F6 in the first fix round after CI, and carry F
 - [x] (suggestion, Local Review (Pre-Push) @ `266262c`) For part 3, not this part: done is declared on the along-track projection alone, so a boat past the end with a cross-track offset larger than the xy goal tolerance (or blocked by a yaw or stopped check while crabbing) gets zero commands (rule 2 in 5 s), or dithers between re-engaging and done (rule 1 in 30 s, cursor on the final segment); the likely cause of most final-segment aborts. Also for the wiring: a goal re-sent within restart_gap_s inherits a latched verdict unless reset() is called; a NoValidControl streak over 2 s clears timers and latch; feed the node clock, not the pose stamp — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:944` — deferred to part 3's plan (owner, publish checkpoint), where the owner decides the monitor's default
 
 ### False positives
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-11-30 12:19 -05:00
+**By**: Claude Code Agent (claude-fable-5-2)
+**Decided-by**: owner
+**After**: findings
+**Decision**: address
+
+Not asked again: the owner answered this at the publish checkpoint of this part, before the pull request existed. Asked then: "Publish now, take F5 and F6 in the first fix round after CI, and carry F1 to F4 and F7 into part 3's plan (where the monitor is wired in and you decide its default)?" His answer: "Publish; F5, F6 after CI (Recommended)". CI has since passed on `6d70739` (306 tests, 0 failures). The two open boxes of the Integrated Review are those two: the stale `scanForward` comment about the sentinel, and the missing assertion that `NeverReachedGoalChecker.reached_calls == 0`.
