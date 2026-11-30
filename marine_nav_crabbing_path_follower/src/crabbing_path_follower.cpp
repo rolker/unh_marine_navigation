@@ -1116,6 +1116,22 @@ geometry_msgs::msg::TwistStamped CrabbingPathFollower::computeVelocityCommandsIm
 
   RCLCPP_DEBUG_STREAM(logger_, "CrabbingPathFollower: regulated target_speed: " << regulated_target_speed << " adjusted for crab angle: " << cmd_vel.twist.linear.x);
 
+  // Last line of defence: the plan and the vessel pose are checked above, so a
+  // NaN/Inf here is an internal fault (a non-finite PID or regulator output).
+  // Never put it on cmd_vel. Reset the PID and the slew limiter so a poisoned
+  // integral does not make every later cycle fail too, and throw NoValidControl
+  // so the controller server's failure_tolerance can ride through one cycle.
+  if (!isFiniteTwist(cmd_vel.twist)) {
+    pid_->reset();
+    slew_initialized_ = false;
+    throw nav2_core::NoValidControl(
+            "CrabbingPathFollower: non-finite command (linear.x " +
+            std::to_string(cmd_vel.twist.linear.x) + ", angular.z " +
+            std::to_string(cmd_vel.twist.angular.z) + ") at segment " +
+            std::to_string(current_segment_) + " of " +
+            std::to_string(global_plan_.poses.size()) + " plan poses");
+  }
+
   if(visualize_)
   {
     publish_visualization(cmd_vel);

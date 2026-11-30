@@ -23,6 +23,7 @@ using marine_nav_crabbing_path_follower::CursorScan;
 using marine_nav_crabbing_path_follower::curvatureSpeedFactor;
 using marine_nav_crabbing_path_follower::firstNonFinitePose;
 using marine_nav_crabbing_path_follower::isFinitePose;
+using marine_nav_crabbing_path_follower::isFiniteTwist;
 using marine_nav_crabbing_path_follower::lookaheadPoint;
 using marine_nav_crabbing_path_follower::scanForward;
 
@@ -259,6 +260,25 @@ TEST(PlanValidation, IsFinitePoseChecksEachComponentButNotZ)
   geometry_msgs::msg::Pose z = good;
   z.position.z = nan;   // unused by the follower
   EXPECT_TRUE(isFinitePose(z));
+}
+
+TEST(CommandValidation, IsFiniteTwistChecksAllSixComponents)
+{
+  const double nan = std::numeric_limits<double>::quiet_NaN();
+  const double inf = std::numeric_limits<double>::infinity();
+  geometry_msgs::msg::Twist good;
+  good.linear.x = 2.0;
+  good.angular.z = -0.3;
+  EXPECT_TRUE(isFiniteTwist(good));
+  for (int i = 0; i < 6; ++i) {
+    for (const double bad : {nan, inf, -inf}) {
+      geometry_msgs::msg::Twist t = good;
+      double * fields[] = {&t.linear.x, &t.linear.y, &t.linear.z,
+        &t.angular.x, &t.angular.y, &t.angular.z};
+      *fields[i] = bad;
+      EXPECT_FALSE(isFiniteTwist(t)) << "component " << i << " = " << bad;
+    }
+  }
 }
 
 TEST(CurvatureRegulatorPastTheEnd, StraightLineNearTheGoalIsNoSlowdown)

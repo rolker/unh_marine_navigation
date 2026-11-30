@@ -9,6 +9,7 @@
 #include "geometry_msgs/msg/point.hpp"
 #include "geometry_msgs/msg/pose.hpp"
 #include "geometry_msgs/msg/pose_stamped.hpp"
+#include "geometry_msgs/msg/twist.hpp"
 
 namespace marine_nav_crabbing_path_follower
 {
@@ -403,6 +404,15 @@ inline int firstNonFinitePose(const std::vector<geometry_msgs::msg::PoseStamped>
     }
   }
   return -1;
+}
+
+/// True when all six components of `t` are finite. The follower checks its
+/// command with this before returning it, so no NaN/Inf reaches cmd_vel.
+inline bool isFiniteTwist(const geometry_msgs::msg::Twist & t)
+{
+  return std::isfinite(t.linear.x) && std::isfinite(t.linear.y) &&
+         std::isfinite(t.linear.z) && std::isfinite(t.angular.x) &&
+         std::isfinite(t.angular.y) && std::isfinite(t.angular.z);
 }
 
 /// Advance the segment cursor forward along the path until the vehicle's
