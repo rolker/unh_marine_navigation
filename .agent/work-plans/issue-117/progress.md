@@ -218,3 +218,15 @@ Notes for the pull request text (behaviour, not findings): a failed pose transfo
 - [ ] (suggestion) Wrapper comment says the controller server "may retry under failure_tolerance" for any `ControllerException`; in Jazzy only `NoValidControl` gets that (controller_server.cpp:675); `ControllerTFError`, `InvalidPath` and the base class abort at once. Correct the comment. — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:752`
 - [ ] (out of scope) Zero-length segment (repeated pose) traps the cursor with an east azimuth; re-raised as must-fix by gemini and codex. Already deferred to the separate issue proposed in the Implementation entry. — `marine_nav_crabbing_path_follower/include/marine_nav_crabbing_path_follower/path_geometry.hpp:438`
 - [ ] (out of scope) No controller-level test of the overrun -> zero twist -> sentinel early return, or of the three new throws (gemini, codex); the package has no `computeVelocityCommands` harness in part 1 (`test_wraps_crabbing_follower` arrives with slice 5). Consider adding the case there. — `marine_nav_crabbing_path_follower/test/test_cursor_scan.cpp:76`
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-11-30 09:14 -05:00
+**By**: Claude Code Agent (claude-fable-5-2)
+**Decided-by**: owner
+**After**: publish
+**Decision**: address
+
+Asked whether to fix F2 (the wrong wrapper comment) before publishing and leave F1 (plan-wide and command finiteness) to an issue, with the note that a non-finite vessel position now aborts the line at once where `NoValidControl` would let `failure_tolerance` ride through one bad sample. Owner's answer, verbatim: "2 and also address the non-finite vessel position item to make this all more robust" (option 2 was "Fix F1 and F2 first"). Host's reading of the second half: throw `nav2_core::NoValidControl` for a non-finite vessel position, so one bad sample does not abort the line. To address: F1 (validate every plan pose in `setPlan`, check the vessel pose's orientation, check the command is finite before returning), F2 (correct the comment), and the `NoValidControl` change.
+
+Asked whether to open two issues; owner's answer: "Open both (Recommended)". The zero-length-segment issue is opened. The non-finite one is not opened, because his first answer has it fixed in this slice.
