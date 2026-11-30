@@ -532,3 +532,11 @@ Asked: "Merge pull request 121 into `jazzy` with a merge commit?" with CI passin
 **Decision**: revise
 
 Pull request #121 (part 1) merged into `jazzy` as `d8677f5`; the issue stays open (`Part of #117`, five slices remained). Asked: "Plan slice 2 alone as the issue says, or take slices 2 and 3 together in one pull request (three field commits, still a prefix of the field branch)?" Owner's answer: "Slices 2 and 3 together (Recommended)". So the next part is field commits `2f3879e`, `55aa7b6` and `a7f3dbd` in one pull request, and the issue is delivered in five pull requests, not six. The plan is refreshed for that part.
+
+## Plan Authored
+**Status**: complete
+**When**: 2026-11-30 11:20 -05:00
+**By**: Claude Code Agent (claude-sonnet-5-5)
+**Plan**: `.agent/work-plans/issue-117/plan.md` at `10f91a6`
+
+Revised for part 2 (field commits 2f3879e, 55aa7b6, a7f3dbd as one pull request; five pull requests in all, part 1 marked delivered). Trial merge conflicts only in crabbing_path_follower.cpp (computeVelocityCommandsImpl, re-localisation hunk); the plan resolves it with a local start_segment seed so a7f3dbd's sentinel step-back never writes the member before the scan accepts the input. Adds a pin test and an optional throttled done log as follow-ups.
