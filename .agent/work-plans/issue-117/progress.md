@@ -522,3 +522,13 @@ None.
 **Decision**: merge
 
 Asked: "Merge pull request 121 into `jazzy` with a merge commit?" with CI passing on `152171c`, nothing open, Copilot requested and not available ("insufficient remaining quota"), the Codex cold read approved, and the issue staying open (`Part of #117`, five slices remain). Owner's answer: "Merge".
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-11-30 10:56 -05:00
+**By**: Claude Code Agent (claude-fable-5-2)
+**Decided-by**: owner
+**After**: plan
+**Decision**: revise
+
+Pull request #121 (part 1) merged into `jazzy` as `d8677f5`; the issue stays open (`Part of #117`, five slices remained). Asked: "Plan slice 2 alone as the issue says, or take slices 2 and 3 together in one pull request (three field commits, still a prefix of the field branch)?" Owner's answer: "Slices 2 and 3 together (Recommended)". So the next part is field commits `2f3879e`, `55aa7b6` and `a7f3dbd` in one pull request, and the issue is delivered in five pull requests, not six. The plan is refreshed for that part.
