@@ -256,6 +256,37 @@ TEST(ScanForward, OverflowingCoordinatesAreFlaggedNotDone)
   EXPECT_EQ(far.segment, 3);
 }
 
+TEST(ScanForward, OverflowFromAFarPlanIsBlamedOnThePlan)
+{
+  // A finite segment (length 1e307) at huge finite coordinates and a sane
+  // vessel at the origin: the segment length is finite but the vessel's
+  // distance to it overflows. That is the plan's fault (the follower's
+  // InvalidPath abort), never a vessel fault ridden through under
+  // failure_tolerance.
+  std::vector<geometry_msgs::msg::PoseStamped> poses(2);
+  poses[0].pose.position.x = 1.5e308;
+  poses[0].pose.position.y = 1.5e308;
+  poses[1].pose.position.x = 1.4e308;
+  poses[1].pose.position.y = 1.5e308;
+  const CursorScan scan = scanForward(poses, 0, at(0.0, 0.0));
+  EXPECT_TRUE(scan.non_finite_input);
+  EXPECT_TRUE(std::isfinite(scan.segment_distance));
+  EXPECT_TRUE(scan.bad_segment);
+  EXPECT_FALSE(scan.done);
+  EXPECT_EQ(scan.segment, 0);
+
+  // Both sides huge (a plan beyond the sane limit and a vessel beyond it the
+  // other way): it cannot tell, so it is plan-side, the abort.
+  std::vector<geometry_msgs::msg::PoseStamped> both(2);
+  both[0].pose.position.x = 1e308;
+  both[1].pose.position.x = 1e308;
+  both[1].pose.position.y = 10.0;
+  const CursorScan unsure = scanForward(both, 0, at(-1e308, 0.0));
+  EXPECT_TRUE(unsure.non_finite_input);
+  EXPECT_TRUE(unsure.bad_segment);
+  EXPECT_FALSE(unsure.done);
+}
+
 TEST(PlanValidation, EveryPosePositionIsChecked)
 {
   // setPlan rejects the plan on the first non-finite x/y position, wherever

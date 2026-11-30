@@ -375,13 +375,31 @@ struct CursorScan
   /// the segment where the scan stopped, `done` is false, and the geometry
   /// fields are not meaningful. The caller must reject the input, not steer.
   bool non_finite_input = false;
-  /// With `non_finite_input`, which side was bad. true: the PLAN side, a
-  /// segment end point is NaN/Inf or the segment's length overflows. false:
-  /// the VESSEL side, a NaN/Inf vehicle position (segment finite), or a
-  /// finite segment whose distance to the vehicle overflows. Always false
-  /// when `non_finite_input` is false.
+  /// With `non_finite_input`, which side was bad. true: the PLAN side, or
+  /// cannot tell: a segment end point is NaN/Inf, or a distance overflowed
+  /// and the segment is not provably sane (an end point coordinate beyond
+  /// `kSaneCoordinateLimit`) or the vehicle's own coordinates are not beyond
+  /// that limit. false: the VESSEL side, only when it is certain: a NaN/Inf
+  /// vehicle position with finite segment end points, or an overflow with
+  /// every end point coordinate within the limit and a vehicle coordinate
+  /// beyond it. Always false when `non_finite_input` is false.
   bool bad_segment = false;
 };
+
+/// Largest coordinate magnitude (m) `scanForward` treats as provably sane when
+/// it decides which input made a distance overflow: a quarter of DBL_MAX. With
+/// every segment end point coordinate within it, the segment's own differences
+/// and length cannot overflow, and a difference to the vehicle can overflow
+/// only when a vehicle coordinate exceeds about 0.45 DBL_MAX, so the overflow
+/// is the vehicle's own magnitude. No real plan or position comes near it.
+constexpr double kSaneCoordinateLimit = std::numeric_limits<double>::max() / 4.0;
+
+/// True when |x| and |y| of `p` are both at most `kSaneCoordinateLimit`
+/// (false for NaN).
+inline bool isSaneMagnitude(const geometry_msgs::msg::Point & p)
+{
+  return std::fabs(p.x) <= kSaneCoordinateLimit && std::fabs(p.y) <= kSaneCoordinateLimit;
+}
 
 /// True when x and y of `p` are both finite (not NaN, not +/-Inf).
 inline bool isFinitePoint(const geometry_msgs::msg::Point & p)
@@ -457,7 +475,10 @@ inline bool isFiniteTwist(const geometry_msgs::msg::Twist & t)
 /// scan instead stops and sets `non_finite_input` (never `done`). It does the
 /// same when finite but huge coordinates overflow the segment or vehicle
 /// distances to Inf. `bad_segment` then says whether the plan or the vehicle
-/// was the bad input.
+/// was the bad input; an overflow is blamed on the vehicle only when the
+/// segment's end points are within `kSaneCoordinateLimit` and the vehicle's
+/// own coordinates are not, and on the plan (the follower's abort) otherwise,
+/// including whenever it cannot tell.
 inline CursorScan scanForward(
   const std::vector<geometry_msgs::msg::PoseStamped> & poses,
   int start_segment, const geometry_msgs::msg::Point & vehicle)
@@ -493,13 +514,20 @@ inline CursorScan scanForward(
     scan.progress = scan.vehicle_distance * scan.cos_error_azimuth;
     // Finite but huge coordinates (|x| near 1e308) overflow the differences
     // and distances to Inf, and `progress < segment_distance` would then read
-    // as past the end: the same silent done as a NaN input. A finite segment
-    // length means the overflow came from the vehicle's distance to it.
+    // as past the end: the same silent done as a NaN input. Which input made
+    // it overflow is decided from each input's own magnitude, not from which
+    // distance overflowed: a finite segment far out (a=(1.5e308, 1.5e308),
+    // b=(1.4e308, 1.5e308)) overflows the distance to a vessel at (0, 0), and
+    // that is the plan's fault. The vessel is blamed only when the segment is
+    // provably sane and the vessel's coordinates are what is huge; anything
+    // else, including a case it cannot tell, is plan-side (the abort).
     if (!std::isfinite(scan.segment_distance) || !std::isfinite(scan.vehicle_distance) ||
       !std::isfinite(scan.progress) || !std::isfinite(scan.sin_error_azimuth))
     {
       scan.non_finite_input = true;
-      scan.bad_segment = !std::isfinite(scan.segment_distance);
+      const bool vessel_side =
+        isSaneMagnitude(a) && isSaneMagnitude(b) && !isSaneMagnitude(vehicle);
+      scan.bad_segment = !vessel_side;
       return scan;
     }
     if (scan.progress < scan.segment_distance) {

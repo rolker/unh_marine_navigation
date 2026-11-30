@@ -905,18 +905,20 @@ geometry_msgs::msg::TwistStamped CrabbingPathFollower::computeVelocityCommandsIm
       // The vehicle position was checked above and setPlan rejects a plan with
       // a NaN/Inf position, so this is reached only when finite but huge
       // coordinates overflow to Inf (or defensively). scan.bad_segment says
-      // which input was bad. A plan segment whose length overflows is the
-      // plan's fault: InvalidPath, the action aborts. A finite segment whose
-      // distance to the vehicle overflows is a bad vessel sample, treated like
-      // the non-finite vessel pose above: NoValidControl, so failure_tolerance
-      // can ride through it. No member state has changed this cycle on either
+      // which input was bad, from each input's own magnitude. Plan-side, or
+      // when the scan cannot tell: InvalidPath, the action aborts. Vessel-side
+      // only when the segment's end points are provably sane and the vessel's
+      // own coordinates are what is huge (kSaneCoordinateLimit): a bad vessel
+      // sample, treated like the non-finite vessel pose above: NoValidControl,
+      // so failure_tolerance can ride through it. No member state has changed this cycle on either
       // path: the back-step above is still in the local start_segment, and
       // current_segment_, last_update_time_, the slew limiter and the PID are
       // all assigned only after this check.
       if (scan.bad_segment) {
         throw nav2_core::InvalidPath(
-                "CrabbingPathFollower: non-finite segment geometry (NaN/Inf or overflowing "
-                "coordinates) at segment " + std::to_string(scan.segment) + " of " +
+                "CrabbingPathFollower: non-finite segment geometry (NaN/Inf, or coordinates "
+                "so large its length or its distance to the vehicle overflows) at segment " +
+                std::to_string(scan.segment) + " of " +
                 std::to_string(global_plan_.poses.size()) + " plan poses, vehicle at (" +
                 std::to_string(pose_in_plan.pose.position.x) + ", " +
                 std::to_string(pose_in_plan.pose.position.y) + ")");
