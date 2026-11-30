@@ -493,3 +493,22 @@ Cold read: Codex alone, given the title, URL and diff only (no earlier review en
 - [x] (known; codex rated must-fix) Done sentinel latches once the boat crosses the final segment's end plane while still outside goal tolerance, and the follower then returns zero every cycle; wants controller-entry coverage — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:934` — restates the zero command once the path is done (part 3 of #117) and the missing controller-level harness (slice 5)
 - [x] (known; codex rated must-fix) Vessel pose check accepts an all-zero quaternion (tf2::getYaw gives 0), so the follower steers from a fabricated heading — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:845` — considered and dismissed by the owner
 - [x] (known; codex rated suggestion) `setPlan` publishes the path before validating it, so a rejected NaN/Inf plan still reaches subscribers — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:688` — considered and dismissed by the owner
+
+## Integrated Review
+**Status**: complete
+**When**: 2026-11-30 10:40 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Reviews-read**: 6115189327
+
+**PR**: #121 at `152171c`
+**Sources**: 3 (Copilot @ `152171c` could-not-review notice, Local Review @ `152171c` cold read (codex), CI rollup)
+**Cross-source confirmations**: 0
+**CI**: all-pass
+
+Outside reviewer: `copilot-pull-request-reviewer[bot]` review 6115189327 on `152171c` (COMMENTED) says "Copilot was unable to review this pull request because the user who requested the review has insufficient remaining quota." It holds no findings only because its own words say it could not review; no inline comments, no conversation comments. Its `copilot-pull-request-reviewer` check-run shows failure for the same reason; it is not CI. In its place the loop ran one cold read: the Local Review at `152171c` (Deep, cross-model only: codex), verdict approved. Its three Codex findings are each recorded there as checked and known: the zero command once done (part 3 of #117, with the controller-level harness in slice 5); the all-zero vessel quaternion (dismissed by the owner at round 3); `setPlan` publishing before validation (dismissed by the owner at round 3). The `sources` helper returns no open local finding at this head. The only dropped entry is the Pre-Push review at `316e5aa` (stale), already ruled on by an earlier Integrated Review. CI on `152171c`: `build-and-test (jazzy)` pass (run 46450933214, 4m52s); `build-and-test (rolling)` skipped by design on pull requests to `jazzy`. The commits after `152171c` (aa99ed5, ff18126, 2c943d3) are progress records only. Deferred with the owner's knowledge: #118, #119, #120, the zero command once done (part 3 of #117), the controller-level test harness (slice 5), linters not run by CI (#98).
+
+### Findings
+None open.
+
+### False positives
+None.
