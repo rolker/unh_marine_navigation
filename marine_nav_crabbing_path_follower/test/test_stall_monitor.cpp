@@ -347,3 +347,22 @@ TEST(StallMonitor, NonFiniteDistanceIsNotProgress)
   }
   EXPECT_EQ(v.rule, StallRule::kNoProgress);
 }
+
+TEST(StallMonitor, NonFiniteFirstDistanceDoesNotDisableProgress)
+{
+  // A NaN distance on the cycle that starts the monitor used to seed the
+  // progress reference with 0, after which no finite distance could ever
+  // count as progress (half of 0 is required), so a boat making steady
+  // progress tripped rule 1 at the window. The first finite distance now
+  // seeds the reference instead.
+  StallMonitor m;
+  StallConfig c;
+  double t = 0.0;
+  m.update(cycle(t, std::nan(""), 1.8), c);
+  double to_go = 500.0;
+  EXPECT_FALSE(run(m, c, t, 120.0, to_go, -1.8, 1.8).stalled());
+  // ... and with no progress after the seed it still trips at the window.
+  const StallVerdict v = run(m, c, t, 60.0, to_go, 0.0, 1.8);
+  EXPECT_EQ(v.rule, StallRule::kNoProgress);
+  EXPECT_NEAR(v.best_m, to_go, 1e-9);
+}

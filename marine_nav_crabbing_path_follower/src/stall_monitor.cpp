@@ -76,8 +76,12 @@ void StallMonitor::restart(const StallInput & input)
   reset();
   started_ = true;
   last_now_s_ = input.now_s;
+  // A non-finite first distance leaves the reference unseeded; the first
+  // finite one seeds it in update(). Seeding 0 here would make every later
+  // drop count for nothing (half of 0 is required) and trip rule 1.
   const double d = input.distance_to_go_m;
-  reference_m_ = std::isfinite(d) ? d : 0.0;
+  have_reference_ = std::isfinite(d);
+  reference_m_ = have_reference_ ? d : 0.0;
   best_m_ = reference_m_;
   current_m_ = reference_m_;
 }
@@ -130,7 +134,13 @@ StallVerdict StallMonitor::update(const StallInput & input, const StallConfig & 
   // less than 2 * min_progress_m is left (so the end of a line still counts).
   // A non-finite distance carries no information: nothing is counted.
   const double d = input.distance_to_go_m;
-  if (std::isfinite(d)) {
+  if (std::isfinite(d) && !have_reference_) {
+    // First finite distance of this goal: seed, count nothing.
+    have_reference_ = true;
+    reference_m_ = d;
+    best_m_ = d;
+    current_m_ = d;
+  } else if (std::isfinite(d)) {
     current_m_ = d;
     best_m_ = std::min(best_m_, d);
     const double required =

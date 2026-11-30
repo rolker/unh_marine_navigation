@@ -120,6 +120,7 @@ private:
 
   bool started_ = false;
   double last_now_s_ = 0.0;
+  bool have_reference_ = false;  ///< a finite distance to go has been seen
   double reference_m_ = 0.0;
   double best_m_ = 0.0;
   double current_m_ = 0.0;
