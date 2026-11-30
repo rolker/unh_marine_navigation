@@ -294,3 +294,35 @@ Dismissed: publishing the path before validation (Claude, gemini, codex) — the
 Asked: "Narrow the plan check to what the follower actually reads (so F1 cannot abort a line that worked before), fix F2 to F4, and review once more before publishing?" Owner's answer: "Fix F1 to F4, then publish (Recommended)". To address: F1, the `setPlan` check rejects a non-finite orientation in a plan pose, which the follower did not read before, and `adjustPathOrientations` can produce one for an exactly east or west leg, so narrow the plan check to what the follower reads; F2, a test that a zero quaternion is accepted; F3, `pid_->reset()` keeps the integral when `pid.save_i_term` is true; F4, finite but huge coordinates overflow to Inf and the scan reports done.
 
 Asked whether to open two issues (the NaN quaternion in `adjustPathOrientations`, the avoidance decorator's `setPlan` ordering); owner's answer: "Open both (Recommended)". Both opened.
+
+## Implementation
+**Status**: complete
+**When**: 2026-11-30 09:51 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**Branch**: feature/issue-117 at `8aa5551`
+**Addressed**: Local Review (Pre-Push) at `feea679` (2026-11-30 09:27 -05:00), as decided at the Checkpoint of 2026-11-30 09:46 (F1 to F4)
+**Commits**: cd5de3a (F1), bce059c (F2), f776e49 (F3), 83da116 (F4), 8aa5551 (deferral)
+
+### Actions
+- [x] F1 (out of scope finding 4 plus the owner's decision): `setPlan` now checks only the x/y position of each plan pose (`firstNonFinitePosition`, replacing `firstNonFinitePose`); a NaN plan orientation no longer aborts with `INVALID_PATH`. The root cause in `adjustPathOrientations` is #119. The vessel check (`isFinitePose`, position and orientation, `NoValidControl`) is unchanged. Tests: `PlanValidation.EveryPosePositionIsChecked`, and `PlanValidation.NonFinitePlanOrientationWithFinitePositionIsAccepted` (NaN quaternion and NaN z with finite x/y accepted, with the reason in a comment). — `path_geometry.hpp` `firstNonFinitePosition`, `crabbing_path_follower.cpp` setPlan (cd5de3a)
+- [x] F2 (suggestion): `PlanValidation.ZeroQuaternionIsFiniteAndAccepted`: `isFinitePose` accepts an all-zero quaternion, and `firstNonFinitePosition` returns -1 for a plan with one. — `test_cursor_scan.cpp` (bce059c)
+- [x] F3 (suggestion): the non-finite-command path calls `pid_->reset(false)`, which clears the integral whatever `pid.save_i_term` says; the staleness reset still calls `reset()` and honours the parameter. Comment says why. — `crabbing_path_follower.cpp` command check (f776e49)
+- [x] F4 (suggestion): `scanForward` sets `non_finite_input` when `segment_distance`, `vehicle_distance`, `progress` or `sin_error_azimuth` is not finite (huge finite coordinates overflowing). The follower's throw there (`InvalidPath`) is now reachable for that case, so its comment and message say so and the message prints the vehicle position. Test: `ScanForward.OverflowingCoordinatesAreFlaggedNotDone` (an Inf-length segment, and a vehicle at (1.5e308, 1.5e308) that used to scan to done). — `path_geometry.hpp` scanForward (83da116)
+- [x] (out of scope) `adjustPathOrientations` NaN quaternion — `marine_nav_utilities/src/utilities.cpp:70` (opened as #119; this branch's side answered by F1)
+- [x] (out of scope) Avoidance decorator `setPlan` ordering — `avoidance_controller.cpp:337` (deferred: opened as #120)
+
+### What the follower reads from a plan pose (evidence for F1)
+Every use of `global_plan_.poses` / the `path.poses` passed to `setPlan` in `crabbing_path_follower.cpp` and `path_geometry.hpp`:
+- `pose.position.x/y`: `setPlan` goal-move test (`poses.back()`), `mapCursorToNewPath`, the back-step `alongTrackProjection`, `scanForward`, `lookaheadPoint` / `lookaheadSegmentAzimuth` (base heading), `circumscribedRadius` (curvature regulator), and the visualization markers.
+- `pose.position.z`: interpolated by `lookaheadPoint` into `la_point`/`foot_point`/`half_point`, but consumed by nothing (`circumscribedRadius` uses x/y); copied into marker points (display only). Not a control input, not checked.
+- `header.stamp` of the current segment's two poses (`p1`, `p2`): segment speed. `header.frame_id` of `poses.front()`: marker frame.
+- `pose.orientation`: read nowhere. The plan is also republished whole on `received_global_plan`, untouched. The follower gives nothing back to the avoidance decorator but the command (the decorator calls only `setPlan`, `computeVelocityCommands`, `setSpeedLimit` and lifecycle methods on it), and it does not use the `goal_checker` pointer. The goal checker's goal comes from the controller server (`end_pose_ = path.poses.back()`, navigation2 `origin/jazzy` `controller_server.cpp:635`), not from the follower, so the follower's check never protected it; that is unchanged from before this branch. The old `isFinitePose` comment claiming the goal checker reason was corrected.
+
+### PidROS API (F3)
+Read from ros-controls/control_toolbox on GitHub (no local Jazzy checkout; only the Rolling header under /opt/ros/rolling was local): branch `jazzy` at `8a34243` and tags 3.2.0, 4.0.0, 4.1.0, 4.4.0 to 4.11.1. Jazzy released 3.2.0-3.5.0 and 4.0.0-4.11.1 (ros2-gbp release tags; rosdistro now 4.11.1). `void reset(bool save_i_term)` exists from 4.0.0 (as `save_iterm`) on; 3.x has only `reset()`. On `jazzy`, `PidROS::reset()` reads `<prefix>save_i_term` and calls `reset(save_i_term)`; `Pid::reset(false)` zeroes the error terms and `cmd_` and calls `clear_saved_iterm()` (`i_term_ = 0`). The follower already calls `initialize_from_args(p, i, d, u_max, u_min, AntiWindupStrategy, bool)`, which first appears in 4.5.0, so every control_toolbox it compiles against has `reset(bool)`.
+
+### Verification
+- Standalone builds (g++ -std=c++17 -Wall -Wextra -D_GLIBCXX_ASSERTIONS, Rolling message headers, -lgtest -pthread, output in the scratchpad), no warnings: `test_cursor_scan` `[  PASSED  ] 18 tests.`; `test_path_geometry` `[  PASSED  ] 23 tests.`; `test_plan_cursor` `[  PASSED  ] 10 tests.`
+- cppcheck 2.19 (`--enable=warning`) on the .cpp and the header: clean.
+- **Not compiled**: `crabbing_path_follower.cpp` (setPlan check, the `reset(false)` call, the scan throw message); no Jazzy and no Nav2 on this machine, and the package does not build on Rolling. Jazzy CI after the host's push is its first compile. No colcon build/test and no linters run (#98).
