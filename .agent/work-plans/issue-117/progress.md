@@ -476,3 +476,20 @@ None open.
 
 ### False positives
 None.
+
+## Local Review
+**Status**: complete
+**When**: 2026-11-30 10:39 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**PR**: #121 at `152171c`
+**Depth**: Deep (reason: cold read, cross-model only: codex, per handoff; 1373 changed lines)
+**Must-fix**: 0 | **Suggestions**: 0
+
+Cold read: Codex alone, given the title, URL and diff only (no earlier review entries or findings). Codex completed (EXIT=0) with three findings; on the lead's judgment each restates an item already tracked or decided by the owner, so none is new and none is open.
+
+### Findings
+- [x] (known; codex rated must-fix) Done sentinel latches once the boat crosses the final segment's end plane while still outside goal tolerance, and the follower then returns zero every cycle; wants controller-entry coverage — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:934` — restates the zero command once the path is done (part 3 of #117) and the missing controller-level harness (slice 5)
+- [x] (known; codex rated must-fix) Vessel pose check accepts an all-zero quaternion (tf2::getYaw gives 0), so the follower steers from a fabricated heading — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:845` — considered and dismissed by the owner
+- [x] (known; codex rated suggestion) `setPlan` publishes the path before validating it, so a rejected NaN/Inf plan still reaches subscribers — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:688` — considered and dismissed by the owner
