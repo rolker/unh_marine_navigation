@@ -21,6 +21,8 @@
 using marine_nav_crabbing_path_follower::circumscribedRadius;
 using marine_nav_crabbing_path_follower::CursorScan;
 using marine_nav_crabbing_path_follower::curvatureSpeedFactor;
+using marine_nav_crabbing_path_follower::firstNonFinitePose;
+using marine_nav_crabbing_path_follower::isFinitePose;
 using marine_nav_crabbing_path_follower::lookaheadPoint;
 using marine_nav_crabbing_path_follower::scanForward;
 
@@ -215,6 +217,48 @@ TEST(ScanForward, NonFinitePlanPoseIsFlaggedWhereTheScanReachesIt)
   const CursorScan before = scanForward(poses, 10, at(105.0, 0.0));
   EXPECT_FALSE(before.non_finite_input);
   EXPECT_EQ(before.segment, 10);
+}
+
+TEST(PlanValidation, EveryPoseIsCheckedForPositionAndOrientation)
+{
+  // setPlan rejects the plan on the first non-finite pose, wherever it is:
+  // the look-ahead reads poses the scan has not reached.
+  const double nan = std::numeric_limits<double>::quiet_NaN();
+  const double inf = std::numeric_limits<double>::infinity();
+  auto poses = straightLine(700.0, 10.0);
+  EXPECT_EQ(firstNonFinitePose(poses), -1);
+  EXPECT_EQ(firstNonFinitePose({}), -1);
+
+  auto far_ahead = poses;
+  far_ahead[60].pose.position.x = inf;
+  EXPECT_EQ(firstNonFinitePose(far_ahead), 60);
+
+  auto bad_yaw = poses;
+  bad_yaw[45].pose.orientation.z = nan;
+  bad_yaw[50].pose.position.y = nan;
+  EXPECT_EQ(firstNonFinitePose(bad_yaw), 45);   // the first one
+
+  auto bad_goal = poses;
+  bad_goal.back().pose.orientation.w = nan;
+  EXPECT_EQ(firstNonFinitePose(bad_goal), static_cast<int>(poses.size()) - 1);
+}
+
+TEST(PlanValidation, IsFinitePoseChecksEachComponentButNotZ)
+{
+  const double nan = std::numeric_limits<double>::quiet_NaN();
+  geometry_msgs::msg::Pose good;
+  good.orientation.w = 1.0;
+  EXPECT_TRUE(isFinitePose(good));
+  for (int i = 0; i < 6; ++i) {
+    geometry_msgs::msg::Pose p = good;
+    double * fields[] = {&p.position.x, &p.position.y, &p.orientation.x,
+      &p.orientation.y, &p.orientation.z, &p.orientation.w};
+    *fields[i] = nan;
+    EXPECT_FALSE(isFinitePose(p)) << "component " << i;
+  }
+  geometry_msgs::msg::Pose z = good;
+  z.position.z = nan;   // unused by the follower
+  EXPECT_TRUE(isFinitePose(z));
 }
 
 TEST(CurvatureRegulatorPastTheEnd, StraightLineNearTheGoalIsNoSlowdown)

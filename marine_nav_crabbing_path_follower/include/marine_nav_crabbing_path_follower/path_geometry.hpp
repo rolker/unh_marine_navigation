@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "geometry_msgs/msg/point.hpp"
+#include "geometry_msgs/msg/pose.hpp"
 #include "geometry_msgs/msg/pose_stamped.hpp"
 
 namespace marine_nav_crabbing_path_follower
@@ -378,6 +379,30 @@ struct CursorScan
 inline bool isFinitePoint(const geometry_msgs::msg::Point & p)
 {
   return std::isfinite(p.x) && std::isfinite(p.y);
+}
+
+/// True when the x/y position and all four orientation components of `p` are
+/// finite. The follower steers from the vessel's yaw, and the goal checker
+/// reads the final plan pose's yaw, so a NaN quaternion is as bad as a NaN
+/// position. (z is not used by the follower and is not checked.)
+inline bool isFinitePose(const geometry_msgs::msg::Pose & p)
+{
+  const auto & q = p.orientation;
+  return isFinitePoint(p.position) && std::isfinite(q.x) && std::isfinite(q.y) &&
+         std::isfinite(q.z) && std::isfinite(q.w);
+}
+
+/// Index of the first pose in `poses` that is not `isFinitePose`, or -1 when
+/// every pose is finite. setPlan rejects a plan with any such pose, so the
+/// scan, the look-ahead and the curvature regulator never read one.
+inline int firstNonFinitePose(const std::vector<geometry_msgs::msg::PoseStamped> & poses)
+{
+  for (std::size_t i = 0; i < poses.size(); ++i) {
+    if (!isFinitePose(poses[i].pose)) {
+      return static_cast<int>(i);
+    }
+  }
+  return -1;
 }
 
 /// Advance the segment cursor forward along the path until the vehicle's
