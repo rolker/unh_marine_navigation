@@ -375,6 +375,12 @@ struct CursorScan
   /// the segment where the scan stopped, `done` is false, and the geometry
   /// fields are not meaningful. The caller must reject the input, not steer.
   bool non_finite_input = false;
+  /// With `non_finite_input`, which side was bad. true: the PLAN side, a
+  /// segment end point is NaN/Inf or the segment's length overflows. false:
+  /// the VESSEL side, a NaN/Inf vehicle position (segment finite), or a
+  /// finite segment whose distance to the vehicle overflows. Always false
+  /// when `non_finite_input` is false.
+  bool bad_segment = false;
 };
 
 /// True when x and y of `p` are both finite (not NaN, not +/-Inf).
@@ -450,7 +456,8 @@ inline bool isFiniteTwist(const geometry_msgs::msg::Twist & t)
 /// false, which would read as "past the end" and report a silent `done`; the
 /// scan instead stops and sets `non_finite_input` (never `done`). It does the
 /// same when finite but huge coordinates overflow the segment or vehicle
-/// distances to Inf.
+/// distances to Inf. `bad_segment` then says whether the plan or the vehicle
+/// was the bad input.
 inline CursorScan scanForward(
   const std::vector<geometry_msgs::msg::PoseStamped> & poses,
   int start_segment, const geometry_msgs::msg::Point & vehicle)
@@ -469,6 +476,7 @@ inline CursorScan scanForward(
     scan.segment = segment;
     if (!isFinitePoint(vehicle) || !isFinitePoint(a) || !isFinitePoint(b)) {
       scan.non_finite_input = true;
+      scan.bad_segment = !isFinitePoint(a) || !isFinitePoint(b);
       return scan;
     }
     const double sx = b.x - a.x;
@@ -485,11 +493,13 @@ inline CursorScan scanForward(
     scan.progress = scan.vehicle_distance * scan.cos_error_azimuth;
     // Finite but huge coordinates (|x| near 1e308) overflow the differences
     // and distances to Inf, and `progress < segment_distance` would then read
-    // as past the end: the same silent done as a NaN input.
+    // as past the end: the same silent done as a NaN input. A finite segment
+    // length means the overflow came from the vehicle's distance to it.
     if (!std::isfinite(scan.segment_distance) || !std::isfinite(scan.vehicle_distance) ||
       !std::isfinite(scan.progress) || !std::isfinite(scan.sin_error_azimuth))
     {
       scan.non_finite_input = true;
+      scan.bad_segment = !std::isfinite(scan.segment_distance);
       return scan;
     }
     if (scan.progress < scan.segment_distance) {

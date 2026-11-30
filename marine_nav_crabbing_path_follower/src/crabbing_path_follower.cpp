@@ -898,13 +898,27 @@ geometry_msgs::msg::TwistStamped CrabbingPathFollower::computeVelocityCommandsIm
     if (scan.non_finite_input) {
       // The vehicle position was checked above and setPlan rejects a plan with
       // a NaN/Inf position, so this is reached only when finite but huge
-      // coordinates overflow the segment geometry to Inf (or defensively).
-      throw nav2_core::InvalidPath(
-              "CrabbingPathFollower: non-finite segment geometry (NaN/Inf or overflowing "
-              "coordinates) at segment " + std::to_string(scan.segment) + " of " +
-              std::to_string(global_plan_.poses.size()) + " plan poses, vehicle at (" +
+      // coordinates overflow to Inf (or defensively). scan.bad_segment says
+      // which input was bad. A plan segment whose length overflows is the
+      // plan's fault: InvalidPath, the action aborts. A finite segment whose
+      // distance to the vehicle overflows is a bad vessel sample, treated like
+      // the non-finite vessel pose above: NoValidControl, so failure_tolerance
+      // can ride through it. The cursor has not moved either way.
+      if (scan.bad_segment) {
+        throw nav2_core::InvalidPath(
+                "CrabbingPathFollower: non-finite segment geometry (NaN/Inf or overflowing "
+                "coordinates) at segment " + std::to_string(scan.segment) + " of " +
+                std::to_string(global_plan_.poses.size()) + " plan poses, vehicle at (" +
+                std::to_string(pose_in_plan.pose.position.x) + ", " +
+                std::to_string(pose_in_plan.pose.position.y) + ")");
+      }
+      throw nav2_core::NoValidControl(
+              "CrabbingPathFollower: vehicle position (" +
               std::to_string(pose_in_plan.pose.position.x) + ", " +
-              std::to_string(pose_in_plan.pose.position.y) + ")");
+              std::to_string(pose_in_plan.pose.position.y) + ") is so far from segment " +
+              std::to_string(scan.segment) + " of " +
+              std::to_string(global_plan_.poses.size()) +
+              " plan poses that its distance overflows (NaN/Inf)");
     }
     current_segment_ = scan.segment;
     if (scan.done) {

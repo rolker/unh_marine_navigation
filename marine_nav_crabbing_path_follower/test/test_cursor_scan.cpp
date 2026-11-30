@@ -198,10 +198,13 @@ TEST(ScanForward, NonFiniteVehiclePositionIsFlaggedNotDone)
   for (const auto & v : {at(nan, 0.0), at(0.0, nan), at(inf, 0.0), at(0.0, -inf)}) {
     const CursorScan scan = scanForward(poses, 12, v);
     EXPECT_TRUE(scan.non_finite_input);
+    EXPECT_FALSE(scan.bad_segment);   // the vessel, not the plan
     EXPECT_FALSE(scan.done);
     EXPECT_EQ(scan.segment, 12);   // the cursor does not move
   }
-  EXPECT_FALSE(scanForward(poses, 12, at(125.0, 0.0)).non_finite_input);
+  const CursorScan good = scanForward(poses, 12, at(125.0, 0.0));
+  EXPECT_FALSE(good.non_finite_input);
+  EXPECT_FALSE(good.bad_segment);
 }
 
 TEST(ScanForward, NonFinitePlanPoseIsFlaggedWhereTheScanReachesIt)
@@ -212,6 +215,7 @@ TEST(ScanForward, NonFinitePlanPoseIsFlaggedWhereTheScanReachesIt)
   // touches the bad pose (segment 19 ends at pose 20).
   const CursorScan scan = scanForward(poses, 10, at(500.0, 0.0));
   EXPECT_TRUE(scan.non_finite_input);
+  EXPECT_TRUE(scan.bad_segment);   // the plan, not the vessel
   EXPECT_FALSE(scan.done);
   EXPECT_EQ(scan.segment, 19);
   // A vehicle before the bad pose is unaffected.
@@ -235,6 +239,7 @@ TEST(ScanForward, OverflowingCoordinatesAreFlaggedNotDone)
   }
   const CursorScan scan = scanForward(poses, 0, at(0.0, 0.0));
   EXPECT_TRUE(scan.non_finite_input);
+  EXPECT_TRUE(scan.bad_segment);   // plan-side overflow: the follower's InvalidPath
   EXPECT_FALSE(scan.done);
   EXPECT_EQ(scan.segment, 0);
 
@@ -244,6 +249,9 @@ TEST(ScanForward, OverflowingCoordinatesAreFlaggedNotDone)
   const auto line = straightLine(700.0, 10.0);
   const CursorScan far = scanForward(line, 3, at(1.5e308, 1.5e308));
   EXPECT_TRUE(far.non_finite_input);
+  // vessel-side overflow (the segment is finite): the follower's NoValidControl
+  EXPECT_FALSE(far.bad_segment);
+  EXPECT_TRUE(std::isfinite(far.segment_distance));
   EXPECT_FALSE(far.done);
   EXPECT_EQ(far.segment, 3);
 }
