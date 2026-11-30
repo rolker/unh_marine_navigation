@@ -165,3 +165,34 @@ Part 1 only (field commit `466e7b6` via merge `f3b246c`). The out-of-bounds read
 - [x] (suggestion) Confirmed: Rolling's ament linters report on the new code (no copyright notice in the test, cpplint `build/include_order` at line 14, uncrustify `for (;; )`); CI excludes linters (#98), and the field commit message's "adds no finding of its own" is not accurate. Say so in the pull request text; no reformat. — `marine_nav_crabbing_path_follower/test/test_cursor_scan.cpp:14` (deferred: no code change; handled by the host's pull request text (linter findings, CI excludes linters per #98))
 - [x] (out of scope) Confirmed pre-existing: a zero-length segment (repeated pose) gets azimuth atan2(0,0)=0 and can trap the cursor on any line not heading east (gemini, codex). Codex adds a consequence: a repeated first pose with increasing stamps gives target speed 0 and can stall before the first leg. File as the separate issue already proposed. — `marine_nav_crabbing_path_follower/include/marine_nav_crabbing_path_follower/path_geometry.hpp:406` (deferred: pre-existing; proposed as a separate issue (text in the Implementation entry); codex's speed-0 consequence confirmed by reading crabbing_path_follower.cpp:1002-1008)
 - [x] (out of scope) The done path's zero command is new on the water (the old code always crashed first): if the goal checker is not satisfied when the scan reports done, the boat drifts on zero commands until the progress checker aborts. The latch is part 3 (`a7f3dbd`); consider a once-per-plan INFO log when done is reached. — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:853` (deferred: the done latch is part 3 (a7f3dbd); note for part 3's plan: zero command on done and a once-per-plan INFO log)
+
+## Implementation
+**Status**: complete
+**When**: 2026-11-30 08:51 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**Branch**: feature/issue-117 at `f1064b3`
+**Addressed**: Local Review (Pre-Push) at `c6c6a66` (2026-11-30 08:47 -05:00)
+**Commits**: 78ebf45, 66fe969, 8d06497, 2dbcab5, 351e404, f1064b3 (deferrals)
+
+### Actions
+- [x] (must-fix) Non-finite vehicle position read as a silent done: `scanForward` stops and sets the new `CursorScan::non_finite_input` (never `done`) for a NaN/Inf vehicle or segment end point (`isFinitePoint` helper); the follower throws `nav2_core::ControllerException` for a non-finite vehicle position before the scan and `nav2_core::InvalidPath` if the scan flags a plan pose; two tests — `path_geometry.hpp:361-445`, `crabbing_path_follower.cpp` (78ebf45)
+- [x] (suggestion) Ignored bool of `nav2_util::transformPoseInTargetFrame`: now throws `nav2_core::ControllerTFError` naming both frames — `crabbing_path_follower.cpp:813` (66fe969)
+- [x] (suggestion) Wrapper ERROR for every exception: `nav2_core::ControllerException` is rethrown without the context line; unexpected `std::exception`s keep it — `crabbing_path_follower.cpp:749` (8d06497)
+- [x] (suggestion) Tests: 135-degree line, 2-pose plan (non-finite cases in 78ebf45); `target_compile_definitions(test_cursor_scan PRIVATE _GLIBCXX_ASSERTIONS)` — `test/test_cursor_scan.cpp`, `CMakeLists.txt:82` (2dbcab5)
+- [x] (suggestion) Docstring vs clamp: documented that the start clamp can move a start at or past the sentinel back to the last segment; behaviour and test unchanged — `path_geometry.hpp:383` (351e404)
+- [x] (suggestion) Linter note — `test/test_cursor_scan.cpp:14` (deferred: no code change; handled by the host's pull request text)
+- [x] (out of scope) Zero-length segment — `path_geometry.hpp:406` (deferred: pre-existing, proposed issue below; codex's consequence confirmed by reading `crabbing_path_follower.cpp:1002-1008`: `target_speed = segment_distance / dt` is 0 for a repeated pose with increasing stamps)
+- [x] (out of scope) Zero command / INFO log on done — `crabbing_path_follower.cpp:853` (deferred: the latch is part 3, `a7f3dbd`; note for its plan)
+
+### Verification
+- Nav2 API checked against the `jazzy` branch of navigation2 (`origin/jazzy` at `c704655` in `~/project11/rolling/underlay/src/navigation2`): `nav2_core/controller_exceptions.hpp` defines `ControllerException`, `ControllerTFError`, `InvalidPath`; `nav2_util::transformPoseInTargetFrame` returns `bool`; `Costmap2DROS::getGlobalFrameID()` returns `std::string`; the controller server catches each class (TF_ERROR, INVALID_PATH, UNKNOWN).
+- Standalone `test_cursor_scan` (g++ -std=c++17 -Wall -Wextra -D_GLIBCXX_ASSERTIONS, Rolling message headers): `[  PASSED  ] 12 tests.`
+- NOT compiled: `crabbing_path_follower.cpp` (no Jazzy and no Nav2 on this machine). Jazzy CI after the host's push is the check.
+
+### Proposed issue (finding 7)
+**Title**: crabbing follower: zero-length plan segment (repeated pose) traps the cursor and can zero the target speed
+**Body**: A repeated pose gives a zero-length segment. `scanForward` computes its azimuth as `atan2(0, 0) = 0` (east), so on a line not heading east the along-track `progress` is measured against the wrong direction and the cursor can stay on that segment. If the repeated pose is the first one and the poses carry increasing stamps, the follower derives `target_speed = segment_distance / dt = 0` (`crabbing_path_follower.cpp`, trajectory-speed block) and the boat can stall before the first leg. Pre-existing (in the in-line scan before field commit 466e7b6). Fix candidates: skip zero-length segments in the scan, or drop repeated poses in `setPlan`; add a test for each heading.
+
+### Note for part 3's plan (finding 8)
+With the done latch (`a7f3dbd`) the zero command on done is new on the water: if the goal checker is not satisfied when the scan reports done, the boat drifts on zero commands until the progress checker aborts. Consider a once-per-plan INFO log when done is reached.
