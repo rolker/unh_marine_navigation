@@ -6,8 +6,13 @@ runs the `RunTasks` action by ticking a behavior tree, by default
 
 ## Parameters
 
-Under the navigator's plugin name (for example `run_tasks.`, as listed in the
-bt_navigator's `navigators`):
+The tree is chosen by `default_task_navigator_bt_xml`, a parameter of the
+bt_navigator node itself (not under `run_tasks.`); it defaults to the
+package's `behavior_trees/run_tasks.xml`.
+
+The navigator's own parameters are all under `run_tasks.`:
+`TaskNavigator::getName()` returns the fixed name `run_tasks`, whatever id the
+bt_navigator's `navigators` list gives it.
 
 | Parameter | Default | Blackboard key | Meaning |
 |---|---|---|---|
@@ -18,7 +23,10 @@ bt_navigator's `navigators`):
 | `transit_goal_checker_id` | `""` | `transit_goal_checker_id` | goal checker for transits and gotos (`NavigateThroughWaypoints`) |
 | `survey_line_goal_checker_id` | `""` | `survey_line_goal_checker_id` | goal checker for survey lines (`SurveyLine`) |
 
-The goal checker ids are read once, at configure.
+The goal checker ids are read once, at configure. They take effect only in a
+tree that carries the two ports (`run_tasks.xml` does); a tree selected through
+`default_task_navigator_bt_xml` that passes its own `goal_checker_id` ignores
+them.
 
 ## Goal checker selection
 
@@ -29,8 +37,11 @@ use its only goal checker, so a configuration with a single entry in
 `goal_checker_plugins` is unchanged.
 
 With two or more goal checkers the controller_server rejects an empty id and
-aborts the FollowPath goal (nav2 jazzy: "Terminating action, invalid goal
-checker"), and the same happens for an id it does not know. So set BOTH ids,
+aborts the FollowPath goal, and the same happens for an id it does not know.
+On Nav2 Jazzy a new goal is aborted with `UNKNOWN` (100) after the ERROR
+"FollowPath called with goal_checker name ... which does not exist"; a goal
+that preempts a running one is aborted with error code 0 (`NONE`) after the
+INFO "Terminating action, invalid goal checker ... requested.". So set BOTH ids,
 spelled exactly as in `goal_checker_plugins`; the navigator warns at configure
 when only one is set. The usual pairing is the end-gate checker for survey
 lines and the general `SimpleGoalChecker` for transits; see the
