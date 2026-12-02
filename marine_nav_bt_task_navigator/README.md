@@ -48,7 +48,10 @@ a goal that preempts a running one: it gets the same ERROR, then the INFO
 error code 0 (`NONE`); the controller_server then keeps following the previous
 goal's path, whichever FollowPath sent it, with no goal handle until that path
 ends, the loop otherwise ends, or a valid goal preempts it, so the boat does
-not stop at the rejection. So set BOTH ids,
+not stop at the rejection. A cancel does not end that state: with no goal
+handle the controller_server's cancel check always answers no, so
+`CancelFollowPath`, including the operator hard stop in `CancelAllNavigation`,
+does not stop the boat. So set BOTH ids,
 spelled exactly as in `goal_checker_plugins`; the navigator warns at configure
 when only one is set. The usual pairing is the end-gate checker for survey
 lines and the general `SimpleGoalChecker` for transits; see the
