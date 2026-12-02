@@ -191,10 +191,17 @@ and the velocity, never the path. So, by design:
   `mission_manager` sets it for CAMP TrackLines (`camp_interface.alignPoses`:
   the last pose takes the last segment's yaw). The behavior tree passes task
   poses through unchanged (`SetPathFromTask`). A producer that leaves the
-  orientation at identity gives an east-pointing gate.
-- **Use it for straight (two-pose) lines.** On a multi-leg or closed pattern
-  (racetrack, expanding box) an earlier leg can pass through the corridor
-  beyond the gate and end the line early.
+  orientation at identity gives an east-pointing gate: on a line heading
+  west the boat starts past that gate and inside the corridor, so the line
+  counts as reached at once.
+- **Use it only where every survey line is straight (two-pose).** On a
+  multi-leg or closed pattern (racetrack, expanding box) an earlier leg can
+  pass through the corridor beyond the gate and end the line early. The
+  choice cannot be made per line: `survey_line_goal_checker_id` is a
+  navigator parameter and applies to every `SurveyLine` the tree runs (every
+  `survey_line` task, on its own, in a `survey_line_set` or as a
+  `survey_area` sub-task, sonar coverage lines included), multi-pose
+  TrackLines too.
 
 | Parameter | Default | Range | Meaning |
 |---|---|---|---|
@@ -217,7 +224,9 @@ typing, so an integer YAML value is accepted and coerced.
 The FollowPath nodes in `marine_nav_bt_task_navigator/behavior_trees/run_tasks.xml`
 take their goal checker id from the navigator's parameters (see that package's
 README): `survey_line_goal_checker_id` for survey lines, and
-`transit_goal_checker_id` for transits and gotos. Both default to empty, which
+`transit_goal_checker_id` for everything that runs `NavigateThroughWaypoints`
+(the lead-in to a survey line, gotos and a hover's approach to its location).
+Both default to empty, which
 keeps the controller_server's only goal checker, so a configuration that lists
 one goal checker is unchanged.
 
@@ -228,8 +237,17 @@ Nav2 Jazzy:
   ... which does not exist" and aborts the goal with `UNKNOWN` (100);
 - on a goal that preempts a running one (the survey FollowPath usually
   preempts the transit's, see the comments in `run_tasks.xml`) it logs the
-  INFO "Terminating action, invalid goal checker ... requested." and aborts
-  with error code 0 (`NONE`).
+  same ERROR, then the INFO "Terminating action, invalid goal checker ...
+  requested.", and aborts the new goal with error code 0 (`NONE`). The
+  controller_server does not stop there: the rejection returns before the new
+  path reaches the controller, so its control loop keeps following the
+  previous goal's path (usually the transit's) with the previous goal checker
+  and no goal handle. That lasts until the boat reaches that path's end, the
+  loop otherwise ends (the progress checker trips, for example), or a goal
+  with a valid id preempts it; meanwhile each cycle logs the ERRORs "Checking
+  for cancel but current goal is not available" and "Trying to publish
+  feedback when the current goal handle is not active". A retry of the
+  FollowPath in that time is another preempt and is rejected the same way.
 
 So set both ids:
 
