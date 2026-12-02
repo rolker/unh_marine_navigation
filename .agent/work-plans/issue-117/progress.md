@@ -1172,3 +1172,25 @@ Not fixed here:
 **Decision**: address
 
 The Integrated Review at `54baeea` classifies S1 to S4 as fix here: the two lookup-count tests step with a pose in the `anchor` frame; `ABadPoseOnTheEarlyPathDoesNotSeedRule1` moves to an injected clock; the plan's "Pose transform" bullet is rewritten to what was done; the `stall.enabled` description stops naming a README the package does not have. The first Jazzy build at `6e0be85` compiled all 9 packages without a change and every functional test passed. O1 (the parameter callback firing during declare) belongs to the parameter-callback draft that waits for the owner; O2 (no test pins commanded twists) is a follow-up draft for him.
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-02 14:00 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**PR**: #124 at `2068315`
+**Addressed**: Integrated Review at `6e0be85` (2026-12-02 13:45 -05:00)
+**Commits**: `d5a4f24`, `7949cf0`, `5ab0867`, `2068315`
+
+### Actions
+- [x] S1: `step()` takes the pose frame (default `map`, `test_crabbing_control.cpp:571`, `:574`); the two lookup-count tests step in `anchor` with a comment saying why (`:853-865`, `:869-879`); counts unchanged. Mutation `if (stall_on) {` -> `if (true) {` at `crabbing_path_follower.cpp:1050`: `StallOffDoesNoTransformOnTheEarlyPath` fails at `:860` (the old `:840`; 2 lookups, expected 0) and `:863` (4, expected 1); source restored, `git diff` empty — `d5a4f24`
+- [x] S2: `ABadPoseOnTheEarlyPathDoesNotSeedRule1` runs on the node's ROS-time clock set through rcl's override, 20 ms per cycle (`test_crabbing_control.cpp:31` include, `:817-846`): `get_clock_type() == RCL_ROS_TIME` and every rcl return code asserted, `ASSERT_NO_THROW` in the loop (`:843`), and a scope guard (`:826-830`) disables the override on every exit, a failed assertion included (its return code checked with `EXPECT_EQ`). Checked: the follower and monitor read only that clock; the step path is monotone 20 ms (no restart gap, no PID reset, no past-end throttled log on this path); the TF buffer's jump handler logs "Detected time source change. Clearing TF buffer." at enable and disable, harmless here (the test steps in `map`; each test builds its own node, clock and buffer). Mutation NaN -> `0.0` at `crabbing_path_follower.cpp:1037`, `--gtest_repeat=5`: 5/5 fail, each once at the first throw ("stall rule 1 ... not reduced for 1.0 s (window 1.0 s); best 0.0 m, current 75.5 m"), with the guard's disable seen after each failure; source restored, `git diff` empty — `7949cf0`
+- [x] S3: `plan.md:49` "Pose transform" bullet rewritten to what was done (stall on: transform above the early return, a bad pose there returns zero and feeds NaN; stall off: no transform on the early path; throws only with a line to follow, a throwing cycle does not reach `checkStall`); the "Consequence to state in the pull request" sentence removed; the `current_segment_` sentence kept — `5ab0867`
+- [x] S4: description at `crabbing_path_follower.cpp:237` says "(rules in stall_monitor.hpp)"; header comment at `crabbing_path_follower.h:57-58` says "see stall_monitor.hpp"; `git grep -n README` over the package's `src` and `include` is empty; package builds — `2068315`
+
+### Checks
+- Build: `MAKEFLAGS=-j4 timeout -k 30 1800 ./build.sh --packages-select marine_nav_crabbing_path_follower --parallel-workers 2`, clean (only the existing `-Wunused-parameter` warnings in the source).
+- `test.sh --packages-select marine_nav_crabbing_path_follower --parallel-workers 1 --ctest-args -j 2 --timeout 300` (domain 93): all 8 gtest binaries pass per XML, `test_crabbing_control` 28/28 (148 gtests). copyright, cpplint and uncrustify fail as on `jazzy`; none on a changed line.
+- Lint before/after for the three touched code files (`ament_uncrustify`, `ament_cpplint`, `ament_cppcheck`): identical output; the test file stays uncrustify-clean.
+- `test_crabbing_control --gtest_repeat=10`: 10/10 passes at load average about 7 (other agents); 10/10 passes again with six `timeout 120 yes` running (load average 8.2 on 16 CPUs; stress-ng not installed). The S2 test pinned with six `yes` to one CPU (`taskset -c 5`), `--gtest_repeat=3`: 3/3. The S2 test takes 1.55-1.67 s unpinned, 2.0-2.2 s pinned.
+- Behaviour: no change in non-test code beyond the two description strings of S4.
