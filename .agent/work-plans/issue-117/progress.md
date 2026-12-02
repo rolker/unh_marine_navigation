@@ -975,3 +975,34 @@ Text proposed for a comment on #122 (for the owner's approval before posting):
 > 8. The field evidence for keeping it off by default: 65 h unattended, 971 aborts, 967 on rule 1, cause not identified.
 >
 > Fixed in part 3 as defects, not policy: a command during a hold now clears the zero-command time, and non-finite times are ignored.
+
+## Local Review (Pre-Push)
+**Status**: complete
+**When**: 2026-12-02 13:11 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: changes-requested
+
+**Branch**: feature/issue-117 at `92c9b6a`
+**Base**: origin/jazzy
+**Depth**: Deep (reason: cross-layer, +1182/-95 in 13 files across three packages, safety-critical controller path)
+**Must-fix**: 1 | **Suggestions**: 4
+**Round**: 1 | **Ship**: continue — round 1: 1 must-fix (mechanical, comment-only); first round always re-reviews after fixes
+
+Part 3 of the issue (merge `6b5001e` of field `ccbc9ac` and `977d8a1`, then `1e7e745`..`c4a5d2f`).
+
+**Stall off equals `jazzy`**: yes for commands, exceptions and cursor. Read `computeVelocityCommands`, the early return, the done return, the wrapper and the decorator against `origin/jazzy`. `checkStall` resets and returns before the goal checker and the clock; `setAvoiding` only stores an atomic. Observable differences, none in commands or exceptions: (1) the pose transform now runs on the no-plan / one-pose early return, so a TF failure there logs nav2_util's transform ERROR line every such cycle, and with `transform_tolerance` > 0 the cycle can wait up to that long (the default is 0 and no YAML here sets it); (2) `distanceToGo` (O(remaining poses)) runs every cycle; (3) the past-the-end INFO line has new text and is throttled per instance; (4) the decorator logs a new configure INFO line ("primary implements the avoidance-state interface"); (5) eight `<name>.stall.*` parameters are declared, with the `stall.enabled` change INFO line.
+
+**Parts 1 and 2 kept**: the transform result is checked (`ControllerTFError`), a non-finite pose throws `NoValidControl` once a line is followed, `current_segment_` is assigned only after the scan accepts its input, and the sentinel is not latched (`start_segment = min(cursor, segment_count - 1)`).
+
+**Nav2 Jazzy** (`origin/jazzy` `c7046550`, `nav2_controller/src/controller_server.cpp`): only `NoValidControl` is subject to `failure_tolerance` in `computeAndPublishVelocity`; `FailedToMakeProgress` reaches `computeControl`'s catch and ends the goal with FAILED_TO_MAKE_PROGRESS at the first throw. The implementer is right.
+
+**Checked**: the four Nav2-free tests were built and run here with g++ (Rolling headers, `-Wall -Wextra -D_GLIBCXX_ASSERTIONS`): `test_stall_monitor` 24, `test_cursor_scan` 24, `test_path_geometry` 23, `test_plan_cursor` 10, all pass. Every test named in the Jazzy list exists in the tree, and the counts match (`test_crabbing_control` 24). cppcheck finds nothing of substance. `git diff --check` is clean.
+
+**Cross-model**: Codex ran (6 findings: the comment finding is confirmed; the latch and rule-1 geometry items are policy for #122; the parameter-transaction and upper-bound items are pre-existing patterns, see suggestion 3). Gemini ran (8 findings: the bad-pose distance is confirmed as suggestion 1; the parameter items are as for Codex; the rest are dropped as speculative or policy). The Claude adversarial pass confirmed the comments and suggestion 2.
+
+### Findings
+- [ ] (must-fix) The comments say a stall verdict aborts only after `failure_tolerance`; on Jazzy the first `FailedToMakeProgress` aborts the goal. Correct them in one comment-only commit — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:886-888`, `test/test_crabbing_control.cpp:625-626`, `include/.../stall_monitor.hpp:48-52`, `test/test_stall_monitor.cpp:280-281`
+- [ ] (suggestion) Stall on: a bad pose on the early return feeds the monitor a made-up distance to go of 0, and the verdict ERROR line prints a stale `cycle_position_`. Initialise `cycle_distance_to_go_` to NaN (the monitor already treats NaN as no information) and print the position only when `cycle_have_pose_` is set — `crabbing_path_follower.cpp:1023,890`
+- [ ] (suggestion, owner call) For stall off to equal `jazzy` exactly, run the early-path transform and `distanceToGo` only when `stall_enabled_` is set. Otherwise accept differences (1) and (2) above explicitly — `crabbing_path_follower.cpp:1030-1052,1186`
+- [ ] (suggestion) The parameter callback has three problems, all older than this branch and shared by every tunable, which the stall.* parameters inherit: it applies each value before the later ones in the same request are validated (a rejected batch can turn `stall.enabled` on while the parameter reads false); integers bypass the descriptor's upper bound; and because the declare runs after the callback is registered, an out-of-range YAML value fails configure, where the comment says it keeps the default with a warning. Propose an issue — `crabbing_path_follower.cpp:365-575,598,659`
+- [ ] (suggestion) Jazzy list: add a bring-up check that the decorator logs "primary implements the avoidance-state interface" in a real controller_server. The unit test links both classes into one binary, so it does not exercise `dynamic_cast` across the two plugin libraries — `.agent/work-plans/issue-117/progress.md` (Implementation, "For the Jazzy agent")
