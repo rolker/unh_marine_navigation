@@ -191,9 +191,14 @@ and the velocity, never the path. So, by design:
   `mission_manager` sets it for CAMP TrackLines (`camp_interface.alignPoses`:
   the last pose takes the last segment's yaw). The behavior tree passes task
   poses through unchanged (`SetPathFromTask`). A producer that leaves the
-  orientation at identity gives an east-pointing gate: on a line heading
-  west the boat starts past that gate and inside the corridor, so the line
-  counts as reached at once.
+  orientation at identity gives an east-pointing gate, and a line with any
+  westward heading then ends early, because the boat is east of the end, past
+  that gate, the whole way. On a line close to due west (its start within
+  `corridor_half_width` north or south of the end) the boat starts inside the
+  corridor, so the line counts as reached at once; on a longer
+  west-north-west or west-south-west line it counts as reached once the boat
+  comes within `corridor_half_width` of the east-west line through the end,
+  still short of the end.
 - **Use it only where every survey line is straight (two-pose).** On a
   multi-leg or closed pattern (racetrack, expanding box) an earlier leg can
   pass through the corridor beyond the gate and end the line early. The
