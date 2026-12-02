@@ -1492,3 +1492,31 @@ Not changed: no code outside tests. No vessel's behaviour changes.
 - Nothing differed from the plan beyond the review's corrections. Exceptions: the configure gtest does not declare the BtActionServer parameters, because the Jazzy constructor declares them itself, and it does not call `on_cleanup()`.
 - The two README fixes were folded into one commit per README before any push (a `fixup!` autosquashed onto `8daa96e`; the merge commit was the rebase base and is unchanged).
 - No pre-commit hook is installed in this clone, so the commits ran none.
+
+## Local Review (Pre-Push)
+**Status**: complete
+**When**: 2026-12-02 15:14 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: changes-requested
+
+**Branch**: feature/issue-117 at `252aaa2`
+**Base**: origin/jazzy (`56898c6`)
+**Depth**: Standard (reason: 17 files, +1465/-91, new Nav2 plugin and navigator parameters; Deep adds no specialist)
+**Must-fix**: 1 | **Suggestions**: 4
+**Round**: 1 | **Ship**: continue — round 1: 1 must-fix (mechanical); first round always re-reviews after fixes
+
+Part 4 (merge `108a47f` of field `570a3c1` with `cd87de8`, `c47995e`; follow-ups `8daa96e`, `b21509c`, `c1869ed`, `4514975`, `ee85ac2`). Checked against Nav2 `origin/jazzy` (`nav2_controller` 1.3.14: `controller_server.cpp`, `nav2_core/goal_checker.hpp`, `controller_exceptions.hpp`, `behavior_tree_navigator.hpp`, `bt_action_server_impl.hpp`, `simple_action_server.hpp`, `nav2_util` CMake exports).
+
+- **Unconfigured vessel (ids `""`, end gate not listed): no change confirmed.** The new configure code declares two string parameters with `""`, reads them, logs one INFO (WARN only when exactly one is set), and seeds two blackboard keys; nothing on that path can throw with the defaults. Every SubTree to both FollowPaths is autoremapped; `findGoalCheckerId` with `""` and one checker picks it as before.
+- **EndGateGoalChecker vs Jazzy `GoalChecker`**: signatures match; `reset()` (called from `setPlannerPath`) is a correct no-op for a stateless checker; `getTolerances()` reporting `xy_goal_tolerance` and `lowest()` elsewhere fits the interface and its only in-repo user (`checkStall`, which needs xy > 0); thresholds are atomics. The callback's atomicity and integer-above-1000 gaps are the settled proposed issue, not findings.
+- **READMEs**: every statement checked was correct (prefix `run_tasks.`, `default_task_navigator_bt_xml`, 100 on a new goal, 0 on a preempt, 105 at the first `FailedToMakeProgress` whatever `failure_tolerance`, startup/live validation, stall defaults and ranges, avoidance sink). Incomplete points are suggestions below.
+- **Tests**: the pytest is registered with `ament_add_pytest_test`, runs from source under `colcon test` (5 passed here). The gtest's headers, `on_configure` signature, protected `bt_action_server_`, BtActionServer self-declared parameters and empty plugin list all fit Jazzy; it can fail for the reasons it names, except for the must-fix.
+- **Jazzy list**: complete; the 11 `test_end_gate` names and 3 `TaskNavigatorParamsTest` names are real; `test_gain_schedule`, `test_turn_speed_factor`, `test_curvature_speed_factor` are covered by item 5.
+- **Cross-model**: Codex failed (usage limit). Gemini ran: its must-fixes are the settled parameter-callback items or teardown/startup-consistency points outside policy; nothing new of substance.
+
+### Findings
+- [ ] (must-fix) The test's `default_task_navigator_bt_xml` override does not skip the ament index lookup: an override is not a declared parameter, so `getDefaultBTFilepath`'s `!has_parameter` branch still calls `get_package_share_directory`, which throws in a `colcon test` whose environment does not hold this package's own install prefix (colcon sets up dependencies only); declare it on the node before `on_configure` (or `automatically_declare_parameters_from_overrides(true)`) so the comment is true — `marine_nav_bt_task_navigator/test/test_task_navigator_params.cpp:35-37`
+- [ ] (suggestion) Preempt path in both READMEs is incomplete: Jazzy also logs the ERROR "FollowPath called with goal_checker name …" (`findGoalCheckerId`, `controller_server.cpp:405-408`) before the INFO, and after `terminate_current()` `updateGlobalPath` returns without `setPlannerPath`, so `computeControl` keeps driving the previous (transit) path with no goal handle until it ends (`:540-547`, `:733-747`); say so, since "aborted" reads as stopped — `marine_nav_crabbing_path_follower/README.md` "Selecting it for survey lines only", `marine_nav_bt_task_navigator/README.md` "Goal checker selection"
+- [ ] (suggestion) `survey_line_goal_checker_id` is navigator-wide, so it applies to every SurveyLine including multi-pose TrackLines and coverage lines; the "use it for straight (two-pose) lines" advice cannot be followed per line — say so, and state that an identity goal orientation on a westward line counts as reached at once — `marine_nav_crabbing_path_follower/README.md` EndGateGoalChecker section
+- [ ] (suggestion) "transits and gotos" leaves out the Hover approach, which also runs `GotoPose → NavigateThroughWaypoints` and so uses `transit_goal_checker_id` — `marine_nav_bt_task_navigator/README.md` table, `task_navigator.cpp:41`
+- [ ] (suggestion) A non-string YAML value for either id makes `as_string()` throw and fails the navigator's configure (as the existing parameters do); low, only for a configured vessel — `marine_nav_bt_task_navigator/src/task_navigator.cpp:51-58`
