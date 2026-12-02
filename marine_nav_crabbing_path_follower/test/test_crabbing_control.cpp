@@ -567,10 +567,10 @@ protected:
     follower_.cleanup();
   }
 
-  geometry_msgs::msg::TwistStamped step(double x, double y)
+  geometry_msgs::msg::TwistStamped step(double x, double y, const std::string & frame = "map")
   {
     geometry_msgs::msg::PoseStamped pose;
-    pose.header.frame_id = "map";
+    pose.header.frame_id = frame;
     pose.header.stamp = node_->get_clock()->now();
     pose.pose.position.x = x;
     pose.pose.position.y = y;
@@ -833,13 +833,15 @@ TEST_F(FollowerStallTest, ABadPoseOnTheEarlyPathDoesNotSeedRule1)
 // cycle.
 TEST_F(FollowerDoneTest, StallOffDoesNoTransformOnTheEarlyPath)
 {
+  // Poses in "anchor", not the costmap frame, so a Nav2 that short-cuts a
+  // same-frame transform still makes the lookup this test counts.
   const int before = tf_->lookups;
-  step(5.0, 5.0);  // no plan yet
+  step(5.0, 5.0, "anchor");  // no plan yet
   follower_.setPlan(line({{0.0, 0.0}}));
-  step(5.0, 5.0);  // a one-pose plan
+  step(5.0, 5.0, "anchor");  // a one-pose plan
   EXPECT_EQ(tf_->lookups, before);
   follower_.setPlan(line({{0.0, 0.0}, {100.0, 0.0}}));
-  EXPECT_GT(step(50.0, 0.0).twist.linear.x, 0.0);
+  EXPECT_GT(step(50.0, 0.0, "anchor").twist.linear.x, 0.0);
   EXPECT_EQ(tf_->lookups, before + 1);
 }
 
@@ -847,11 +849,13 @@ TEST_F(FollowerDoneTest, StallOffDoesNoTransformOnTheEarlyPath)
 // monitor, still once per cycle.
 TEST_F(FollowerStallTest, StallOnTransformsOnTheEarlyPathOncePerCycle)
 {
+  // Poses in "anchor", not the costmap frame, so a Nav2 that short-cuts a
+  // same-frame transform still makes the lookup this test counts.
   const int before = tf_->lookups;
-  step(5.0, 5.0);  // no plan yet
+  step(5.0, 5.0, "anchor");  // no plan yet
   EXPECT_EQ(tf_->lookups, before + 1);
   follower_.setPlan(line({{0.0, 0.0}, {100.0, 0.0}}));
-  EXPECT_GT(step(50.0, 0.0).twist.linear.x, 0.0);
+  EXPECT_GT(step(50.0, 0.0, "anchor").twist.linear.x, 0.0);
   EXPECT_EQ(tf_->lookups, before + 2);
 }
 
