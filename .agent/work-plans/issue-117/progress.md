@@ -872,3 +872,15 @@ The approach is sound and matches the owner's direction. With stall off, the fie
 - [ ] Make `avoiding_` atomic in 3f (finding 4).
 - [ ] Name the default-off tests (exercising `setAvoiding`) and the avoidance sink tests in the Jazzy list (finding 5).
 - [ ] Correct the `test_stall_monitor` count to 20 (finding 6).
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-02 12:54 -05:00
+**By**: Claude Code Agent (claude-fable-5-2)
+**Decided-by**: host (the plan review's verdict is needs-work, but each of its six findings names its own concrete fix and none changes the approach; they go to implement as corrections, as at camp#249's plan checkpoint, where the owner chose "Proceed with the corrections")
+**After**: plan
+**Decision**: proceed
+
+The Plan Review at `193d6ee` (plan `0422cb5`) found: (1) high, the field renamed the test fixture `FollowerDoneTest` to `FollowerStallTest`, so keeping both sides of the test conflict does not compile, and after the default-off commit the part 1 and 2 tests would run with stall on; (2) medium, the planned resolution makes a bad transform or a non-finite pose with no plan or a one-pose plan throw where `jazzy` and the field return a zero command; (3) medium, the merge steps lack guards for a merge that stops on conflicts; (4) low, `avoiding_` is a plain bool written from two threads; (5) medium, the list for the Jazzy agent does not name the test that proves stall-off equals `jazzy`; (6) low, `test_stall_monitor` has 20 cases, and the planned commit 3c is not needed. All are quoted in the implement handoff as corrections to the plan.
+
+Host decision on finding 2, open to the owner's veto: keep `jazzy`'s behaviour. On the early path (no plan, or a one-pose plan) a bad transform or non-finite pose returns the zero command as `jazzy` does today, and the throws stay after it. Reason: the owner's direction for this part is that no vessel's behaviour changes with stall detection off; the review recommends the same. The alternative (throw there too) is recorded for him in the pull request.
