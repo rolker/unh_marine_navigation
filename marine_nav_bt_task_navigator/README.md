@@ -20,8 +20,8 @@ bt_navigator's `navigators` list gives it.
 | `active_task_blackboard_id` | `active_task_id` | | blackboard key of the active task id |
 | `debug` | `false` | | log the tree to the console |
 | `default_deceleration` | `-0.45` | `default_deceleration` | stopping deceleration for the Hover stop point (m/s^2, < 0) |
-| `transit_goal_checker_id` | `""` | `transit_goal_checker_id` | goal checker for transits and gotos (`NavigateThroughWaypoints`) |
-| `survey_line_goal_checker_id` | `""` | `survey_line_goal_checker_id` | goal checker for survey lines (`SurveyLine`) |
+| `transit_goal_checker_id` | `""` | `transit_goal_checker_id` | goal checker for `NavigateThroughWaypoints`: the lead-in to a survey line, gotos and a hover's approach |
+| `survey_line_goal_checker_id` | `""` | `survey_line_goal_checker_id` | goal checker for every survey line (`SurveyLine`), whatever task it comes from |
 
 The goal checker ids are read once, at configure. They take effect only in a
 tree that carries the two ports (`run_tasks.xml` does); a tree selected through
@@ -39,9 +39,13 @@ use its only goal checker, so a configuration with a single entry in
 With two or more goal checkers the controller_server rejects an empty id and
 aborts the FollowPath goal, and the same happens for an id it does not know.
 On Nav2 Jazzy a new goal is aborted with `UNKNOWN` (100) after the ERROR
-"FollowPath called with goal_checker name ... which does not exist"; a goal
-that preempts a running one is aborted with error code 0 (`NONE`) after the
-INFO "Terminating action, invalid goal checker ... requested.". So set BOTH ids,
+"FollowPath called with goal_checker name ... which does not exist". A goal
+that preempts a running one gets the same ERROR, then the INFO "Terminating
+action, invalid goal checker ... requested.", and is aborted with error code 0
+(`NONE`); the controller_server then keeps following the previous goal's path
+(usually the transit's) with no goal handle until that path ends, the loop
+otherwise ends, or a valid goal preempts it, so the boat does not stop at the
+rejection. So set BOTH ids,
 spelled exactly as in `goal_checker_plugins`; the navigator warns at configure
 when only one is set. The usual pairing is the end-gate checker for survey
 lines and the general `SimpleGoalChecker` for transits; see the
