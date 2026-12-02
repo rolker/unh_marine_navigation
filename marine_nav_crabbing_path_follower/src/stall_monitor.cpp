@@ -113,6 +113,13 @@ StallVerdict StallMonitor::update(const StallInput & input, const StallConfig & 
     return StallVerdict();
   }
 
+  // A non-finite time carries no information: change nothing (a NaN would
+  // otherwise read as a restart gap and clear a latched verdict, and repeated
+  // +Inf would give a NaN dt).
+  if (!std::isfinite(input.now_s)) {
+    return latched_ ? verdict_ : StallVerdict();
+  }
+
   // A long gap (or time running backwards) is a new or resumed goal, not a
   // stall: restart, which also clears a latched verdict.
   const bool gap = started_ &&

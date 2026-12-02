@@ -6,6 +6,7 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <limits>
 #include <string>
 
 #include "marine_nav_crabbing_path_follower/stall_monitor.hpp"
@@ -332,6 +333,37 @@ TEST(StallMonitor, ClockRunningBackwardsRestarts)
   t = 50.0;  // sim time reset
   EXPECT_FALSE(m.update(cycle(t, to_go, 0.0), c).stalled());
   EXPECT_FALSE(run(m, c, t, 4.0, to_go, 0.0, 0.0).stalled());
+}
+
+TEST(StallMonitor, ANonFiniteTimeDoesNotClearALatchedVerdict)
+{
+  StallMonitor m;
+  StallConfig c;
+  double t = 0.0;
+  double to_go = 100.0;
+  m.update(cycle(t, to_go, 0.0), c);
+  ASSERT_EQ(run(m, c, t, 10.0, to_go, 0.0, 0.0).rule, StallRule::kZeroCommand);
+  EXPECT_EQ(m.update(cycle(std::nan(""), to_go, 0.0), c).rule, StallRule::kZeroCommand);
+  EXPECT_TRUE(m.latched());
+  t += kDt;
+  EXPECT_EQ(m.update(cycle(t, to_go, 0.0), c).rule, StallRule::kZeroCommand);
+}
+
+TEST(StallMonitor, ANonFiniteTimeChangesNothing)
+{
+  StallMonitor m;
+  StallConfig c;
+  double t = 0.0;
+  double to_go = 100.0;
+  m.update(cycle(t, to_go, 0.0), c);
+  EXPECT_FALSE(run(m, c, t, 4.0, to_go, 0.0, 0.0).stalled());
+  // Bad times are ignored: they neither restart the monitor nor put a NaN
+  // into its timers, so the zero-command run goes on counting.
+  const double inf = std::numeric_limits<double>::infinity();
+  EXPECT_FALSE(m.update(cycle(inf, to_go, 0.0), c).stalled());
+  EXPECT_FALSE(m.update(cycle(inf, to_go, 0.0), c).stalled());
+  EXPECT_FALSE(m.update(cycle(std::nan(""), to_go, 0.0), c).stalled());
+  EXPECT_EQ(run(m, c, t, 2.0, to_go, 0.0, 0.0).rule, StallRule::kZeroCommand);
 }
 
 TEST(StallMonitor, TheLastMetresStillCountAsProgress)
