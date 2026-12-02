@@ -817,3 +817,58 @@ Also changed since the plan was written: the pull request is prepared and review
 **Plan**: `.agent/work-plans/issue-117/plan.md` at `0422cb5`
 
 Part 3 rewritten: merge field `ccbc9ac` and `977d8a1` (the linear prefix `a7f3dbd..977d8a1`, 8 files, +704/-19) with `--no-ff`; the trial merge conflicts in three files (`crabbing_path_follower.cpp` in three hunks, resolved to keep parts 1 and 2's checked transform, finite-pose throw and local `start_segment` seed; two test files keep both sides). A follow-up commit sets `stall.enabled` false by default (declared parameter, member, startup fallback, tests; no YAML here sets it; part 4's READMEs must follow). Deferred suggestions: a, b, d, e, f, g and a check of validation taken up as small commits; policy items (rule 1 reference, timing, precedence, along-track done) left to #122. Includes the numbered Jazzy-agent build and test list. Nothing was built here (Nav2 absent); pure tests run in the implement pass.
+
+## Plan Review
+**Status**: complete
+**When**: 2026-12-02 12:52 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: needs-work
+
+**Issue**: #117 — Field import: unh_marine_navigation (2026-10-22), crabbing follower end-of-line work from the Ocean Discovery Day demo
+**Plan**: `.agent/work-plans/issue-117/plan.md` at `0422cb5` (rewritten for part 3)
+**Branch**: `feature/issue-117`
+**Serves**: none (the project keeps no goals or design document).
+
+Repository: rolker/unh_marine_navigation. Checked against the field branch in a scratch bare clone (tip `32d6aff`; `977d8a1` = `977d8a1337add5f30cbf0e0f30ce063100c27fea`, `ccbc9ac` = `ccbc9acca4b64bb10579644e5ef79579e1df6ddf`), and the trial merge `git merge-tree --write-tree HEAD(a4347d2) 977d8a1`, whose conflicted `crabbing_path_follower.cpp` and `test_crabbing_control.cpp` I read in full around the hunks. The scratch clone is removed.
+
+### Evaluation
+
+| Dimension | Verdict | Notes |
+|---|---|---|
+| Scope | Good | One merge (two field commits, three conflicted files), the default-off commit, up to seven small follow-ups. Matches the owner's direction of 2026-12-02. |
+| Issue alignment | Good | Field hashes kept, default off until #122, policy items routed to #122, records ride. Every deferral from parts 1 and 2 is accounted for (taken up as 3a to 3g, or left out with a reason). |
+| File targeting | Needs work | The three conflicted files are right, but the test-file resolution misses that the field renamed the fixture (finding 1). |
+| Consequences | Needs work | The resolution adds a behaviour change that neither `jazzy` nor the field has, with stall off (finding 2). |
+| Principle alignment | Needs work | "Test what breaks": the stall-off proof rests on tests that, after the default-off commit, run with stall on (finding 1); the default-off test is not named (finding 5). |
+| ADR compliance | Good | ADR-0013 records ride in the pull request; no other ADR triggered. |
+| ROS conventions | Good | The default lives in the declared parameter; enabling by `FollowPath.stall.enabled` in YAML or `ros2 param set` is right (the decorator configures the inner follower under the same plugin name). Live and startup validation of the `stall.*` doubles already use `std::isfinite` (`read_validated` and the callback's `update`), so 3c is "covered", no commit. |
+
+### Answers to the host's questions
+
+1. The wrapper and done-return resolutions are right, and parts 1 and 2 survive: the checked transform, `isFinitePose` → `NoValidControl` and the local `start_segment` seed all still run before `current_segment_ = scan.segment`. Two caveats. First, the field's placement puts `cycle_have_pose_ = false; cycle_distance_to_go_ = 0.0;` before the transform, so the part 1 comment "Nothing in the follower's state has changed yet this cycle" is no longer literally true (stall bookkeeping only, overwritten next cycle). Second, see finding 2.
+2. With stall off, `StallMonitor::update` resets and returns at once, and `avoiding_` (set every tick by `977d8a1`'s decorator) is read only into that call, so it is inert. Two things still run with stall off. `checkStall` calls `goal_checker->getTolerances()` every cycle before it looks at `enabled` (a pure query in Jazzy's checkers, but the plan's "goal checker never queried" is not literally true; `NeverReachedGoalChecker` counts only `isGoalReached`). And there is the new throw of finding 2. The plan names no test for this (finding 5).
+3. 3a, 3b, 3d, 3e, 3f and 3g are real and small, and none sets #122 policy. 3c is covered, as said above. Nothing left out is unsafe with stall off, since the monitor is inert. One addition fits 3f: `avoiding_` is a plain `bool` written from the lifecycle thread (both `deactivate`s) and from the control thread, and read every cycle (finding 4).
+4. The merge steps are not guarded enough for a merge that stops on conflicts (finding 3).
+5. The Jazzy list names a fixture that will not exist, and it leaves out the default-off test and the avoidance sink tests (findings 1 and 5).
+
+### Findings
+
+1. **[File targeting]** (high) — `977d8a1`'s `test_crabbing_control.cpp` renames the fixture `FollowerDoneTest` to `FollowerStallTest` (auto-merged; the two drift-back tests become `FollowerStallTest.*`). Keeping both sides of the conflict leaves `TEST_F(FollowerDoneTest, NonFinitePoseOnTheSentinelLeavesTheCursorThere)` with no fixture, so the file does not compile. Part 2's `reached_calls == 0` check in TearDown survives in the field's fixture. Worse, once the default-off commit adds `stall.enabled: true` to `FollowerStallTest::SetUp`, the part 1 and part 2 tests (drift-back ×2, NonFinitePose) run with stall ON, so they no longer show that stall-off behaves as before, which is what Jazzy step 7.5 claims. Resolve as follows: rename the part 2 test into a stall-off fixture (for example keep `FollowerDoneTest` as the base with the default parameters, and derive `FollowerStallTest` from it, adding `stall.enabled` true plus the short timeouts), and put the drift-back and NonFinitePose tests in the stall-off one. Then correct step 7.4/7.5's names.
+2. **[Consequences]** (medium; owner decides) — The resolution puts this branch's throws above the early return. A failed transform (`ControllerTFError`, aborts at once) or a non-finite pose (`NoValidControl`) with no plan or a one-pose plan therefore now throws, where both `jazzy` and the field return a zero command (the field ignores the transform result). That is a vessel behaviour change with stall off, against the stated direction "no vessel's behaviour changes until #122". The plan lists it only as a consequence. It is rare (the transform is normally identity, and a one-pose plan is short-lived), but either (a) keep `jazzy` exactly: do the checked transform at the top, and on the early return with a bad pose leave `cycle_have_pose_` false and return zero, throwing only after the early return; or (b) keep the throw and have the owner accept it explicitly, with a test (one-pose plan + NaN pose throws `NoValidControl`). I recommend (a).
+3. **[Principle alignment]** (medium) — The merge steps lack the guards for a conflicted merge. Add, in order: `git status --porcelain` empty; record `PRE=$(git rev-parse HEAD)`; fetch by full hash (as part 1 did, from a scratch bare clone, or with the temporary ref) and check `git rev-parse 977d8a1^{commit}` = `977d8a1337add5f30cbf0e0f30ce063100c27fea`; merge the full hash with `--no-ff --no-commit`; if resolution cannot be finished, `git merge --abort` and check `HEAD` = `$PRE`; after the commit check `HEAD^1` = `$PRE`, `HEAD^2` = the full `977d8a1` hash, and `git diff --check`/no conflict markers (`git grep -n '^<<<<<<<\|^>>>>>>>'`); delete `refs/field-import/jazzy` on every path, including the abort. Source the agent identity in the chain that commits.
+4. **[Consequences]** (low) — `avoiding_` (`crabbing_path_follower.h`, plain `bool`) is written by the decorator on the control thread, by `AvoidanceController::deactivate` → `setAvoiding(false)` and by the follower's `deactivate` on the lifecycle thread, and is read in every `checkStall`. Make it `std::atomic<bool>` (like `stall_enabled_`) in 3f's commit. One line, no policy.
+5. **[Principle alignment]** (medium) — The Jazzy list must name the test that proves stall-off = `jazzy`. Name the replacement for `DisabledNeverThrows` (for example `FollowerDoneTest.StallIsOffByDefaultAndNeverThrows` and `...EnablingStallLiveMakesItThrow`). Make the default-off case also call `setAvoiding(true/false)` over the 2026-10-22 scenario, so `977d8a1`'s decorator signal is shown inert. Its comment should say `getTolerances` may still be called (or have `checkStall` return before the goal checker when disabled, as a small commit). Name the sink tests: `AvoidanceStateSink.FlagFollowsWasAvoidingEveryTickBeforeDelegating`, `AvoidanceStateSink.PrimaryWithoutTheInterfaceStillWorks`. If finding 2(b) is chosen, name its test too.
+6. **[File targeting]** (low) — `test_stall_monitor.cpp` has 20 `TEST` cases at HEAD (part 2's e19f2a6 added one), not 19, in steps 6 and 7.2.
+
+### Summary
+
+The approach is sound and matches the owner's direction. With stall off, the field code is inert apart from a pure `getTolerances` query, and the small commits are real defects without policy. But the test conflict will not compile as planned (the field renamed `FollowerDoneTest`), and the default-off commit would move the part 1/2 tests onto stall-on, emptying the stall-off proof. The resolution also adds one stall-off behaviour change on zero/one-pose plans. Fix findings 1, 3 and 5, and decide finding 2, before implementing.
+
+### Recommended Actions
+
+- [ ] Resolve the test conflict into a stall-off fixture (`FollowerDoneTest`) and a stall-on fixture (`FollowerStallTest`); keep the part 1/2 tests in the stall-off one; correct Jazzy steps 7.4/7.5 (finding 1).
+- [ ] Owner: keep `jazzy`'s zero command for a bad pose on a no-plan/one-pose cycle (recommended), or accept the new throw with a test (finding 2).
+- [ ] Add the clean-tree, pre-merge HEAD, abort, `HEAD^1`/`HEAD^2` full-hash and conflict-marker checks to step 1, deleting the temporary ref on every path (finding 3).
+- [ ] Make `avoiding_` atomic in 3f (finding 4).
+- [ ] Name the default-off tests (exercising `setAvoiding`) and the avoidance sink tests in the Jazzy list (finding 5).
+- [ ] Correct the `test_stall_monitor` count to 20 (finding 6).
