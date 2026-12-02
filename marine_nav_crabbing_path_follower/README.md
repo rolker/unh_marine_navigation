@@ -245,11 +245,16 @@ Nav2 Jazzy:
   (`NONE`). The controller_server does not stop there: the rejection returns
   before the new path reaches the controller, so its control loop keeps
   following the previous goal's path, whichever FollowPath sent it, with the
-  previous goal checker and no goal handle. That lasts until the boat reaches that path's end, the
-  loop otherwise ends (the progress checker trips, for example), or a goal
-  with a valid id preempts it; meanwhile each cycle logs the ERRORs "Checking
-  for cancel but current goal is not available" and "Trying to publish
-  feedback when the current goal handle is not active". A retry of the
+  previous goal checker and no goal handle. That lasts until the boat reaches
+  that path's end, the loop otherwise ends (the progress checker trips, for
+  example), or a goal with a valid id preempts it. A cancel does not end it:
+  with no goal handle the loop's cancel check always answers no
+  (`is_cancel_requested` in Nav2's `SimpleActionServer`), and the aborted
+  goals are no longer cancelable, so `CancelFollowPath`, including the
+  operator hard stop in the tree's `CancelAllNavigation`, does not stop the
+  boat. Meanwhile each cycle logs the ERRORs "Checking for cancel but current
+  goal is not available" and "Trying to publish feedback when the current
+  goal handle is not active". A retry of the
   FollowPath in that time is another preempt and is rejected the same way.
 
 So set both ids:
