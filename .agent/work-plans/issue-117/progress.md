@@ -1363,3 +1363,13 @@ The central claim is verified line by line: with both ids unset, every FollowPat
 - [ ] Step 2: fix the stall-off wording (finding 1), add the preempt result code (2), the end-gate startup validation (3), `default_task_navigator_bt_xml` (4) and the Tests wording (5).
 - [ ] Step 3a: add the C++ key check and the no-writer check (6). Step 3b: add the dependencies and parameter set-up (7).
 - [ ] Part 5 plan: carry finding 8.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-02 14:58 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (plan review verdict ready; its findings are corrections applied during implementation)
+**After**: plan
+**Decision**: proceed
+
+Plan `69c0fb2`, Plan Review `3b484e0` (ready; the central claim, that a vessel whose configuration does not mention the end gate changes nothing, confirmed line by line). Findings 1 to 7 are corrections for the implementation (README wording for still water and the progress checker, result code 0 on a preempting goal, the end gate's startup-validation sentence, `default_task_navigator_bt_xml`, the follower README's "done latch", the pytest checking the C++ key strings and that no node writes the keys, the configure gtest's setup). Finding 8 belongs to part 5's plan and is carried there.
