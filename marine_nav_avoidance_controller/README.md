@@ -23,9 +23,11 @@ configures (it logs whether the primary implements it), so
 `nav2_core::Controller` is unchanged and a primary that does not implement it
 works as before.
 
-`CrabbingPathFollower` implements it: while the decorator deviates, its stall
-monitor pauses its no-progress and zero-command rules, up to
-`stall.max_avoid_hold_s` (see the follower's README).
+`CrabbingPathFollower` implements it. With the follower's `stall.enabled` true,
+its stall monitor pauses its no-progress and zero-command rules while the
+decorator deviates, up to `stall.max_avoid_hold_s`. With `stall.enabled` false
+(the default) the follower only stores the flag and nothing changes (see the
+follower's README).
 
 ## Tests
 
