@@ -264,6 +264,9 @@ protected:
   double cycle_distance_to_go_{0.0};
   bool cycle_have_pose_{false};
   geometry_msgs::msg::Point cycle_position_;
+  // Time (clock_, s) of the last past-the-end INFO line, for its per-instance
+  // 10 s throttle; -inf until the first one.
+  double last_past_end_log_s_{-HUGE_VAL};
 
   bool visualize_ = false;
   rclcpp_lifecycle::LifecyclePublisher<visualization_msgs::msg::MarkerArray>::SharedPtr visualization_publisher_;

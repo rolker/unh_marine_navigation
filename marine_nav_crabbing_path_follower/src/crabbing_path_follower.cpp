@@ -1191,17 +1191,23 @@ geometry_msgs::msg::TwistStamped CrabbingPathFollower::computeVelocityCommandsIm
       // re-plan ends it (or the boat drifts back alongside the line and the
       // scan re-engages). With stall.enabled, the stall monitor's rule 2 also
       // ends it after stall.zero_command_timeout_s (checkStall); with stall
-      // detection off (the default) the goal waits for the goal checker or a re-plan. Not a
-      // fault, but it used to be silent, so a boat sitting here looked stuck
-      // with nothing in the log. Throttled per call site (not per goal); it can
-      // print once on a normal arrival.
-      RCLCPP_INFO_THROTTLE(
-        logger_, *clock_, 10000,
-        "CrabbingPathFollower: past the end of the path (segment cursor %d of %d, "
-        "vessel at %.1f, %.1f in %s), commanding zero until the goal checker, a "
-        "re-plan or (with stall.enabled) the stall monitor ends the goal",
-        current_segment_, segment_count, pose_in_plan.pose.position.x,
-        pose_in_plan.pose.position.y, pose_in_plan.header.frame_id.c_str());
+      // detection off (the default) the goal waits for the goal checker or a
+      // re-plan. Not a fault, but it used to be silent, so a boat sitting here
+      // looked stuck with nothing in the log. Throttled to once per 10 s per
+      // follower instance (not per goal; RCLCPP_INFO_THROTTLE's state is per
+      // call site, shared by every instance in the process); it can print once
+      // on a normal arrival.
+      const double now_s = clock_->now().seconds();
+      if (!(now_s - last_past_end_log_s_ < 10.0) || now_s < last_past_end_log_s_) {
+        last_past_end_log_s_ = now_s;
+        RCLCPP_INFO(
+          logger_,
+          "CrabbingPathFollower: past the end of the path (segment cursor %d of %d, "
+          "vessel at %.1f, %.1f in %s), commanding zero until the goal checker, a "
+          "re-plan or (with stall.enabled) the stall monitor ends the goal",
+          current_segment_, segment_count, pose_in_plan.pose.position.x,
+          pose_in_plan.pose.position.y, pose_in_plan.header.frame_id.c_str());
+      }
       return cmd_vel;
     }
     p1 = global_plan_.poses[current_segment_];
