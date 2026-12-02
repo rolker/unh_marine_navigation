@@ -1162,3 +1162,13 @@ Not fixed here:
 
 ### Next step
 `/address-findings` (S1 to S4; test and text only, then `review-code`).
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-02 13:47 -05:00
+**By**: Claude Code Agent (claude-fable-5-2)
+**Decided-by**: host (the four open findings are test or text only and change nothing with stall off; fixing them here is what the pull request asked of this machine)
+**After**: findings
+**Decision**: address
+
+The Integrated Review at `54baeea` classifies S1 to S4 as fix here: the two lookup-count tests step with a pose in the `anchor` frame; `ABadPoseOnTheEarlyPathDoesNotSeedRule1` moves to an injected clock; the plan's "Pose transform" bullet is rewritten to what was done; the `stall.enabled` description stops naming a README the package does not have. The first Jazzy build at `6e0be85` compiled all 9 packages without a change and every functional test passed. O1 (the parameter callback firing during declare) belongs to the parameter-callback draft that waits for the owner; O2 (no test pins commanded twists) is a follow-up draft for him.
