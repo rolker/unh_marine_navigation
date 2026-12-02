@@ -28,6 +28,7 @@
 
 #include "gtest/gtest.h"
 
+#include "rcl/time.h"
 #include "rclcpp/rclcpp.hpp"
 #include "rclcpp_lifecycle/lifecycle_node.hpp"
 
@@ -810,19 +811,36 @@ TEST_F(FollowerStallTest, NonFinitePoseWithNoLineToFollowReturnsZero)
 // plan) feeds the stall monitor no distance to go. A made-up 0 there would
 // seed rule 1's reference with 0, after which no progress can count, so the
 // steady run along the same-goal line that follows would trip rule 1 at the
-// 1 s window.
+// 1 s window. The node's clock (ROS time, no sim time) is set by hand through
+// rcl's ROS-time override, 20 ms per cycle, so machine load cannot stretch the
+// run past the restart gap and hide a regression.
 TEST_F(FollowerStallTest, ABadPoseOnTheEarlyPathDoesNotSeedRule1)
 {
+  auto clock = node_->get_clock();
+  ASSERT_EQ(clock->get_clock_type(), RCL_ROS_TIME);
+  rcl_clock_t * handle = clock->get_clock_handle();
+  int64_t t = clock->now().nanoseconds();
+  ASSERT_EQ(rcl_set_ros_time_override(handle, t), RCL_RET_OK);
+  ASSERT_EQ(rcl_enable_ros_time_override(handle), RCL_RET_OK);
+  // Turn the override off on every exit, a failed assertion included.
+  struct OverrideOff
+  {
+    rcl_clock_t * handle;
+    ~OverrideOff() {EXPECT_EQ(rcl_disable_ros_time_override(handle), RCL_RET_OK);}
+  } override_off{handle};
+
   follower_.setPlan(line({{100.0, 0.0}}));
   EXPECT_DOUBLE_EQ(
     step(std::numeric_limits<double>::quiet_NaN(), 0.0).twist.linear.x, 0.0);
   // The same goal: setPlan keeps the monitor (a genuinely new line resets it).
   follower_.setPlan(line({{0.0, 0.0}, {100.0, 0.0}}));
-  // About 75 cycles of 20 ms (over 1.5 s, past the 1 s window), 0.5 m each:
-  // tens of metres per second against the 10 m min_progress_m.
+  // 75 cycles of 20 ms clock time (1.5 s, past the 1 s window), 0.5 m each:
+  // 25 m/s against the 10 m min_progress_m.
   double x = 0.0;
   for (int i = 0; i < 75; ++i) {
-    EXPECT_NO_THROW(step(x, 0.0)) << "at x " << x;
+    t += 20'000'000;
+    ASSERT_EQ(rcl_set_ros_time_override(handle, t), RCL_RET_OK);
+    ASSERT_NO_THROW(step(x, 0.0)) << "at x " << x;
     x += 0.5;
   }
 }
