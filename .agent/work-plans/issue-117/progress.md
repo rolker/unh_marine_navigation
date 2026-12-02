@@ -1252,3 +1252,30 @@ Fact for the merge question: Codex and Gemini both rated items (a) and (b) of th
 
 ### False positives
 - (none)
+
+## Local Review
+**Status**: complete
+**When**: 2026-12-02 14:41 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: changes-requested
+
+**PR**: #124 at `594e9b5`
+**Depth**: Deep (reason: cold read, cross-model only: codex, per handoff)
+**Must-fix**: 2 | **Suggestions**: 0
+
+Codex (codex-cli) was run by the host at 14:39 through `_cli_review.sh codex` with one cold prompt: the pull request's title, URL and the diff `origin/jazzy...594e9b5` without `.agent/` files (70,695 characters), nothing from earlier reviews. It completed with 2 findings, both rated must-fix. This entry records the lead's judgment of each against the code at `594e9b5`. Both are real, and both are already recorded in the parameter-callback issue draft (Implementation entry, "CrabbingPathFollower parameter callback", items (a) and (b)), which the newest Integrated Review flags for the owner before stall detection is enabled anywhere. Whether they are fixed here or go into that follow-up issue is the owner's decision; no change is made by this entry.
+
+Reachability, checked against rclcpp source on this machine (rolling `node_parameters.cpp:718-729`, `parameter_service.cpp:78-119`, the same shape as the Jazzy lines the earlier review cited): `NodeParameters::set_parameters` and the `SetParameters` service call `set_parameters_atomically` once per parameter, so only a `SetParametersAtomically` request carries more than one parameter into the callback. The earlier review's statement is confirmed.
+
+| Finding | Codex | Lead | Recorded |
+|---|---|---|---|
+| 1 `crabbing_path_follower.cpp:554` | must-fix | real, must-fix | yes, draft item (a) |
+| 2 `crabbing_path_follower.cpp:570`, `:663` | must-fix | real, must-fix | yes, draft item (b) |
+
+Finding 1, real: the callback stores each value as it walks the request (`stall_enabled_.store` at `:554`, `update()`'s `target.store` at `:395-398`), so a `SetParametersAtomically` request rejected on a later parameter leaves earlier ones applied while the node reports the old values. With stall off by default, Codex's example (`stall.enabled=false` first) changes nothing; the reverse order (`stall.enabled=true`, then an invalid `stall.*` value) turns stall detection on while the parameter still reads false. That is reachable only through `SetParametersAtomically`, never through `SetParameters`, `ros2 param set` or `ros2 param load`. The same partial apply hits every live tunable in the callback and is older than this branch.
+
+Finding 2, real: the `stall.*` parameters are declared with `dynamic_typing = true` and only a `floating_point_range` (`:231-262`); rclcpp range-checks an integer value against `integer_range` only, and both `update()` (`:385-394`) and startup `read_validated` (`:604-631`, used at `:663`) check finite and the lower bound only. An integer such as `stall.min_command_speed: 100` or `stall.max_avoid_hold_s: 86400` is accepted, through any set service, `ros2 param set` with an integer literal, or YAML. With stall off it changes no command (the atomics are read only when stall is enabled), but the out-of-range value stays stored and takes effect the moment `stall.enabled` is set true.
+
+### Findings
+- [ ] (must-fix) A rejected `SetParametersAtomically` request leaves earlier parameters applied; with stall off, a batch that sets `stall.enabled=true` and then an invalid `stall.*` value turns detection on while the parameter reads false. Codex: must-fix; lead: real. Already recorded as item (a) of the parameter-callback draft; owner decides fix here or follow-up — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:554`, `:395-398`
+- [ ] (must-fix) Integer `stall.*` values bypass every upper bound, live and at startup; with stall off the value is stored and acts once stall is enabled. Codex: must-fix; lead: real. Already recorded as item (b) of the parameter-callback draft; owner decides fix here or follow-up — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:570`, `:663`
