@@ -39,13 +39,16 @@ use its only goal checker, so a configuration with a single entry in
 With two or more goal checkers the controller_server rejects an empty id and
 aborts the FollowPath goal, and the same happens for an id it does not know.
 On Nav2 Jazzy a new goal is aborted with `UNKNOWN` (100) after the ERROR
-"FollowPath called with goal_checker name ... which does not exist". A goal
-that preempts a running one gets the same ERROR, then the INFO "Terminating
-action, invalid goal checker ... requested.", and is aborted with error code 0
-(`NONE`); the controller_server then keeps following the previous goal's path
-(usually the transit's) with no goal handle until that path ends, the loop
-otherwise ends, or a valid goal preempts it, so the boat does not stop at the
-rejection. So set BOTH ids,
+"FollowPath called with goal_checker name ... which does not exist". That is
+the normal case for a survey line: the transit FollowPath is the last child of
+its `PipelineSequence`, so its goal has succeeded before `SurveyLine` sends
+one, and a FollowPath the tree halts cancels its goal first. The exception is
+a goal that preempts a running one: it gets the same ERROR, then the INFO
+"Terminating action, invalid goal checker ... requested.", and is aborted with
+error code 0 (`NONE`); the controller_server then keeps following the previous
+goal's path, whichever FollowPath sent it, with no goal handle until that path
+ends, the loop otherwise ends, or a valid goal preempts it, so the boat does
+not stop at the rejection. So set BOTH ids,
 spelled exactly as in `goal_checker_plugins`; the navigator warns at configure
 when only one is set. The usual pairing is the end-gate checker for survey
 lines and the general `SimpleGoalChecker` for transits; see the
