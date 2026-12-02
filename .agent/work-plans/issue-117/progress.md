@@ -1373,3 +1373,122 @@ The central claim is verified line by line: with both ids unset, every FollowPat
 **Decision**: proceed
 
 Plan `69c0fb2`, Plan Review `3b484e0` (ready; the central claim, that a vessel whose configuration does not mention the end gate changes nothing, confirmed line by line). Findings 1 to 7 are corrections for the implementation (README wording for still water and the progress checker, result code 0 on a preempting goal, the end gate's startup-validation sentence, `default_task_navigator_bt_xml`, the follower README's "done latch", the pytest checking the C++ key strings and that no node writes the keys, the configure gtest's setup). Finding 8 belongs to part 5's plan and is carried there.
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-02 15:06 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Branch**: feature/issue-117 at `ee85ac2`
+
+Part 4 of #117: plan `69c0fb2`, with Plan Review `3b484e0` findings 1 to 7 applied (finding 8 is for part 5).
+
+### Commits (for the pull request body)
+
+| Commit | What |
+|---|---|
+| `108a47f` | Merge of field `570a3c1` (with `cd87de8`, `c47995e`) from `git@gitcloud:field/unh_marine_navigation.git` branch `jazzy`. `--no-ff`, no conflicts (git auto-merged the follower's `CMakeLists.txt`, which now lists both `stall_monitor.cpp` and `end_gate_goal_checker.cpp` and both tests) |
+| `8daa96e` | docs(crabbing_path_follower): README matches the merged code and Nav2 Jazzy |
+| `b21509c` | docs(bt_task_navigator): README matches the merged code and Nav2 Jazzy |
+| `c1869ed` | docs(avoidance_controller): the stall pause applies only with stall.enabled |
+| `4514975` | test(bt_task_navigator): the goal checker ids reach both FollowPath nodes (pytest) |
+| `ee85ac2` | test(bt_task_navigator): configure puts the goal checker ids on the blackboard (gtest) |
+
+Merge guards: the tree was clean and the pre-merge HEAD recorded (`5d7b620`). The field branch was fetched to `refs/field-import/jazzy` (tip `32d6aff`). `570a3c1` resolved to `570a3c16f8ef269975b7678bf78801b0a8b5094c` and is an ancestor of the tip. After the merge, `HEAD^1` = `5d7b620` and `HEAD^2` = `570a3c16…`; `cd87de8` and `c47995e` are ancestors of HEAD; no conflict markers. The temporary ref is deleted.
+
+README corrections, each checked against the merged code and Nav2 `origin/jazzy` (`nav2_controller` 1.3.14, `controller_server.cpp`):
+- **Follower README** (`8daa96e`):
+  - `stall.enabled` defaults to `false`; the README says how to turn it on (YAML under `controller_server: FollowPath: stall: enabled: true`, or `ros2 param set /controller_server FollowPath.stall.enabled true`) and that it stays off until #122 is decided.
+  - "End of the path" and "What a boat sees" cover both settings. With stall on, rule 2 applies. With stall off, in still water the progress checker (ben 0.5 m in 10 s, `:646-654`) aborts with 105; when a current keeps moving the boat, it sits until the goal checker or a re-plan ends the goal.
+  - The latch paragraph is corrected, and the `failure_tolerance` table is replaced. Jazzy aborts at the first `FailedToMakeProgress` with 105, whatever the tolerance (`:573-579`, `:665-693`).
+  - Startup and live validation of the stall parameters and of the end gate's two parameters are described as the code does them. A double outside the range fails at declare. A value in range that validation rejects, a NaN or a non-numeric value is warned and the default kept. An integer is checked against the lower bound only. A non-bool `stall.enabled` fails at declare.
+  - The end-gate paragraph "the stall monitor then ends that goal" is qualified.
+  - The invalid goal checker id case is corrected. A new goal gets the ERROR "FollowPath called with goal_checker name … which does not exist" and `UNKNOWN` (100) (`:393-417`, `:481-486`, `:601-607`). A preempting goal gets the INFO "Terminating action, invalid goal checker … requested." and error code 0 (`:740-747`).
+  - Tests: "the done latch" becomes "re-engagement past the end (`FollowerDoneTest`)".
+- **Navigator README** (`b21509c`): the prefix is always `run_tasks.` (`getName()` is fixed); it names `default_task_navigator_bt_xml` (node-level, picks the tree; the ids act only in a tree with the two ports); the same rejection correction.
+- **Avoidance README** (`c1869ed`): the stall pause applies only with `stall.enabled` true. With false, the follower only stores the flag.
+- Checked and left as they were: `kStallTunables` defaults and ranges, the end gate's defaults and its [0, 1000] range, the 5 s Wait and 3 retries, the example YAML, the avoidance `dynamic_cast` and its log line, and `setAvoiding` before the primary's compute and on deactivate.
+
+Tests:
+- `test_run_tasks_goal_checker_ports.py` (`4514975`): standard library only, 5 cases. They check:
+  - there are exactly two FollowPath nodes, each reading its key;
+  - both trees are reachable from `main_tree_to_execute`;
+  - every SubTree leading to a FollowPath has `_autoremap="true"` and no explicit remap of either key;
+  - no node writes either key (no other attribute references `{key}`, and no script assignment);
+  - `task_navigator.cpp` seeds exactly those two keys with `getBlackboard()->set("<key>", <key>)` and declares `getName() + ".<key>"`.
+
+  CMake uses `ament_add_pytest_test`, and `package.xml` adds `ament_cmake_pytest`.
+- `test_task_navigator_params.cpp` (`ee85ac2`): `TaskNavigator::on_configure` on a bare `rclcpp_lifecycle::LifecycleNode`. It passes empty `plugin_lib_names`, overrides `default_task_navigator_bt_xml` (no ament index lookup) and reads the blackboard through a subclass. Three cases: `UnsetIdsAreEmptyOnTheNodeAndTheBlackboard`, `BothIdsReachTheBlackboard`, `OneIdSetStillConfigures`. `package.xml` adds `ament_cmake_gtest`, `rclcpp_lifecycle` and `tf2_ros`.
+  - Differs from review finding 7: on Jazzy, `BtActionServer`'s constructor already declares `bt_loop_duration`, `default_server_timeout`, `default_cancel_timeout`, `action_server_result_timeout`, `always_reload_bt_xml`, `wait_for_service_timeout` and `error_code_names` when they are not declared (`bt_action_server_impl.hpp:57-106`), so the test does not declare them.
+  - The test does not call `on_cleanup()`. It destroys the navigator instead, so it does not rely on halting a tree that was never loaded.
+
+Not changed: no code outside tests. No vessel's behaviour changes.
+
+### Checked here (Rolling-only machine; Nav2 does not build)
+
+- The six `EndGate.*` cases of `test_end_gate.cpp`, copied with `end_gate.hpp` into a scratch file and built with g++ (`-std=c++17 -Wall -Wextra -D_GLIBCXX_ASSERTIONS`, `-lgtest`) at the merge tree: 6 passed, no warnings.
+- The four stand-alone tests of parts 1 to 3, built the same way: `test_stall_monitor` 24 passed, `test_cursor_scan` 24, `test_path_geometry` 23, `test_plan_cursor` 10.
+- `python3 -m pytest marine_nav_bt_task_navigator/test/test_run_tasks_goal_checker_ports.py`: 5 passed. `ament_flake8` and `ament_pep257` (Rolling): no problems. The test was shown to fail (1 failed, 4 passed each time) on five mutations, each reverted:
+  - `_autoremap` removed on `TransitAndSurveyLine -> SurveyLine`;
+  - `_autoremap="false"` on `NavigatorSequence -> HoverTask`;
+  - the C++ key `"survey_line_goal_checker_id"` misspelt;
+  - a `Script` writing `transit_goal_checker_id :=`;
+  - the transit FollowPath back to `goal_checker_id=""`.
+- `test_task_navigator_params.cpp`:
+  - `ament_uncrustify` clean; `ament_cpplint` reports only the missing copyright line, as for every file in the package.
+  - `g++ -fsyntax-only` against Rolling headers and a stub of the Nav2 Jazzy API it uses (`FeedbackUtils`, `NavigatorMuxer`, `on_configure`'s signature, a protected `bt_action_server_` with `getBlackboard()`): no errors. The only warning is Rolling's `tf2_ros/buffer.h` deprecation; Jazzy's header is `buffer.h`, and the Rolling port must switch to `.hpp`.
+- `git diff --check` on the merge and on each follow-up commit: clean.
+- `git grep`: no configuration outside comments sets `goal_checker_plugins`, either id, or `stall.enabled: true`.
+- **Not compiled:**
+  - `end_gate_goal_checker.cpp` and the five `EndGateCheckerTest.*` cases;
+  - `task_navigator.cpp` with `c47995e`;
+  - `test_task_navigator_params.cpp` against real Nav2;
+  - both new CMake blocks (not even configured: `find_package(nav2_core)` fails here).
+
+### For the Jazzy agent: build and run (baseline `56898c6`, part 3's merge; lint compared with the baseline, not required clean)
+
+1. Build `marine_nav_crabbing_path_follower` and `marine_nav_bt_task_navigator` (and what they need) with a named job count (`--parallel-workers 4`). Report any new warning against the baseline.
+2. `test_end_gate`: all 11 cases pass: 6 `EndGate.*` and 5 `EndGateCheckerTest.*` (`DefaultsAndGoalYawGiveTheGate`, `DegenerateGoalOrientationLeavesOnlyTheRadius`, `IntegerYamlValuesAreAccepted`, `InvalidStartupValueFallsBackToTheDefault`, `LiveUpdatesAreValidated`).
+3. `test_run_tasks_goal_checker_ports` (5 pytest cases) and `test_task_navigator_params` pass: `TaskNavigatorParamsTest.UnsetIdsAreEmptyOnTheNodeAndTheBlackboard`, `BothIdsReachTheBlackboard` and `OneIdSetStillConfigures`. If the gtest cannot be built or run, report why and do the bring-up line in item 6 instead.
+4. `test_crabbing_control`, `test_stall_monitor`, `test_cursor_scan`, `test_path_geometry`, `test_plan_cursor`, `test_avoidance_control`: pass as at the baseline (nothing in them changed).
+5. Whole project test set against the baseline: only lint cases fail. The new `.py` and `.cpp` add only the copyright and cpplint copyright cases the package already fails.
+6. Bring-up with ben's configuration (one goal checker, ids unset):
+   - the controller_server's one-time WARN "No goal checker was specified … will use only plugin loaded general_goal_checker" appears as before;
+   - a FollowPath goal runs;
+   - the navigator logs "TaskNavigator: goal checkers: transit '', survey line ''".
+7. Plugin load: `marine_nav_crabbing_path_follower::EndGateGoalChecker` loads by name (pluginlib lists it, or a controller_server started with it as a goal checker logs "EndGateGoalChecker <id>: corridor_half_width 20.0 m, xy_goal_tolerance 5.0 m").
+8. `grep`: no configuration in the repository sets `goal_checker_plugins`, the two ids or `stall.enabled: true` (test fixtures excepted). `cd87de8`, `c47995e`, `570a3c1` are ancestors of the head.
+9. Merge with a merge commit (not squash). Afterwards the three are ancestors of `jazzy`.
+
+### Behaviour
+
+- **A vessel that does not configure the end gate (ben, vrx, every vessel today): no change.**
+  - `EndGateGoalChecker` is instantiated only when listed in the controller_server's `goal_checker_plugins`. Nothing lists it, and ben_project11 and vrx_project11 list only `general_goal_checker`.
+  - The two navigator ids default to `""`. Every FollowPath goal gets the `""` the tree passed as a literal before (review `3b484e0` traced every SubTree on the path; the new pytest pins it).
+  - Observable differences: two declared parameters, `run_tasks.transit_goal_checker_id` and `run_tasks.survey_line_goal_checker_id`, and one INFO line at configure.
+  - Stall detection stays off (part 3).
+- **A vessel that configures the end gate:**
+  - It lists the checker in `goal_checker_plugins` (for example `["general_goal_checker", "end_gate_goal_checker"]` with `plugin: marine_nav_crabbing_path_follower::EndGateGoalChecker`) and sets both navigator ids, spelled exactly as in that list (`transit_goal_checker_id: general_goal_checker`, `survey_line_goal_checker_id: end_gate_goal_checker`).
+  - Survey lines then end when the boat is within `xy_goal_tolerance` (5 m) of the end, or on or past the perpendicular through the end pose within `corridor_half_width` (20 m) of the line's extension. An overshoot completes the line instead of leaving it to the progress checker or (stall on) rule 2.
+  - Transits keep `SimpleGoalChecker`.
+  - Preconditions: the goal pose's yaw must point along the line (an identity orientation gives an east-pointing gate), and only straight two-pose lines are safe (an earlier leg of a multi-leg pattern can cross the corridor beyond the gate).
+  - With two checkers loaded, an empty or misspelt id aborts the FollowPath: `UNKNOWN` (100) on a new goal, error code 0 on a preempting goal.
+  - No vessel selects it until #122 is decided.
+
+### Proposed issues (none opened; the owner approves each)
+
+1. **Add to the pending parameter-callback issue draft**: `EndGateGoalChecker`'s parameter callback (`end_gate_goal_checker.cpp:98-126`) has the same two flaws as the follower's.
+   - (a) A `SetParametersAtomically` request rejected on its second parameter leaves the first applied, because the callback stores as it walks.
+   - (b) An integer value skips the descriptor's 1000 upper bound, at startup (`:88`) and live (`:112`), since rclcpp range-checks only doubles against a `floating_point_range`.
+
+   Neither matters until a vessel configures the checker.
+2. No other new issue. The README's "known gap" lines point at item (b) for both classes.
+
+### Comment for #122 (text only; the owner approves before posting)
+
+> The end-gate goal checker from the 2026-10-22 field work is now on `jazzy` (part 4 of #117) as one answer to "who decides a line is finished": `marine_nav_crabbing_path_follower::EndGateGoalChecker` accepts a survey line as finished when the boat is within a radius of the end or has crossed the perpendicular through the end pose inside a corridor around the line, so an overshoot completes the line. It stays off unless configured: a controller_server must list it in `goal_checker_plugins` and the navigator must set `run_tasks.survey_line_goal_checker_id` (and `transit_goal_checker_id`); no vessel does. It assumes the end pose's yaw points along the line and suits straight two-pose lines only. Whether to select it, and how it fits with stall detection (also off), is left to this issue.
+
+### For the owner
+
+- Nothing differed from the plan beyond the review's corrections. Exceptions: the configure gtest does not declare the BtActionServer parameters, because the Jazzy constructor declares them itself, and it does not call `on_cleanup()`.
+- The two README fixes were folded into one commit per README before any push (a `fixup!` autosquashed onto `8daa96e`; the merge commit was the rebase base and is unchanged).
+- No pre-commit hook is installed in this clone, so the commits ran none.
