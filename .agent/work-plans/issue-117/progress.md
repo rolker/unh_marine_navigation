@@ -795,3 +795,17 @@ Codex (EXIT=0) read the title, URL and diff only. Its finding 1 was must-fix; th
 **Decision**: merge
 
 Asked: "Merge pull request 123 into `jazzy` with a merge commit, with F1 carried into part 3 like the others?" (F1: the past-the-end INFO line's throttle is shared by every follower instance in one process), with CI passing on `85bc559`, Copilot not requested (it answered "insufficient remaining quota" on pull request 121 the same day), and the Codex cold read approved. Owner's answer: "Merge, carry F1 into part 3". Also asked whether to post the trailing-repeated-pose case as a comment on issue 118; owner's answer: "Post it (Recommended)". Posted. The issue stays open: three parts remain.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-02 12:46 -05:00
+**By**: Claude Code Agent (claude-fable-5-2)
+**Decided-by**: host (the plan is for part 2 and the direction for part 3 changed, so it is refreshed and reviewed again; run-issue step 13)
+**After**: plan
+**Decision**: revise
+
+Part 2 merged as pull request 123 (`ad45b2a`); the issue stays open with parts 3 to 5 to come. Part 3 had waited for the owner's view on the design issue #122 (who decides a line is finished).
+
+On 2026-12-02 the host put this to the owner: "Shall I import navigation parts 3 to 5 now with stall detection and past-end steering off by default, leaving the design question (unh_marine_navigation#122) open?" His answer: "contine the import". The host reads that as yes to the proposal as asked. So the plan for part 3 is rewritten on this basis: the field commits `ccbc9ac` and `977d8a1` (the stall wiring) come in with their hashes kept, and a follow-up commit sets `stall.enabled` to false by default, so no vessel's behaviour changes until #122 is decided; the field's values (30 s / 10 m progress rule, 5 s zero-command rule) stay as the defaults of the rule's own parameters, and the demo, which wants the field behaviour, sets `stall.enabled` itself. The same holds for past-end steering in part 5 (factor 0 by default).
+
+Also changed since the plan was written: the pull request is prepared and reviewed on this machine (Rolling only; the Nav2 packages do not build here) and then built, tested and merged by an agent on the owner's Jazzy machine, which has a Jazzy test baseline for these packages at `ad45b2a` (all gtests pass; lint-only failures). The suggestions earlier parts deferred to part 3 are in this timeline and go into the new plan.
