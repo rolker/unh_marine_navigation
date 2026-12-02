@@ -1309,3 +1309,57 @@ Part 4 is field commits `cd87de8`, `c47995e`, `570a3c1` (the end-gate goal check
 **Plan**: `.agent/work-plans/issue-117/plan.md` at `69c0fb2`
 
 Part 4: merge field `570a3c1` (with `cd87de8`, `c47995e`; 3 commits, 11 files, +879/-2) with `--no-ff` under part 3's merge guards; the trial merge against `7e5682a` is clean (only the follower's `CMakeLists.txt` is touched by both sides). Neither the end-gate goal checker (loaded only when listed in `goal_checker_plugins`) nor the navigator's two goal checker ids (default `""`, the tree's old literal, every SubTree on the path autoremapped) changes an unconfigured vessel, so no default-off commit; follow-ups are README corrections checked against the merged code and Nav2 Jazzy source (`stall.enabled` false and how to turn it on, abort at the first verdict with FAILED_TO_MAKE_PROGRESS, startup validation, the goal checker rejection message, the fixed `run_tasks.` prefix) and a navigator test (an XML port test runnable here, a configure gtest for Jazzy). The stale part 3 lines on PATIENCE_EXCEEDED are corrected in the Parts list and the proposed failure_tolerance issue is dropped.
+
+## Plan Review
+**Status**: complete
+**When**: 2026-12-02 15:05 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: ready
+
+**Issue**: #117 — Field import: unh_marine_navigation (2026-10-22), crabbing follower end-of-line work from the Ocean Discovery Day demo
+**Plan**: `.agent/work-plans/issue-117/plan.md` at `69c0fb2` (part 4)
+**Branch**: `feature/issue-117`
+**Serves**: none (the project keeps no goals or design document).
+
+Repository: rolker/unh_marine_navigation. Checked against the field branch in a scratch bare clone (tip `32d6aff`, `570a3c1` = `570a3c16f8ef269975b7678bf78801b0a8b5094c`), a trial merge `git merge-tree --write-tree 127b1a0 570a3c1` (clean, tree `ff13e12`), Nav2 `origin/jazzy` (`nav2_controller` 1.3.14: `controller_server.cpp`, `bt_action_server_impl.hpp`, `follow_path_action.{hpp,cpp}`, `FollowPath.action`), ben_project11 and vrx_project11 configurations on every local branch, and `unh_marine_autonomy` `origin/jazzy`. The scratch clone is removed.
+
+### Evaluation
+
+| Dimension | Verdict | Notes |
+|---|---|---|
+| Scope | Good | One clean `--no-ff` merge of three field commits, three README correction commits, one or two test commits. |
+| Issue alignment | Good | Field hashes kept, no vessel behaviour change (verified below), the issue's request for a navigator test taken up, records ride. |
+| File targeting | Good | Complete except `ament_cmake_gtest` as a test dependency for 3b (finding 7). |
+| Consequences | Good | The part 5 README conflict is foreseen. Part 5's default-off commit has more to change than the preview says (finding 8). |
+| Principle alignment | Good | "Never document from assumptions": four of the six README findings are exact. One replacement text is itself wrong (finding 1) and two need extending (findings 2, 3). "Test what breaks": 3a can fail, but it misses a C++/XML key mismatch (finding 6). |
+| ADR compliance | Good | ADR-0013 records ride in the pull request. No other ADR is triggered. |
+| ROS conventions | Good | Parameters are namespaced by the navigator's fixed `getName()` and read at configure. The blackboard is seeded the same way as `default_deceleration`. |
+
+### Answers to the host's questions
+
+1. **Central claim holds.** With both parameters `""`, configure puts `std::string("")` under `transit_goal_checker_id` and `survey_line_goal_checker_id` on the BtActionServer's root blackboard. That blackboard is created in `BtActionServer::on_configure` and reused by `loadBehaviorTree` (activate and goal; the tree is not reloaded unless `always_reload_bt_xml`). Both FollowPath nodes are Nav2's `FollowPathAction`, with port `InputPort<std::string>("goal_checker_id", "")`. `on_tick` and `on_wait_for_result` both `getInput` the port, so the goal and the goal-updated comparison see `""` exactly as with the literal. All 21 instantiated SubTrees have `_autoremap="true"`, and none remaps either key explicitly. The chains are NavigatorSequence → HoverTask/GotoTask → GotoPose → NavigateThroughWaypoints, and SurveyLineTask → TransitAndSurveyLine → NavigateThroughWaypoints/SurveyLine, directly and through SurveyLineSetTask and SurveyAreaTask → RunSurveyAreaSubTasks. The only node without it is the `TreeNodesModel` entry, which is not instantiated. The RecoveryNode retry re-ticks the same FollowPath. The new key names collide with nothing in the tree. No port becomes required, and the port type is unchanged (string entry, string port). Even a missing key would leave `goal_.goal_checker_id` at `""`. The only observable differences are two declared parameters, one INFO line, and the WARN when exactly one id is set. In the platform repositories, `goal_checker_plugins` is `["general_goal_checker"]` in ben_project11 and vrx_project11 on every branch. Nothing sets either id, `EndGateGoalChecker` or `stall.enabled`. The field-server demo configuration was not checked: it is not local, and the demo is out of scope.
+2. **README findings.** The six are right: `stall.enabled` true; the `failure_tolerance` table (`FailedToMakeProgress` is not a `NoValidControl`, so `computeControl` catches it and terminates with 105; tolerance applies to `NoValidControl` only); startup validation (descriptor range fails at declare, `read_validated` warns and keeps the default); the rejection message (fresh goal: ERROR "FollowPath called with goal_checker name … which does not exist", `ControllerException` → `UNKNOWN` 100; preempt: INFO "Terminating action, invalid goal checker"); the navigator prefix (`getName()` is fixed `"run_tasks"`); the avoidance stall-pause qualification. Checked as correct: `kStallTunables` defaults and ranges, the 5 s Wait and 3 retries, `alignPoses` (the last pose keeps the last segment's yaw), `SetPathFromTask` copying poses unchanged, ben's 5 Hz `controller_frequency`, the example YAML's node name `bt_task_navigator`, the avoidance `dynamic_cast` and its log line, and `setAvoiding` before the primary's compute and on deactivate. New items are in findings 1 to 5.
+3. **Tests.** 3a can fail: removing any `_autoremap` on the chain breaks it. It cannot see a C++/XML key mismatch, which the `""` default hides (finding 6). 3b is feasible on Jazzy. `BehaviorTreeNavigator::on_configure` does not load the tree (`BtActionServer::on_activate` does), so no BT plugin list is needed. It does need the node parameters that `BtActionServer::on_configure` reads with `get_parameter` (finding 7).
+4. **Merge guards and Jazzy list.** The guards are sound and the hashes are right. Baseline `56898c6` is part 3's merge and contains `977d8a1`. Test names are real: `test_end_gate` has 6 `EndGate.*` and the 5 named `EndGateCheckerTest.*`, with its own `rclcpp::init` environment, and the six listed targets exist. `test_gain_schedule`, `test_turn_speed_factor` and `test_curvature_speed_factor` are covered by item 5.
+5. **Part 5 preview.** `past_end_speed_factor` 0 is exactly today's command. In `pastEndCommand`, `!(speed_factor > 0)` returns the untouched zero `cmd_vel` before any heading or speed is set, with no visualization publish, as the old `return cmd_vel;`. The remaining differences are not motion: two new marine_control panel controls (control set 15) and throttled INFO lines. See finding 8 for what the default-off commit must touch.
+
+### Findings
+
+1. **[Principle alignment, medium]** Step 2's replacement for "End of the path" and "What a boat sees" with stall off says a boat past the end "sits on a zero command until the goal checker or a re-plan ends the goal". That is wrong in still water. The controller_server's own progress checker ends it: ben has `SimpleProgressChecker` 0.5 m / 10 s, and `computeAndPublishVelocity` throws `FailedToMakeProgress` → 105, after which the SurveyLine RecoveryNode waits and retries. Only when a current keeps moving the boat (the 2026-10-22 case) does it sit until the goal checker or a re-plan ends the goal. Say both cases.
+2. **[Principle alignment, low]** For the rejection message, also give the preempt path's result. `terminate_current()` with no result sends `error_code` 0 (NONE), not 100, so `{follow_path_error_code}` is 0. This is the likely path for the survey FollowPath, which preempts a live transit goal (`run_tasks.xml` comments, #28).
+3. **[Principle alignment, low]** The end-gate parameter paragraph (field README lines 163-164) needs the same startup-validation correction as the follower's. A double outside [0, 1000] fails at declare, and the controller_server's configure fails. A negative integer is warned and the default kept. An integer above 1000 is accepted (the noted callback item). Step 2 lists startup validation only for the follower.
+4. **[Principle alignment, low]** The navigator README should name `default_task_navigator_bt_xml`: a node-level parameter, not under `run_tasks.`, that selects the tree. The two ids take effect only in a tree that carries the two ports.
+5. **[Principle alignment, low]** The follower README Tests section says test_crabbing_control covers "the done latch". Since `a7f3dbd` the `FollowerDoneTest` cases test re-engagement, not a latch: reword.
+6. **[Principle alignment, low]** In 3a, also assert that the two key strings appear in `task_navigator.cpp`'s blackboard `set` calls (3b is Jazzy-only and may fall back). A typo there is invisible with the `""` default (`getInput` fails, the id stays `""`) and breaks only a configured vessel. Also assert that no node writes either key (no output port, no `Script` assignment). The new `.py` is linted by `ament_lint_auto` (flake8, pep257), so keep it clean against the baseline.
+7. **[File targeting, low]** 3b: add `<test_depend>ament_cmake_gtest</test_depend>`, plus any test-only dependency such as `tf2_ros` for `FeedbackUtils`. Declare on the test node the parameters `BtActionServer::on_configure` reads without declaring: `action_server_result_timeout`, `bt_loop_duration`, `default_server_timeout`, `default_cancel_timeout`, `wait_for_service_timeout`, `always_reload_bt_xml`, `error_code_names`. Override `default_task_navigator_bt_xml` to avoid the ament index lookup. Pass an empty `plugin_lib_names`. With these, the fallback should not be needed.
+8. **[Consequences, low, part 5]** The default-off commit must change the declared default in `kTunables` as well as the header's `std::atomic<double> past_end_speed_factor_{0.5}`: the declare uses `kTunables`, and `read_validated` sees the declared value. Several field tests assume steering by default and must set 0.5 explicitly: `test_past_end`'s closed-loop cases, `test_crabbing_control`'s "default steering back" case, and `6a7a5c9`'s `test_wraps_crabbing_follower`. Belongs in part 5's plan.
+
+### Summary
+
+The central claim is verified line by line: with both ids unset, every FollowPath gets exactly the `""` that `jazzy` passes today, on every path including the retry. No platform configuration selects the end gate. The plan is ready. Findings 1 to 7 refine steps 2 and 3 and can be applied during implementation; finding 8 is for part 5.
+
+### Recommended Actions
+
+- [ ] Step 2: fix the stall-off wording (finding 1), add the preempt result code (2), the end-gate startup validation (3), `default_task_navigator_bt_xml` (4) and the Tests wording (5).
+- [ ] Step 3a: add the C++ key check and the no-writer check (6). Step 3b: add the dependencies and parameter set-up (7).
+- [ ] Part 5 plan: carry finding 8.
