@@ -888,9 +888,15 @@ void CrabbingPathFollower::checkStall(
     // until a new goal or a restart gap. In Nav2 Jazzy the controller_server
     // applies failure_tolerance to NoValidControl only; a FailedToMakeProgress
     // ends the goal (FAILED_TO_MAKE_PROGRESS) at the first throw.
-    RCLCPP_ERROR(
-      logger_, "%s (pose %.1f, %.1f; aborting FollowPath)", message.c_str(),
-      cycle_position_.x, cycle_position_.y);
+    if (cycle_have_pose_) {
+      RCLCPP_ERROR(
+        logger_, "%s (pose %.1f, %.1f; aborting FollowPath)", message.c_str(),
+        cycle_position_.x, cycle_position_.y);
+    } else {
+      // No good pose this cycle: cycle_position_ is an earlier cycle's.
+      RCLCPP_ERROR(
+        logger_, "%s (no valid pose this cycle; aborting FollowPath)", message.c_str());
+    }
   }
   throw nav2_core::FailedToMakeProgress(message);
 }
@@ -1024,8 +1030,11 @@ geometry_msgs::msg::TwistStamped CrabbingPathFollower::computeVelocityCommandsIm
 
   // Every return path below leaves cycle_distance_to_go_ / cycle_position_ for
   // the stall monitor (checkStall), so a zero command is accounted for too.
+  // The distance starts the cycle as NaN (no information to the monitor), so a
+  // cycle without a good pose feeds no made-up distance: a 0 here would seed
+  // or lower rule 1's reference and could lock it.
   cycle_have_pose_ = false;
-  cycle_distance_to_go_ = 0.0;
+  cycle_distance_to_go_ = std::numeric_limits<double>::quiet_NaN();
 
   // With stall detection on, the transform runs before the early return below
   // so the stall monitor sees the position on a zero-command cycle too. With it

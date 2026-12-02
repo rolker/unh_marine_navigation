@@ -806,6 +806,27 @@ TEST_F(FollowerStallTest, NonFinitePoseWithNoLineToFollowReturnsZero)
   expectNonFinitePoseWithNoLineToFollowReturnsZero();
 }
 
+// Stall detection on: a non-finite pose on the early path (here a one-pose
+// plan) feeds the stall monitor no distance to go. A made-up 0 there would
+// seed rule 1's reference with 0, after which no progress can count, so the
+// steady run along the same-goal line that follows would trip rule 1 at the
+// 1 s window.
+TEST_F(FollowerStallTest, ABadPoseOnTheEarlyPathDoesNotSeedRule1)
+{
+  follower_.setPlan(line({{100.0, 0.0}}));
+  EXPECT_DOUBLE_EQ(
+    step(std::numeric_limits<double>::quiet_NaN(), 0.0).twist.linear.x, 0.0);
+  // The same goal: setPlan keeps the monitor (a genuinely new line resets it).
+  follower_.setPlan(line({{0.0, 0.0}, {100.0, 0.0}}));
+  // About 75 cycles of 20 ms (over 1.5 s, past the 1 s window), 0.5 m each:
+  // tens of metres per second against the 10 m min_progress_m.
+  double x = 0.0;
+  for (int i = 0; i < 75; ++i) {
+    EXPECT_NO_THROW(step(x, 0.0)) << "at x " << x;
+    x += 0.5;
+  }
+}
+
 // Stall detection off: the early path (no plan, or a one-pose plan) does no TF
 // lookup, as before the stall wiring, so it cannot log a TF ERROR or wait for
 // transform_tolerance; with a line to follow the pose is transformed once per

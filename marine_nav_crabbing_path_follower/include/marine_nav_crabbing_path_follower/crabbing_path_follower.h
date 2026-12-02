@@ -3,6 +3,7 @@
 
 #include <atomic>
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <string>
 
@@ -263,9 +264,10 @@ protected:
   // agree even if a SetParameters update lands mid-cycle.
   bool cycle_stall_enabled_{false};
   // Set by computeVelocityCommandsImpl on every return path for checkStall:
-  // the distance to go (path_geometry.hpp distanceToGo) and the boat's
-  // position in the plan frame (valid only when cycle_have_pose_).
-  double cycle_distance_to_go_{0.0};
+  // the distance to go (path_geometry.hpp distanceToGo; NaN, which the stall
+  // monitor takes as no information, when this cycle had no good pose) and
+  // the boat's position in the plan frame (valid only when cycle_have_pose_).
+  double cycle_distance_to_go_{std::numeric_limits<double>::quiet_NaN()};
   bool cycle_have_pose_{false};
   geometry_msgs::msg::Point cycle_position_;
   // Time (clock_, s) of the last past-the-end INFO line, for its per-instance
