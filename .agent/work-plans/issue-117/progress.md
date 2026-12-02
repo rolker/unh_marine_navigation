@@ -1089,3 +1089,33 @@ Changes to the #122 text since the previous entry: item 1 drops "when the distan
 
 ### Next step
 `/review-code --branch` (pre-push re-review of `2e40030..4650ced`).
+
+## Local Review (Pre-Push)
+**Status**: complete
+**When**: 2026-12-02 13:25 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**Branch**: feature/issue-117 at `62526fa`
+**Base**: origin/jazzy
+**Depth**: Deep (reason: whole-branch classification as round 1: cross-layer, three packages, safety-critical controller path; this round reads the fix commits `2e40030`, `d26288b`, `4650ced`)
+**Must-fix**: 0 | **Suggestions**: 4
+**Round**: 2 | **Ship**: recommended — no must-fix findings; remaining suggestions can be applied or tracked
+
+Round 2 of part 3. Round 1's must-fix is done (`2e40030`, comment-only, the four comments now say Jazzy aborts at the first `FailedToMakeProgress`; the remaining `failure_tolerance` comments are about `NoValidControl` and are right). Taken suggestions 1 and 2 are done (`4650ced`, `d26288b`); suggestion 4 is step 10 of the Jazzy list.
+
+**Stall off equals `jazzy` (claim 1): holds.** `computeVelocityCommandsImpl` compared line by line with `origin/jazzy`: the early return does no TF call and no `distanceToGo`; the transform runs once, at `jazzy`'s place (after the speed-limit snapshot and DEBUG line), with the same arguments; `ControllerTFError` and `NoValidControl` are thrown in the same order with the same text, both before `current_segment_ = scan.segment`; the scan, sentinel seed and done return are unchanged apart from the throttled INFO line. The wrapper's added `checkStall` only resets the monitor. **Stall on:** one transform per cycle (the upper block; the lower one is skipped and `have_transform` carries the result); on the early path a bad transform or non-finite pose returns zero without throwing; with a line the checked-transform and finite-pose throws come before any cursor change; the sentinel seed is unchanged. `cycle_stall_enabled_` is written once at the top of `computeVelocityCommands` and read only by `computeVelocityCommandsImpl` and `checkStall` (same thread); the remaining `stall_enabled_` reads are the parameter callback, configure, and `stallConfig()`, whose `enabled` `checkStall` overwrites.
+
+**Observable differences with stall off (claim 3): true.** The reworded per-instance-throttled past-the-end INFO line, the decorator's configure INFO line, the eight declared `stall.*` parameters (validated on change), and the INFO line when `stall.enabled` changes. Only a misconfigured `stall.*` value adds more (configure WARN or a rejected-set reason), as the Implementation entry says.
+
+**New tests read as a compiler would, against Jazzy:** tf2_ros `jazzy` `Buffer` has a template constructor (`template<typename NodeT = rclcpp::Node::SharedPtr> Buffer(Clock::SharedPtr, Duration = ..., NodeT&& = NodeT(), const QoS& = ...)`), which `using tf2_ros::Buffer::Buffer;` inherits (the pattern was built with g++ `-std=c++17 -Wall -Wextra -Woverloaded-virtual` in a stand-alone stub and ran); `lookupTransform(const std::string&, const std::string&, const tf2::TimePoint&, const tf2::Duration) const` is `override` of a virtual there; Nav2 `origin/jazzy` `c7046550` `transformPoseInTargetFrame` calls `tf_buffer.transform(...)` with no same-frame shortcut, and `BufferInterface::transform` calls that overload once. `StallOffDoesNoTransformOnTheEarlyPath` fails if `d26288b` is reverted; `ABadPoseOnTheEarlyPathDoesNotSeedRule1` fails if `4650ced` is reverted (a 0 seeds `reference_m_`, so `required` is 0 and rule 1 trips at the 1 s window). `StallOnTransformsOnTheEarlyPathOncePerCycle` and the shared `NonFinitePoseWithNoLineToFollowReturnsZero` are guards, not revert detectors. **Jazzy list (claim 4):** every name exists; `test_crabbing_control` has 28 cases (10 `FollowerStallTest`, 7 `FollowerDoneTest`, 11 `CrabbingControl*`), as listed.
+
+**Checked**: `git diff --check` clean; cppcheck on the follower and its test: nothing in the changed lines. Not compiled: the follower and its tests (no Nav2 here).
+
+**Cross-model** (on `9546994..HEAD`): Codex complete, 2 findings: same-frame lookup counting (its must-fix is for Rolling Nav2, which short-cuts same-frame poses; Jazzy does not, so suggestion 1) and wall-clock timing in the rule-1 test (suggestion 2). Gemini complete, 3 findings: the latch with Jazzy's first-throw abort (policy, #122 / proposed issue 1, dropped); `distanceToGo` returns 0 on an empty plan (only before the first plan, and the first `setPlan` resets the monitor, dropped); no test of the "no valid pose" ERROR branch (log only, dropped). Claude adversarial: no must-fix; confirmed claims 1 and the test analysis; its two suggestions are merged into 1 and 2.
+
+### Findings
+- [ ] (suggestion) The lookup-count tests depend on Jazzy Nav2 not short-cutting a same-frame transform (Rolling Nav2 does; a backport would make `StallOffDoesNoTransformOnTheEarlyPath` pass vacuously and the stall-on count fail). Give those steps a pose in `anchor` (identity child of `map`, already in the fixture) — `marine_nav_crabbing_path_follower/test/test_crabbing_control.cpp:830-855`
+- [ ] (suggestion) `ABadPoseOnTheEarlyPathDoesNotSeedRule1` is wall-clock bound: steps over 50 ms fail the fixed code, a pause over 0.5 s after the NaN step hides a regression, and a latched verdict prints ~50 identical failures. Use 1.0 m per step and `ASSERT_NO_THROW` (or break on the first throw); tell the Jazzy agent a flake here means load — `test_crabbing_control.cpp:814-828`
+- [ ] (suggestion) The plan still describes the superseded resolution (throw on the early path, transform above it in all cases); bring it in line with the stall-on/off split per AGENTS.md (plan kept in sync) — `.agent/work-plans/issue-117/plan.md:49`
+- [ ] (suggestion) The `stall.enabled` descriptor (field text) says "see the package README"; the package has none. Point it at `stall_monitor.hpp` or #122 — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp` (`declareCrabbingStallParams`)
