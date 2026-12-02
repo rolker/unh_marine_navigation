@@ -809,3 +809,11 @@ Part 2 merged as pull request 123 (`ad45b2a`); the issue stays open with parts 3
 On 2026-12-02 the host put this to the owner: "Shall I import navigation parts 3 to 5 now with stall detection and past-end steering off by default, leaving the design question (unh_marine_navigation#122) open?" His answer: "contine the import". The host reads that as yes to the proposal as asked. So the plan for part 3 is rewritten on this basis: the field commits `ccbc9ac` and `977d8a1` (the stall wiring) come in with their hashes kept, and a follow-up commit sets `stall.enabled` to false by default, so no vessel's behaviour changes until #122 is decided; the field's values (30 s / 10 m progress rule, 5 s zero-command rule) stay as the defaults of the rule's own parameters, and the demo, which wants the field behaviour, sets `stall.enabled` itself. The same holds for past-end steering in part 5 (factor 0 by default).
 
 Also changed since the plan was written: the pull request is prepared and reviewed on this machine (Rolling only; the Nav2 packages do not build here) and then built, tested and merged by an agent on the owner's Jazzy machine, which has a Jazzy test baseline for these packages at `ad45b2a` (all gtests pass; lint-only failures). The suggestions earlier parts deferred to part 3 are in this timeline and go into the new plan.
+
+## Plan Authored
+**Status**: complete
+**When**: 2026-12-02 12:55 -05:00
+**By**: Claude Code Agent (claude-sonnet-5-5)
+**Plan**: `.agent/work-plans/issue-117/plan.md` at `0422cb5`
+
+Part 3 rewritten: merge field `ccbc9ac` and `977d8a1` (the linear prefix `a7f3dbd..977d8a1`, 8 files, +704/-19) with `--no-ff`; the trial merge conflicts in three files (`crabbing_path_follower.cpp` in three hunks, resolved to keep parts 1 and 2's checked transform, finite-pose throw and local `start_segment` seed; two test files keep both sides). A follow-up commit sets `stall.enabled` false by default (declared parameter, member, startup fallback, tests; no YAML here sets it; part 4's READMEs must follow). Deferred suggestions: a, b, d, e, f, g and a check of validation taken up as small commits; policy items (rule 1 reference, timing, precedence, along-track done) left to #122. Includes the numbered Jazzy-agent build and test list. Nothing was built here (Nav2 absent); pure tests run in the implement pass.
