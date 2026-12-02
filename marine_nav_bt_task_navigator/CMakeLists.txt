@@ -53,6 +53,12 @@ install(DIRECTORY behavior_trees DESTINATION share/${PROJECT_NAME})
 if(BUILD_TESTING)
   find_package(ament_lint_auto REQUIRED)
   ament_lint_auto_find_test_dependencies()
+
+  # run_tasks.xml passes the navigator's goal checker ids to both FollowPath
+  # nodes (reads the XML and task_navigator.cpp; no ROS needed).
+  find_package(ament_cmake_pytest REQUIRED)
+  ament_add_pytest_test(test_run_tasks_goal_checker_ports
+    test/test_run_tasks_goal_checker_ports.py)
 endif()
 
 ament_package()
