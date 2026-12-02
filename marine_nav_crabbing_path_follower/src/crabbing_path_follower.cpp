@@ -841,6 +841,12 @@ void CrabbingPathFollower::checkStall(
   const geometry_msgs::msg::TwistStamped & cmd_vel, nav2_core::GoalChecker * goal_checker)
 {
   const StallConfig config = stallConfig();
+  if (!config.enabled) {
+    // Off: hold the monitor cleared, as StallMonitor::update would, without
+    // querying the goal checker.
+    stall_monitor_.reset();
+    return;
+  }
 
   // At goal: a geometric test against the final plan pose with the goal
   // checker's xy tolerance. Deliberately NOT goal_checker->isGoalReached():

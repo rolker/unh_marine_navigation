@@ -476,11 +476,13 @@ public:
   }
   bool getTolerances(geometry_msgs::msg::Pose & pose, geometry_msgs::msg::Twist &) override
   {
+    ++tolerance_calls;
     pose.position.x = 10.0;
     pose.position.y = 10.0;
     return true;
   }
   int reached_calls = 0;
+  int tolerance_calls = 0;
 };
 
 // The follower with its protected cursor visible to the tests.
@@ -692,6 +694,8 @@ TEST_F(FollowerDoneTest, StallIsOffByDefaultAndNeverThrows)
   const auto cmd = step(150.0, 100.0);
   EXPECT_DOUBLE_EQ(cmd.twist.linear.x, 0.0);
   EXPECT_DOUBLE_EQ(cmd.twist.angular.z, 0.0);
+  // With stall detection off the goal checker is not queried at all.
+  EXPECT_EQ(checker_.tolerance_calls, 0);
 }
 
 // How a vessel turns it on while running (`ros2 param set ...
