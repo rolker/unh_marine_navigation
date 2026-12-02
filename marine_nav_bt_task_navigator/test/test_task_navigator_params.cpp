@@ -32,12 +32,14 @@ protected:
   // Configure a navigator on a fresh node with these parameter overrides.
   bool configure(const std::string & node_name, std::vector<rclcpp::Parameter> overrides)
   {
-    // The tree file is only read at activate; naming one here skips
-    // getDefaultBTFilepath's ament index lookup.
-    overrides.emplace_back("default_task_navigator_bt_xml", std::string("unused.xml"));
     rclcpp::NodeOptions options;
     options.parameter_overrides(overrides);
     node_ = std::make_shared<rclcpp_lifecycle::LifecycleNode>(node_name, options);
+    // The tree file is only read at activate. Declaring the parameter here
+    // (an override alone is not a declared parameter) makes
+    // getDefaultBTFilepath skip its ament index lookup, so the test does not
+    // need this package's own share directory on the ament index.
+    node_->declare_parameter<std::string>("default_task_navigator_bt_xml", "unused.xml");
 
     nav2_core::FeedbackUtils feedback_utils;
     feedback_utils.robot_frame = "base_link";
