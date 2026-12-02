@@ -244,7 +244,9 @@ protected:
   // parameter callback, hence atomic. The monitor itself, the avoiding flag and
   // the per-cycle geometry below are touched only on the controller thread
   // (computeVelocityCommands / setPlan / setAvoiding), so they stay plain.
-  std::atomic<bool> stall_enabled_{true};
+  // Off by default until unh_marine_navigation#122 (who decides a line is
+  // finished) is decided; the stall.* values below are the field's.
+  std::atomic<bool> stall_enabled_{false};
   std::atomic<double> stall_progress_window_s_{30.0};
   std::atomic<double> stall_min_progress_m_{10.0};
   std::atomic<double> stall_zero_command_timeout_s_{5.0};

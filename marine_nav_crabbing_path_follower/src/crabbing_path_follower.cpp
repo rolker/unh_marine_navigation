@@ -234,9 +234,11 @@ void declareCrabbingStallParams(
   rcl_interfaces::msg::ParameterDescriptor enabled_desc;
   enabled_desc.description =
     "Stall detection master switch: throw nav2_core::FailedToMakeProgress when the "
-    "follower stops making progress (see the package README).";
+    "follower stops making progress (see the package README). Off by default until "
+    "the design question of who decides a line is finished "
+    "(unh_marine_navigation#122) is settled; set true to use the stall.* rules.";
   nav2_util::declare_parameter_if_not_declared(
-    node, name + ".stall.enabled", rclcpp::ParameterValue(true), enabled_desc);
+    node, name + ".stall.enabled", rclcpp::ParameterValue(false), enabled_desc);
 
   for (const auto & t : kStallTunables) {
     rcl_interfaces::msg::FloatingPointRange fp_range;
@@ -667,9 +669,9 @@ void CrabbingPathFollower::configure(
       stall_enabled_.store(enabled.as_bool());
     } else {
       RCLCPP_WARN(
-        logger_, "CrabbingPathFollower: %s.stall.enabled is not a bool (%s); keeping true",
+        logger_, "CrabbingPathFollower: %s.stall.enabled is not a bool (%s); keeping false",
         plugin_name_.c_str(), enabled.value_to_string().c_str());
-      stall_enabled_.store(true);
+      stall_enabled_.store(false);
     }
   }
   stall_monitor_.reset();
@@ -1183,7 +1185,7 @@ geometry_msgs::msg::TwistStamped CrabbingPathFollower::computeVelocityCommandsIm
       // re-plan ends it (or the boat drifts back alongside the line and the
       // scan re-engages). With stall.enabled, the stall monitor's rule 2 also
       // ends it after stall.zero_command_timeout_s (checkStall); with stall
-      // detection off the goal waits for the goal checker or a re-plan. Not a
+      // detection off (the default) the goal waits for the goal checker or a re-plan. Not a
       // fault, but it used to be silent, so a boat sitting here looked stuck
       // with nothing in the log. Throttled per call site (not per goal); it can
       // print once on a normal arrival.

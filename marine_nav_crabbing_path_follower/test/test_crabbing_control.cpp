@@ -507,12 +507,22 @@ nav_msgs::msg::Path line(std::vector<std::pair<double, double>> points)
 
 }  // namespace
 
-// The follower with the declared stall.* defaults (no parameter overrides).
+// The follower with stall detection off (the declared default: stall.enabled
+// is not set) and the stall timeouts set short (the node's clock is wall
+// time), so a test here shows within seconds that the short timeouts have no
+// effect while stall detection is off.
 class FollowerDoneTest : public CrabbingControlTest
 {
 protected:
   // The parameter overrides the follower is configured with.
-  virtual std::vector<rclcpp::Parameter> parameters() const {return {};}
+  virtual std::vector<rclcpp::Parameter> parameters() const
+  {
+    return {
+      rclcpp::Parameter("FollowPath.stall.zero_command_timeout_s", 0.5),
+      rclcpp::Parameter("FollowPath.stall.progress_window_s", 1.0),
+      rclcpp::Parameter("FollowPath.stall.restart_gap_s", 0.5),
+    };
+  }
 
   void SetUp() override
   {
@@ -573,18 +583,16 @@ protected:
   TestFollower follower_;
 };
 
-// The follower with the stall timeouts set short (the node's clock is wall
-// time).
+// The same, with stall detection turned on (stall.enabled true), as a vessel
+// that wants the field behaviour sets it.
 class FollowerStallTest : public FollowerDoneTest
 {
 protected:
   std::vector<rclcpp::Parameter> parameters() const override
   {
-    return {
-      rclcpp::Parameter("FollowPath.stall.zero_command_timeout_s", 0.5),
-      rclcpp::Parameter("FollowPath.stall.progress_window_s", 1.0),
-      rclcpp::Parameter("FollowPath.stall.restart_gap_s", 0.5),
-    };
+    auto params = FollowerDoneTest::parameters();
+    params.emplace_back("FollowPath.stall.enabled", true);
+    return params;
   }
 };
 
@@ -669,6 +677,35 @@ TEST_F(FollowerStallTest, DisabledNeverThrows)
   EXPECT_TRUE(stepUntilStall(150.0, 100.0, 1.5).empty());
 }
 
+// Stall detection is off by default (unh_marine_navigation#122): over the
+// 2026-10-22 scenario, with the short timeouts set, the follower commands zero
+// and never throws, as before the stall wiring. The avoidance decorator's
+// per-cycle setAvoiding signal (977d8a1) changes nothing either.
+TEST_F(FollowerDoneTest, StallIsOffByDefaultAndNeverThrows)
+{
+  EXPECT_FALSE(node_->get_parameter("FollowPath.stall.enabled").as_bool());
+  follower_.setPlan(line({{0.0, 0.0}, {100.0, 0.0}}));
+  follower_.setAvoiding(true);
+  EXPECT_TRUE(stepUntilStall(150.0, 100.0, 1.0).empty());
+  follower_.setAvoiding(false);
+  EXPECT_TRUE(stepUntilStall(150.0, 100.0, 1.5).empty());
+  const auto cmd = step(150.0, 100.0);
+  EXPECT_DOUBLE_EQ(cmd.twist.linear.x, 0.0);
+  EXPECT_DOUBLE_EQ(cmd.twist.angular.z, 0.0);
+}
+
+// How a vessel turns it on while running (`ros2 param set ...
+// FollowPath.stall.enabled true`): the monitor starts clean and the same
+// scenario then ends in FailedToMakeProgress.
+TEST_F(FollowerDoneTest, EnablingStallLiveMakesItThrow)
+{
+  follower_.setPlan(line({{0.0, 0.0}, {100.0, 0.0}}));
+  EXPECT_TRUE(stepUntilStall(150.0, 100.0, 1.0).empty());
+  ASSERT_TRUE(node_->set_parameter(rclcpp::Parameter("FollowPath.stall.enabled", true))
+    .successful);
+  EXPECT_FALSE(stepUntilStall(150.0, 100.0, 3.0).empty());
+}
+
 // Fix A: the done sentinel is not a latch. Past the end the follower commands
 // zero; once the boat drifts back alongside the line it re-engages.
 TEST_F(FollowerDoneTest, DriftingBackAlongsideTheLineReEngages)
@@ -737,7 +774,7 @@ TEST_F(CrabbingControlTest, StallParamsAreDeclaredWithRangesAndAcceptIntegers)
 {
   auto node = makeNode({rclcpp::Parameter("FollowPath.stall.progress_window_s", int64_t{45})});
   marine_nav_crabbing_path_follower::declareCrabbingStallParams(node, kName);
-  EXPECT_TRUE(node->get_parameter("FollowPath.stall.enabled").as_bool());
+  EXPECT_FALSE(node->get_parameter("FollowPath.stall.enabled").as_bool());
   EXPECT_EQ(node->get_parameter("FollowPath.stall.progress_window_s").as_int(), 45);
   EXPECT_DOUBLE_EQ(node->get_parameter("FollowPath.stall.min_progress_m").as_double(), 10.0);
   EXPECT_DOUBLE_EQ(
