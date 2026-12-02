@@ -1751,3 +1751,27 @@ Merge guards (unchanged): `HEAD^1` of `108a47f` = `5d7b620`, `HEAD^2` = `570a3c1
 - Nothing differed from the host's decisions. One fix per README per commit gave seven commits; `724dc62` also rewraps the lines `fb40da3` left long in the same paragraph.
 - Safety fact made visible: with two goal checkers and a bad id on a preempting goal, the boat keeps going and a cancel (including `CancelAllNavigation`) does not stop it. No vessel can reach this today (none loads two checkers).
 - New commits only; no rebase or amend this round.
+
+## Local Review (Pre-Push)
+**Status**: complete
+**When**: 2026-12-02 15:30 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**Branch**: feature/issue-117 at `08e2ea5`
+**Base**: origin/jazzy
+**Depth**: Light (reason: round 3 convergence check per handoff; README text only)
+**Must-fix**: 0 | **Suggestions**: 1
+**Round**: 3 | **Ship**: recommended — no must-fix findings; remaining suggestions can be applied or tracked
+
+Round 3 of part 4: only the seven README commits since round 2 (`fb40da3`, `1f44c84`, `724dc62`, `a800dd7`, `c5d5aa2`, `e69c4ee`, `23291a4`), each statement checked against this branch and Nav2 `origin/jazzy` (`c7046550`). Earlier rounds not re-reviewed.
+
+- **Round 2 must-fix: done.** The survey line's goal is normally new: the transit `FollowPath` is the last child of `NavigateWithReplanning` (`run_tasks.xml:150-195`), `TransitAndSurveyLine` runs `SurveyLine` only after it (`run_tasks.xml:569-589`), and a halted `BtActionNode` cancels and waits for the result (`bt_action_node.hpp:313-332`). New-goal path: `computeControl` throws on the id (`controller_server.cpp:469-474`, ERROR `:405-408`).
+- **Cancel in the no-handle state: correct.** `is_cancel_requested` returns false with no current handle (`simple_action_server.hpp:458-461`), the loop's only cancel path (`controller_server.cpp:512-521`); `handle_cancel` rejects inactive handles (`simple_action_server.hpp:174-178`); `CancelAllNavigation` holds `CancelFollowPath` (`run_tasks.xml:4-16`).
+- **Controller condition: correct.** `updateGlobalPath` sets `current_controller_` before the goal checker check and returns before `setPlannerPath` (`controller_server.cpp:730-767`); both FollowPaths take `{selected_controller}` from `ControllerSelector` (`run_tasks.xml:151-153,188,414-416,446`).
+- **Identity orientation on a westward line: correct** (`end_gate.hpp:52-57`: gate yaw 0 gives along = dx, cross = dy); see the suggestion for what it leaves out.
+- New lines over 80 columns (`marine_nav_bt_task_navigator/README.md:52`, `marine_nav_crabbing_path_follower/README.md:258`): wrap only, below the suggestion threshold. No static analysis profile for `.md`.
+- **Cross-model**: skipped (round-3 convergence check, per handoff; README text only, Codex out of quota).
+
+### Findings
+- [ ] (suggestion) Identity orientation also ends north-south lines early: with yaw 0, a due-north or due-south line (common survey layout) counts as reached up to `corridor_half_width` short of the end whenever the boat is at or east of the line, and near-N/S lines likewise once the cross-track error puts it east of the end; the text implies only westward lines are affected, and "longer west-north-west or west-south-west" means start offset more than `corridor_half_width`, any heading up to north (`end_gate.hpp:54-56`) — `marine_nav_crabbing_path_follower/README.md:194-201`
