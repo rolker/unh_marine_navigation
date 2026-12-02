@@ -37,6 +37,40 @@ bool TaskNavigator::configure(
   const double default_deceleration =
     node->get_parameter(getName()+".default_deceleration").as_double();
 
+  // Goal checker selection for the FollowPath nodes in run_tasks.xml, seeded
+  // onto the blackboard below: {transit_goal_checker_id} for transits and gotos
+  // (NavigateThroughWaypoints) and {survey_line_goal_checker_id} for survey
+  // lines (SurveyLine). Empty (the default) is what the tree passed before:
+  // the controller_server then uses its only goal checker, so a config listing
+  // a single goal_checker_plugins entry works unchanged. A controller_server
+  // that lists two or more checkers needs BOTH ids set, because it rejects an
+  // empty id once it has a choice to make (the FollowPath goal is aborted).
+  // Typical: survey_line_goal_checker_id = the end-gate checker
+  // (marine_nav_crabbing_path_follower::EndGateGoalChecker), and
+  // transit_goal_checker_id = the general SimpleGoalChecker.
+  nav2_util::declare_parameter_if_not_declared(
+    node, getName() + ".transit_goal_checker_id", rclcpp::ParameterValue(std::string("")));
+  const std::string transit_goal_checker_id =
+    node->get_parameter(getName() + ".transit_goal_checker_id").as_string();
+  nav2_util::declare_parameter_if_not_declared(
+    node, getName() + ".survey_line_goal_checker_id", rclcpp::ParameterValue(std::string("")));
+  const std::string survey_line_goal_checker_id =
+    node->get_parameter(getName() + ".survey_line_goal_checker_id").as_string();
+  if (transit_goal_checker_id.empty() != survey_line_goal_checker_id.empty()) {
+    RCLCPP_WARN(
+      node->get_logger(),
+      "TaskNavigator: only one of %s.transit_goal_checker_id ('%s') and "
+      "%s.survey_line_goal_checker_id ('%s') is set; with two or more "
+      "goal_checker_plugins the controller_server rejects the empty one",
+      getName().c_str(), transit_goal_checker_id.c_str(),
+      getName().c_str(), survey_line_goal_checker_id.c_str());
+  }
+  RCLCPP_INFO(
+    node->get_logger(),
+    "TaskNavigator: goal checkers: transit '%s', survey line '%s' (empty = the "
+    "controller_server's only checker)",
+    transit_goal_checker_id.c_str(), survey_line_goal_checker_id.c_str());
+
   clock_ = node->get_clock();
 
   marine_nav_behavior_tree::registerJsonDefinitions();
@@ -50,6 +84,9 @@ bool TaskNavigator::configure(
   bt_action_server_->getBlackboard()->set("robot_frame", feedback_utils_.robot_frame);
   bt_action_server_->getBlackboard()->set("global_frame", feedback_utils_.global_frame);
   bt_action_server_->getBlackboard()->set("default_deceleration", default_deceleration);
+  bt_action_server_->getBlackboard()->set("transit_goal_checker_id", transit_goal_checker_id);
+  bt_action_server_->getBlackboard()->set(
+    "survey_line_goal_checker_id", survey_line_goal_checker_id);
 
   return true;
 }
