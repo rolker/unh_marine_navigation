@@ -1639,7 +1639,115 @@ Round 2 of part 4: the four fix commits (`7530265`, `e15519f`, `9766fe6`, `518aa
 - **Cross-model**: Codex failed (usage limit, "try again at 7:26 PM"). Gemini completed: its findings are the settled parameter-callback and integer-bound items, teardown and both-zero points on code outside this round's commits, and a pytest robustness point; none bears on the fix commits.
 
 ### Findings
-- [ ] (must-fix) "usually the transit's" is not supported: in the normal flow the transit `FollowPath` is the last child of its `PipelineSequence` (`run_tasks.xml:150-196`), so it has succeeded (the controller_server has ended that goal) before `SurveyLine` sends its goal, and a BT halt cancels a running goal first (Nav2 Jazzy `bt_action_node.hpp:313-317`); the survey goal is then a new goal (`UNKNOWN`, 100), not a preempt. Drop "usually the transit's" and "the survey FollowPath usually preempts the transit's" (say "the previous goal's path", whichever FollowPath sent it) — `marine_nav_bt_task_navigator/README.md:46`, `marine_nav_crabbing_path_follower/README.md:239,244`
-- [ ] (suggestion) Safety omission: in the no-handle state a cancel cannot stop the boat (`is_cancel_requested` returns false with no current handle, `simple_action_server.hpp:458-461`; the aborted goals cannot be canceled), so `CancelFollowPath`, including `CancelAllNavigation`'s hard stop, does not stop it; say so where the READMEs list what ends that state — `marine_nav_crabbing_path_follower/README.md:245-247`, `marine_nav_bt_task_navigator/README.md:46-48`
-- [ ] (suggestion) "on a line heading west … inside the corridor" holds only for a line close to due west (start within `corridor_half_width` of the east-west line through the goal, `end_gate.hpp:56`); a long west-north-west line starts outside the corridor — `marine_nav_crabbing_path_follower/README.md:194-196`
-- [ ] (suggestion) "keeps following the previous goal's path" assumes the controller is unchanged: `updateGlobalPath` switches `current_controller_` to the new goal's controller before the goal-checker check (`controller_server.cpp:730-731`); true while both FollowPaths use the same `{selected_controller}` — `marine_nav_crabbing_path_follower/README.md:242-244`, `marine_nav_bt_task_navigator/README.md:45-46`
+- [x] (must-fix) "usually the transit's" is not supported: in the normal flow the transit `FollowPath` is the last child of its `PipelineSequence` (`run_tasks.xml:150-196`), so it has succeeded (the controller_server has ended that goal) before `SurveyLine` sends its goal, and a BT halt cancels a running goal first (Nav2 Jazzy `bt_action_node.hpp:313-317`); the survey goal is then a new goal (`UNKNOWN`, 100), not a preempt. Drop "usually the transit's" and "the survey FollowPath usually preempts the transit's" (say "the previous goal's path", whichever FollowPath sent it) — `marine_nav_bt_task_navigator/README.md:46`, `marine_nav_crabbing_path_follower/README.md:239,244`
+- [x] (suggestion) Safety omission: in the no-handle state a cancel cannot stop the boat (`is_cancel_requested` returns false with no current handle, `simple_action_server.hpp:458-461`; the aborted goals cannot be canceled), so `CancelFollowPath`, including `CancelAllNavigation`'s hard stop, does not stop it; say so where the READMEs list what ends that state — `marine_nav_crabbing_path_follower/README.md:245-247`, `marine_nav_bt_task_navigator/README.md:46-48`
+- [x] (suggestion) "on a line heading west … inside the corridor" holds only for a line close to due west (start within `corridor_half_width` of the east-west line through the goal, `end_gate.hpp:56`); a long west-north-west line starts outside the corridor — `marine_nav_crabbing_path_follower/README.md:194-196`
+- [x] (suggestion) "keeps following the previous goal's path" assumes the controller is unchanged: `updateGlobalPath` switches `current_controller_` to the new goal's controller before the goal-checker check (`controller_server.cpp:730-731`); true while both FollowPaths use the same `{selected_controller}` — `marine_nav_crabbing_path_follower/README.md:242-244`, `marine_nav_bt_task_navigator/README.md:45-46`
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-02 15:31 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**Branch**: feature/issue-117 at `23291a4`
+**Addressed**: Local Review (Pre-Push) at `af9a1b1` (2026-12-02 15:24 -05:00)
+**Commits**: `fb40da3`, `1f44c84`, `724dc62`, `a800dd7`, `c5d5aa2`, `e69c4ee`, `23291a4`
+
+Part 4 of #117, round 2 fixes. Host decisions applied as given: the must-fix fixed and all three suggestions taken, README text only, one fix per README per commit (seven commits). Gemini's three points on code outside this round verified and not fixed; the real ones are under Proposed issues. No rebase or amend; the merge commit `108a47f` and its field parent are unchanged.
+
+### Actions
+- [x] (must-fix) "usually the transit's" dropped. Both READMEs now say the survey line's goal is normally a new goal, aborted with `UNKNOWN` (100): the transit FollowPath is the last child of its `PipelineSequence` (`run_tasks.xml:150-196`), so its goal has succeeded before `SurveyLine` sends one, and a FollowPath the tree halts cancels its goal first (Nav2 `origin/jazzy` `bt_action_node.hpp:313-317`). The preempt path is described as the exception (a goal reaching the controller_server while another FollowPath goal still runs), and the path kept is "the previous goal's path, whichever FollowPath sent it". — follower `fb40da3` (`README.md:241-251`), navigator `1f44c84` (`README.md:41-46`)
+- [x] (suggestion) No-goal-handle state: a cancel cannot stop the boat. Verified on Nav2 `origin/jazzy` (`c7046550`): `is_cancel_requested` returns false when `current_handle_` is null (`nav2_util/simple_action_server.hpp:458-461`), and that is the control loop's only cancel path (`controller_server.cpp:512-516`, which would `publishZeroVelocity`); the aborted goals are terminal and no longer cancelable. So `CancelFollowPath`, including `CancelAllNavigation`'s operator hard stop (`run_tasks.xml:4-16`, used by GotoPose), does not stop the boat. Both READMEs say so where they list what ends that state. `724dc62` also rewraps the follower paragraph `fb40da3` had left with one long line (no wording change there). — follower `724dc62` (`README.md:260-264`), navigator `a800dd7` (`README.md:53-56`)
+- [x] (suggestion) Identity orientation on a westward line: with an east-pointing gate a pose counts as past it when the boat is east of the end and within `corridor_half_width` of the east-west line through it (`end_gate.hpp:54-56`). The README now says any westward line ends early: at once on a line close to due west (start within `corridor_half_width` north or south of the end), otherwise once the boat comes within that distance of the east-west line through the end, short of the end. — `c5d5aa2` (`README.md:193-200`)
+- [x] (suggestion) "keeps following the previous path" now carries its condition: both goals name the same controller, as both FollowPaths do (`{selected_controller}`, unless the `controller_selector` topic changed it in between), because `updateGlobalPath` switches `current_controller_` before the goal checker check (`controller_server.cpp:730-731`); a goal naming another controller leaves that controller driving on whatever path it last received (follower README). — follower `e69c4ee` (`README.md:253-257`), navigator `23291a4` (`README.md:49-51`)
+
+### Gemini's points outside this round (verified, not fixed, host decision)
+- **End-gate destructor does not unregister the parameter callback: real, narrow.** `~EndGateGoalChecker() = default` (`end_gate_goal_checker.hpp:42`) just drops `params_cb_handle_`. rclcpp keeps on-set callbacks as weak pointers, so the callback is not left registered after destruction; but a parameter set running on another thread at that moment has already locked the handle and would call into the destroyed checker (the lambda captures `this`, `end_gate_goal_checker.cpp:98-99`). An explicit `remove_on_set_parameters_callback` in the destructor takes the node's parameter mutex and so waits for an in-flight call. In the controller_server, cleanup and parameter services share the node's default callback group, so this needs a set from outside that executor; Nav2's own `SimpleGoalChecker` has the same pattern. Added to proposed issue 1 as (d).
+- **Both parameters at 0 means a line never counts as reached: real.** `xy_goal_tolerance` 0 disables the radius and `corridor_half_width` 0 disables the gate (`end_gate.hpp:42-50`), so `evaluateEndGate` always returns `kNotReached`; nothing warns or rejects it at startup or live (`end_gate_goal_checker.cpp:66-126`). The survey line then runs until the progress checker trips, and after `SurveyLineFollowRecovery`'s three retries the line is recorded failed. Added to proposed issue 1 as (e).
+- **Gap in the pytest's key check: real, minor.** `test_no_node_writes_either_key` catches a `{key}` port reference and a Script assignment, but not a node that names the key bare, such as BT.CPP's `SetBlackboard output_key="transit_goal_checker_id"`, which would overwrite the seeded id. No such node exists in `run_tasks.xml` today. The other gap one might read into the seeding check (it pairs variable and parameter names by presence only) is covered by the gtest `BothIdsReachTheBlackboard`, which sets distinct values per id and checks each blackboard key. Proposed as issue 2.
+
+### Commits (for the pull request body)
+
+| Commit | What |
+|---|---|
+| `108a47f` | Merge of field `570a3c1` (with `cd87de8`, `c47995e`) from `git@gitcloud:field/unh_marine_navigation.git` branch `jazzy`. `--no-ff`, no conflicts (git auto-merged the follower's `CMakeLists.txt`, which now lists both `stall_monitor.cpp` and `end_gate_goal_checker.cpp` and both tests) |
+| `8daa96e` | docs(crabbing_path_follower): README matches the merged code and Nav2 Jazzy |
+| `b21509c` | docs(bt_task_navigator): README matches the merged code and Nav2 Jazzy |
+| `c1869ed` | docs(avoidance_controller): the stall pause applies only with stall.enabled |
+| `4514975` | test(bt_task_navigator): the goal checker ids reach both FollowPath nodes (pytest) |
+| `ee85ac2` | test(bt_task_navigator): configure puts the goal checker ids on the blackboard (gtest) |
+| `7530265` | test(bt_task_navigator): declare the BT XML parameter so configure skips the ament index |
+| `e15519f` | docs(crabbing_path_follower): end gate README covers the preempt path and the navigator-wide id |
+| `9766fe6` | docs(bt_task_navigator): README covers the preempt path and what each goal checker id selects |
+| `518aa34` | docs(bt_task_navigator): the transit goal checker id also covers a hover's approach (comment only) |
+| `fb40da3` | docs(crabbing_path_follower): a survey line's goal is normally new, not a preempt |
+| `1f44c84` | docs(bt_task_navigator): a survey line's goal is normally new, not a preempt |
+| `724dc62` | docs(crabbing_path_follower): a cancel cannot stop the boat in the no-goal-handle state |
+| `a800dd7` | docs(bt_task_navigator): a cancel cannot stop the boat in the no-goal-handle state |
+| `c5d5aa2` | docs(crabbing_path_follower): an identity orientation ends a westward line at once only near due west |
+| `e69c4ee` | docs(crabbing_path_follower): the previous path is kept only while the controller is unchanged |
+| `23291a4` | docs(bt_task_navigator): the previous path is kept only while the controller is unchanged |
+
+Merge guards (unchanged): `HEAD^1` of `108a47f` = `5d7b620`, `HEAD^2` = `570a3c16f8ef269975b7678bf78801b0a8b5094c`; `cd87de8` and `c47995e` are ancestors; no conflict markers.
+
+### Checked here (Rolling-only machine; Nav2 does not build)
+
+- This round changes README text only. Every new statement checked against Nav2 `origin/jazzy` (`c7046550`) in `/home/roland/project11/rolling/underlay/src/navigation2` (`simple_action_server.hpp:452-468`, `controller_server.cpp:503-516,724-769`, `bt_action_node.hpp:313-317`) and against this branch (`run_tasks.xml:1-30,133-196,404-450`, `end_gate.hpp:40-58`).
+- `git diff --check` on each new commit: clean. No pre-commit hook is installed in this clone, so the commits ran none. No suite touches the READMEs; none run this round.
+- Earlier rounds' checks stand (unchanged code): the six `EndGate.*` cases and the four stand-alone tests built with g++ and passed; the pytest 5 passed; `ament_flake8`/`ament_pep257` clean.
+- **Not compiled** (unchanged from round 1): `end_gate_goal_checker.cpp` and the five `EndGateCheckerTest.*` cases; `task_navigator.cpp`; `test_task_navigator_params.cpp` against real Nav2; both new CMake blocks.
+
+### For the Jazzy agent: build and run (baseline `56898c6`, part 3's merge; lint compared with the baseline, not required clean)
+
+1. Build `marine_nav_crabbing_path_follower` and `marine_nav_bt_task_navigator` (and what they need) with a named job count (`--parallel-workers 4`). Report any new warning against the baseline.
+2. `test_end_gate`: all 11 cases pass: 6 `EndGate.*` and 5 `EndGateCheckerTest.*` (`DefaultsAndGoalYawGiveTheGate`, `DegenerateGoalOrientationLeavesOnlyTheRadius`, `IntegerYamlValuesAreAccepted`, `InvalidStartupValueFallsBackToTheDefault`, `LiveUpdatesAreValidated`).
+3. `test_run_tasks_goal_checker_ports` (5 pytest cases) and `test_task_navigator_params` pass: `TaskNavigatorParamsTest.UnsetIdsAreEmptyOnTheNodeAndTheBlackboard`, `BothIdsReachTheBlackboard` and `OneIdSetStillConfigures`. The gtest declares `default_task_navigator_bt_xml` itself, so it must pass under `colcon test` without the package's own install prefix on the ament index; its log shows "TaskNavigator: Default BT XML file: unused.xml". If the gtest cannot be built or run, report why and do the bring-up line in item 6 instead.
+4. `test_crabbing_control`, `test_stall_monitor`, `test_cursor_scan`, `test_path_geometry`, `test_plan_cursor`, `test_avoidance_control`: pass as at the baseline (nothing in them changed).
+5. Whole project test set against the baseline: only lint cases fail. The new `.py` and `.cpp` add only the copyright and cpplint copyright cases the package already fails.
+6. Bring-up with ben's configuration (one goal checker, ids unset):
+   - the controller_server's one-time WARN "No goal checker was specified … will use only plugin loaded general_goal_checker" appears as before;
+   - a FollowPath goal runs;
+   - the navigator logs "TaskNavigator: goal checkers: transit '', survey line ''".
+7. Plugin load: `marine_nav_crabbing_path_follower::EndGateGoalChecker` loads by name (pluginlib lists it, or a controller_server started with it as a goal checker logs "EndGateGoalChecker <id>: corridor_half_width 20.0 m, xy_goal_tolerance 5.0 m").
+8. `grep`: no configuration in the repository sets `goal_checker_plugins`, the two ids or `stall.enabled: true` (test fixtures excepted). `cd87de8`, `c47995e`, `570a3c1` are ancestors of the head.
+9. Merge with a merge commit (not squash). Afterwards the three are ancestors of `jazzy`.
+
+### Behaviour
+
+- **A vessel that does not configure the end gate (ben, vrx, every vessel today): no change.**
+  - `EndGateGoalChecker` is instantiated only when listed in the controller_server's `goal_checker_plugins`. Nothing lists it, and ben_project11 and vrx_project11 list only `general_goal_checker`.
+  - The two navigator ids default to `""`. Every FollowPath goal gets the `""` the tree passed as a literal before (review `3b484e0` traced every SubTree on the path; the pytest pins it).
+  - Observable differences: two declared parameters, `run_tasks.transit_goal_checker_id` and `run_tasks.survey_line_goal_checker_id`, and one INFO line at configure.
+  - Stall detection stays off (part 3).
+  - Rounds 1 and 2 change only a test, two READMEs and a comment: no behaviour change.
+- **A vessel that configures the end gate:**
+  - It lists the checker in `goal_checker_plugins` (for example `["general_goal_checker", "end_gate_goal_checker"]` with `plugin: marine_nav_crabbing_path_follower::EndGateGoalChecker`) and sets both navigator ids, spelled exactly as in that list (`transit_goal_checker_id: general_goal_checker`, `survey_line_goal_checker_id: end_gate_goal_checker`).
+  - Survey lines then end when the boat is within `xy_goal_tolerance` (5 m) of the end, or on or past the perpendicular through the end pose within `corridor_half_width` (20 m) of the line's extension. An overshoot completes the line instead of leaving it to the progress checker or (stall on) rule 2.
+  - Everything that runs `NavigateThroughWaypoints` (the survey-line lead-in, gotos, a hover's approach) keeps `SimpleGoalChecker`.
+  - Preconditions: the goal pose's yaw must point along the line. An identity orientation gives an east-pointing gate, and any westward line then ends early: at once if it runs close to due west, otherwise short of its end. Only straight two-pose lines are safe (an earlier leg of a multi-leg pattern can cross the corridor beyond the gate). The survey line id applies to every survey line the navigator runs, so the vessel's survey lines must all be straight; it cannot be chosen per line. Setting both checker parameters to 0 makes a line never count as reached (proposed issue 1 (e)).
+  - With two checkers loaded, an empty or misspelt id aborts the FollowPath. Normally the survey line's goal is a new goal (the transit's has already succeeded), aborted with `UNKNOWN` (100). The exception is a goal that preempts a running one: error code 0 after the ERROR and the INFO, and the controller_server keeps following the previous goal's path, whichever FollowPath sent it (while both name the same controller), with no goal handle until that path ends, the loop otherwise ends, or a valid goal preempts it; the boat does not stop at the rejection.
+  - **In that no-goal-handle state a cancel cannot stop the boat**: the controller_server's cancel check answers no without a goal handle (Nav2 Jazzy `simple_action_server.hpp:458-461`), so `CancelFollowPath`, including the operator hard stop in `CancelAllNavigation`, does nothing. Only the path's end, the loop ending otherwise (the progress checker, for example) or a valid goal ends it. Both READMEs say so.
+  - No vessel selects it until #122 is decided.
+
+### Proposed issues (none opened; the owner approves each)
+
+1. **Add to the pending parameter-handling (parameter-callback) issue draft**:
+   - (a) `EndGateGoalChecker`'s parameter callback (`end_gate_goal_checker.cpp:98-126`): a `SetParametersAtomically` request rejected on its second parameter leaves the first applied, because the callback stores as it walks.
+   - (b) An integer value skips the descriptor's 1000 upper bound, at startup (`:88`) and live (`:112`), since rclcpp range-checks only doubles against a `floating_point_range`.
+   - (c) `TaskNavigator`: a non-string YAML value for `run_tasks.transit_goal_checker_id` or `run_tasks.survey_line_goal_checker_id` makes `as_string()` throw and fails the navigator's configure (`task_navigator.cpp:52-59`), as the existing string and bool parameters there already do (`:20-29`).
+   - (d) `EndGateGoalChecker`'s destructor (`end_gate_goal_checker.hpp:42`, `= default`) does not call `remove_on_set_parameters_callback`; the weak registration lapses, but a parameter set in flight on another thread during cleanup can call the `this`-capturing callback on a destroyed checker. Same pattern as Nav2's `SimpleGoalChecker`; reachable only with a set from outside the controller_server's executor.
+   - (e) `EndGateGoalChecker` accepts `corridor_half_width` and `xy_goal_tolerance` both 0 (at startup and live) with no warning, and then never reports a line reached (`end_gate.hpp:42-50`): reject the pair or at least warn.
+
+   None matters until a vessel configures the checker or sets the ids.
+2. **pytest: catch a bare-key write of either goal checker id.** `test_no_node_writes_either_key` (`test_run_tasks_goal_checker_ports.py`) misses a node that names the key without braces, such as `SetBlackboard output_key="transit_goal_checker_id"`. Small; no such node exists today.
+3. No other new issue. The README's "known gap" lines point at item 1 (b) for both classes.
+
+### Comment for #122 (text only; the owner approves before posting)
+
+> The end-gate goal checker from the 2026-10-22 field work is now on `jazzy` (part 4 of #117) as one answer to "who decides a line is finished": `marine_nav_crabbing_path_follower::EndGateGoalChecker` accepts a survey line as finished when the boat is within a radius of the end or has crossed the perpendicular through the end pose inside a corridor around the line, so an overshoot completes the line. It stays off unless configured: a controller_server must list it in `goal_checker_plugins` and the navigator must set `run_tasks.survey_line_goal_checker_id` (and `transit_goal_checker_id`); no vessel does. It assumes the end pose's yaw points along the line and suits straight two-pose lines only; since the survey line id applies to every survey line the navigator runs, that means a vessel whose survey lines are all straight. Whether to select it, and how it fits with stall detection (also off), is left to this issue.
+
+### For the owner
+
+- Nothing differed from the host's decisions. One fix per README per commit gave seven commits; `724dc62` also rewraps the lines `fb40da3` left long in the same paragraph.
+- Safety fact made visible: with two goal checkers and a bad id on a preempting goal, the boat keeps going and a cancel (including `CancelAllNavigation`) does not stop it. No vessel can reach this today (none loads two checkers).
+- New commits only; no rebase or amend this round.
