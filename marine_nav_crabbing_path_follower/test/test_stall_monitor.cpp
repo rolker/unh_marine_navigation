@@ -277,8 +277,9 @@ TEST(StallMonitor, VerdictLatchesUntilReset)
   ASSERT_EQ(v.rule, StallRule::kZeroCommand);
   ASSERT_TRUE(v.first);
   EXPECT_TRUE(m.latched());
-  // Even with a command and progress, the verdict is re-reported (not first):
-  // the controller_server aborts only after failure_tolerance of exceptions.
+  // Even with a command and progress, the verdict is re-reported (not first).
+  // (In Nav2 Jazzy the first FailedToMakeProgress already ends the goal;
+  // failure_tolerance applies to NoValidControl only.)
   t += kDt;
   const StallVerdict again = m.update(cycle(t, 50.0, 2.0), c);
   EXPECT_EQ(again.rule, StallRule::kZeroCommand);

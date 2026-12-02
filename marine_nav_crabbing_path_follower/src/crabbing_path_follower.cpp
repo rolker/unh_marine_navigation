@@ -884,8 +884,9 @@ void CrabbingPathFollower::checkStall(
     ", " + std::to_string(global_plan_.poses.size()) + " plan poses";
   if (verdict.first) {
     // One ERROR per verdict. The verdict stays latched (re-thrown every cycle)
-    // until a new goal or a restart gap, because the controller_server only
-    // aborts once controller exceptions have persisted for failure_tolerance.
+    // until a new goal or a restart gap. In Nav2 Jazzy the controller_server
+    // applies failure_tolerance to NoValidControl only; a FailedToMakeProgress
+    // ends the goal (FAILED_TO_MAKE_PROGRESS) at the first throw.
     RCLCPP_ERROR(
       logger_, "%s (pose %.1f, %.1f; aborting FollowPath)", message.c_str(),
       cycle_position_.x, cycle_position_.y);

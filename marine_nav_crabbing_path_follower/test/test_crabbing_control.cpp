@@ -622,8 +622,9 @@ TEST_F(FollowerStallTest, PastTheEndAndOffToTheSideFailsAfterTheZeroCommandTimeo
   EXPECT_NE(what.find("current"), std::string::npos) << what;
   EXPECT_NE(what.find("cursor segment 1 of 1"), std::string::npos) << what;
   EXPECT_NE(what.find("2 plan poses"), std::string::npos) << what;
-  // Latched: thrown again on the next cycle (the controller_server aborts only
-  // after failure_tolerance of exceptions).
+  // Latched: thrown again on the next cycle. (In Nav2 Jazzy the first
+  // FailedToMakeProgress already ends the goal; failure_tolerance applies to
+  // NoValidControl only.)
   EXPECT_THROW(step(150.0, 100.0), nav2_core::FailedToMakeProgress);
   // The follower never asked the stateful goal checker.
   EXPECT_EQ(checker_.reached_calls, 0);
