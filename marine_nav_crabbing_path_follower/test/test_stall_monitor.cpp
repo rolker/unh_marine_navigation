@@ -370,12 +370,16 @@ TEST(StallMonitor, TheLastMetresStillCountAsProgress)
 {
   // With 12 m to go, a full 10 m drop would need the boat to reach 2 m; half of
   // what is left counts instead, so a boat finishing slowly is not flagged.
+  // At 0.25 m/s it drops 7.5 m per 30 s window, less than 10 m, but each half
+  // of what is left (6 m, 3 m, 1.5 m...) within the window: 45 s, past the
+  // window, with no verdict.
   StallMonitor m;
   StallConfig c;
   double t = 0.0;
   double to_go = 12.0;
   m.update(cycle(t, to_go, 0.5), c);
-  EXPECT_FALSE(run(m, c, t, 23.0, to_go, -0.5, 0.5).stalled());
+  EXPECT_FALSE(run(m, c, t, 45.0, to_go, -0.25, 0.5).stalled());
+  EXPECT_GT(t, c.progress_window_s);
   EXPECT_GT(to_go, 0.0);
 }
 
