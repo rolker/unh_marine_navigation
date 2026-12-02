@@ -1618,3 +1618,28 @@ Merge guards (unchanged from the implementation entry): `HEAD^1` of `108a47f` = 
 
 - Nothing differed from the host's decisions. The must-fix used an explicit declare rather than `automatically_declare_parameters_from_overrides`, the smaller change (reason under Actions).
 - New commits only; no rebase or amend this round.
+
+## Local Review (Pre-Push)
+**Status**: complete
+**When**: 2026-12-02 15:24 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: changes-requested
+
+**Branch**: feature/issue-117 at `af9a1b1`
+**Base**: origin/jazzy (`56898c6`)
+**Depth**: Standard (reason: whole diff 17 files, +1616/-91, new Nav2 plugin and navigator parameters; fix-round rule keeps the whole-diff tier)
+**Must-fix**: 1 | **Suggestions**: 3
+**Round**: 2 | **Ship**: recommended — round 2: 1 mechanical must-fix (prev 1), not rising; fix and ship rather than another full round
+
+Round 2 of part 4: the four fix commits (`7530265`, `e15519f`, `9766fe6`, `518aa34`) against round 1 (`b0a5fc8`), checked against Nav2 `origin/jazzy` (`c7046550`, `nav2_controller` 1.3.14). Round 1's settled items not re-reviewed.
+
+- **Round 1 must-fix: done.** The test declares `default_task_navigator_bt_xml` on a fresh node before `on_configure`; nothing else declares it first. Jazzy `BehaviorTreeNavigator::on_configure` calls `getDefaultBTFilepath` before constructing the `BtActionServer` (`behavior_tree_navigator.hpp:202`), the `BtActionServer` constructor and `on_configure` declare only `bt_loop_duration`, `default_server_timeout`, `default_cancel_timeout`, `action_server_result_timeout`, `always_reload_bt_xml`, `wait_for_service_timeout`, `error_code_names`, `global_frame`, `robot_base_frame`, `transform_tolerance` (`bt_action_server_impl.hpp:58-89,141-146`), and our `getDefaultBTFilepath` declares it only when `!has_parameter` (`task_navigator.cpp:106`). No `ParameterAlreadyDeclaredException`; the tree is read only in `on_activate` (`bt_action_server_impl.hpp:202`). `ament_uncrustify` clean; cpplint only the known copyright case.
+- **Taken suggestions: done**, and the new README statements check out against `controller_server.cpp` (ERROR `:405-408`, INFO `:744`, `terminate_current()` default result = 0, `updateGlobalPath` returns before `setPlannerPath` `:767`), `simple_action_server.hpp` (`:458-461`, `:519-520`, `:579-595`, `:205`), `end_gate.hpp:52-57`, and `run_tasks.xml` (`:32-34`, `:63`, `:108`, `:188`, `:312`, `:362`, `:446`, `:493`, `:519`, `:580`, `:585`), except the must-fix below.
+- **Jazzy list: complete, real names.** The 11 `test_end_gate` names, the 3 `TaskNavigatorParamsTest` names and the 5 pytest cases exist; the log lines in items 3, 6 and 7 match the code (`task_navigator.cpp:117`, `:71` (item 6 quotes a prefix), `end_gate_goal_checker.cpp:129`); `test_gain_schedule`, `test_turn_speed_factor`, `test_curvature_speed_factor` are covered by item 5.
+- **Cross-model**: Codex failed (usage limit, "try again at 7:26 PM"). Gemini completed: its findings are the settled parameter-callback and integer-bound items, teardown and both-zero points on code outside this round's commits, and a pytest robustness point; none bears on the fix commits.
+
+### Findings
+- [ ] (must-fix) "usually the transit's" is not supported: in the normal flow the transit `FollowPath` is the last child of its `PipelineSequence` (`run_tasks.xml:150-196`), so it has succeeded (the controller_server has ended that goal) before `SurveyLine` sends its goal, and a BT halt cancels a running goal first (Nav2 Jazzy `bt_action_node.hpp:313-317`); the survey goal is then a new goal (`UNKNOWN`, 100), not a preempt. Drop "usually the transit's" and "the survey FollowPath usually preempts the transit's" (say "the previous goal's path", whichever FollowPath sent it) — `marine_nav_bt_task_navigator/README.md:46`, `marine_nav_crabbing_path_follower/README.md:239,244`
+- [ ] (suggestion) Safety omission: in the no-handle state a cancel cannot stop the boat (`is_cancel_requested` returns false with no current handle, `simple_action_server.hpp:458-461`; the aborted goals cannot be canceled), so `CancelFollowPath`, including `CancelAllNavigation`'s hard stop, does not stop it; say so where the READMEs list what ends that state — `marine_nav_crabbing_path_follower/README.md:245-247`, `marine_nav_bt_task_navigator/README.md:46-48`
+- [ ] (suggestion) "on a line heading west … inside the corridor" holds only for a line close to due west (start within `corridor_half_width` of the east-west line through the goal, `end_gate.hpp:56`); a long west-north-west line starts outside the corridor — `marine_nav_crabbing_path_follower/README.md:194-196`
+- [ ] (suggestion) "keeps following the previous goal's path" assumes the controller is unchanged: `updateGlobalPath` switches `current_controller_` to the new goal's controller before the goal-checker check (`controller_server.cpp:730-731`); true while both FollowPaths use the same `{selected_controller}` — `marine_nav_crabbing_path_follower/README.md:242-244`, `marine_nav_bt_task_navigator/README.md:45-46`
