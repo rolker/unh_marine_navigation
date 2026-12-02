@@ -1301,3 +1301,11 @@ Asked: "navigation import: merge with the two parameter findings deferred to the
 Part 3 merged as pull request 124 (`56898c6`, on the owner's word, on his Jazzy machine) after a Jazzy build with every test passing and a run showing stall-off byte-identical to `jazzy`. Two Codex must-fix items on the parameter callback were deferred by the owner to the proposed parameter-callback issue. The issue stays open with parts 4 and 5.
 
 Part 4 is field commits `cd87de8`, `c47995e`, `570a3c1` (the end-gate goal checker and the READMEs). Direction carried over, settled: imported as a prefix of the field branch with `--no-ff` so the hashes are kept; behaviour defaults that change what a vessel does stay off until design issue #122 is decided; the READMEs must say `stall.enabled` defaults to false; small defects are small commits, larger points proposed issues. Also new since part 3, by the owner: the outreach demo need not keep working; the ben single-boat simulator is the reference for real-boat behaviour.
+
+## Plan Authored
+**Status**: complete
+**When**: 2026-12-02 14:58 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Plan**: `.agent/work-plans/issue-117/plan.md` at `69c0fb2`
+
+Part 4: merge field `570a3c1` (with `cd87de8`, `c47995e`; 3 commits, 11 files, +879/-2) with `--no-ff` under part 3's merge guards; the trial merge against `7e5682a` is clean (only the follower's `CMakeLists.txt` is touched by both sides). Neither the end-gate goal checker (loaded only when listed in `goal_checker_plugins`) nor the navigator's two goal checker ids (default `""`, the tree's old literal, every SubTree on the path autoremapped) changes an unconfigured vessel, so no default-off commit; follow-ups are README corrections checked against the merged code and Nav2 Jazzy source (`stall.enabled` false and how to turn it on, abort at the first verdict with FAILED_TO_MAKE_PROGRESS, startup validation, the goal checker rejection message, the fixed `run_tasks.` prefix) and a navigator test (an XML port test runnable here, a configure gtest for Jazzy). The stale part 3 lines on PATIENCE_EXCEEDED are corrected in the Parts list and the proposed failure_tolerance issue is dropped.
