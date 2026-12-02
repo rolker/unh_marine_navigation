@@ -54,8 +54,8 @@ void declareCrabbingControlParams(
 // their units and UI groups. Binds default_speed plus the twelve tunables.
 void bindCrabbingControls(marine_control::ControlServer & server, const std::string & name);
 
-// Declare the stall-monitor parameters (`<name>.stall.*`, see stall_monitor.hpp
-// and the package README) on `node`, each double with a FloatingPointRange
+// Declare the stall-monitor parameters (`<name>.stall.*`, see
+// stall_monitor.hpp) on `node`, each double with a FloatingPointRange
 // descriptor and dynamic typing (an integer YAML value is coerced, not a
 // bring-up failure). They are live through the follower's on-set-parameters
 // callback and deliberately NOT bound to the marine_control panel. Free

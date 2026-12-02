@@ -234,7 +234,7 @@ void declareCrabbingStallParams(
   rcl_interfaces::msg::ParameterDescriptor enabled_desc;
   enabled_desc.description =
     "Stall detection master switch: throw nav2_core::FailedToMakeProgress when the "
-    "follower stops making progress (see the package README). Off by default until "
+    "follower stops making progress (rules in stall_monitor.hpp). Off by default until "
     "the design question of who decides a line is finished "
     "(unh_marine_navigation#122) is settled; set true to use the stall.* rules.";
   nav2_util::declare_parameter_if_not_declared(
