@@ -4,7 +4,7 @@ Nav2 plugins for marine path following:
 
 | Plugin type | Base class | What it does |
 |---|---|---|
-| `marine_nav_crabbing_path_follower::CrabbingPathFollower` | `nav2_core::Controller` | Follows a path while crabbing into wind and current; detects stalls (below) |
+| `marine_nav_crabbing_path_follower::CrabbingPathFollower` | `nav2_core::Controller` | Follows a path while crabbing into wind and current; detects stalls (below, off by default) |
 | `marine_nav_crabbing_path_follower::EndGateGoalChecker` | `nav2_core::GoalChecker` | Survey-line end gate: an overshoot past the line's end completes the line |
 
 This README covers stall detection, the end-of-path behaviour and the end-gate
@@ -21,8 +21,17 @@ segment, so a boat that drifts back alongside the line re-engages and drives
 on. Before 2026-10-22 a bare follower (not wrapped by the avoidance
 decorator) stayed on a zero command for good once it had passed the end.
 
-A zero command with the goal not reached is what the stall monitor's rule 2
-turns into an abort.
+What ends such a goal depends on `stall.enabled`:
+
+- With `stall.enabled` true, a zero command with the goal not reached is what
+  the stall monitor's rule 2 turns into an abort.
+- With it false (the default), the follower never ends the goal. In still
+  water the controller_server's progress checker does: ben's
+  `SimpleProgressChecker` (0.5 m in 10 s) throws `FailedToMakeProgress` and
+  the goal is aborted with `FAILED_TO_MAKE_PROGRESS` (105). When a current or
+  wind keeps moving the boat by more than that, the boat sits on the zero
+  command until the goal checker or a re-plan ends the goal (the 2026-10-22
+  case).
 
 ## Stall detection
 
@@ -33,6 +42,21 @@ displacement, which the current supplied, so nothing aborted. A progress
 checker only sees the pose; the follower knows the path and what it is
 commanding, so the check lives there (`StallMonitor`,
 `include/marine_nav_crabbing_path_follower/stall_monitor.hpp`).
+
+Stall detection is **off by default** (`stall.enabled` false) and stays off
+until design issue #122 (who decides a line is finished) is decided. With it
+off the monitor is held clear and nothing below applies. To turn it on, set it
+in the controller_server's parameters (`FollowPath` is the plugin name):
+
+```yaml
+controller_server:
+  ros__parameters:
+    FollowPath:
+      stall:
+        enabled: true
+```
+
+or live: `ros2 param set /controller_server FollowPath.stall.enabled true`.
 
 It is fed once per control cycle with the **distance to go**: the remaining arc
 length from the boat's projection on its current segment to the path end, plus
@@ -71,20 +95,19 @@ Details:
   distance at the last counted progress, the cursor and the plan size), then
   throws `nav2_core::FailedToMakeProgress` with the same text.
 - The verdict latches: it is thrown again on every cycle until a new goal or a
-  restart gap. The controller_server tolerates controller exceptions for
-  `failure_tolerance` seconds since the last valid command before it aborts,
-  so a single exception followed by a valid command would never abort.
+  restart gap. On Nav2 Jazzy the first throw already ends the goal (below), so
+  the latch is seen only by a same-goal retry that starts within
+  `stall.restart_gap_s` (the behavior tree's 5 s Wait is longer than the
+  default gap).
 
 ### What the behavior tree sees
 
-The controller_server aborts the FollowPath action. Its error code depends on
-the controller_server's `failure_tolerance` (nav2 jazzy):
-
-| `failure_tolerance` | Result |
-|---|---|
-| `0.0` | aborted at once, `FAILED_TO_MAKE_PROGRESS` (105) |
-| `> 0` (the project configs use `0.3`) | zero velocity is published while the exceptions persist; after `failure_tolerance` s, aborted with `PATIENCE_EXCEEDED` (104), "Controller patience exceeded" |
-| `-1` | never aborted: stall detection cannot end the goal |
+The controller_server aborts the FollowPath action at the first verdict with
+`FAILED_TO_MAKE_PROGRESS` (105), whatever its `failure_tolerance` is. On Nav2
+Jazzy (`nav2_controller` 1.3.14, `controller_server.cpp`) `failure_tolerance`
+applies to `NoValidControl` only; a `FailedToMakeProgress` from the controller
+ends the goal at once, with the verdict's text as one ERROR line. A trip of
+the controller_server's own progress checker gives the same result code.
 
 In `run_tasks.xml` the SurveyLine `RecoveryNode` treats any FollowPath failure
 alike: Wait 5 s, retry, up to 3 retries, then the line is recorded failed
@@ -93,16 +116,25 @@ default `stall.restart_gap_s`, so each retry starts with a clean monitor.
 
 ### Parameters
 
-All under `<plugin name>.` (for example `FollowPath.stall.enabled`). Doubles
-are declared with a `FloatingPointRange` descriptor and dynamic typing, so an
-integer YAML value is accepted and coerced. They are live (`ros2 param set`),
-validated by the follower's parameter callback, and not on the marine_control
-panel. A value the callback rejects at startup fails loudly at declare time,
-like the follower's other tunables.
+All under `<plugin name>.` (for example `FollowPath.stall.enabled`). The
+numbers are declared with a `FloatingPointRange` descriptor (the Range column)
+and dynamic typing, so an integer YAML value is accepted and coerced. They are
+live (`ros2 param set`) and not on the marine_control panel.
+
+- At startup, a double outside the Range fails at declare, and the
+  controller_server's configure fails. A value inside the Range that the
+  Validation column rejects (for example 0 where > 0 is needed), a NaN or a
+  non-numeric value is warned and the default kept.
+- Live, rclcpp rejects a double outside the Range and the follower's parameter
+  callback rejects what the Validation column does.
+- An integer value is checked against the lower bound only, at startup and
+  live: an integer above the Range is accepted (a known gap).
+- `stall.enabled` is declared as a bool: any other type fails at declare (the
+  controller_server's configure fails) or is rejected live.
 
 | Parameter | Default | Range | Validation | Meaning |
 |---|---|---|---|---|
-| `stall.enabled` | `true` | bool | bool | master switch (false clears the monitor) |
+| `stall.enabled` | `false` | bool | bool | master switch (false clears the monitor) |
 | `stall.progress_window_s` | `30.0` | [0, 3600] | > 0 | rule 1 window (s) |
 | `stall.min_progress_m` | `10.0` | [0, 1000] | > 0 | rule 1 required drop of the distance to go (m) |
 | `stall.zero_command_timeout_s` | `5.0` | [0, 600] | > 0 | rule 2 timeout (s) |
@@ -118,15 +150,22 @@ behavior tree's retry Wait (5 s).
 
 ### What a boat sees
 
+With `stall.enabled` true:
+
 - A boat that overshoots a line end, outside the goal tolerance, loses about
-  `stall.zero_command_timeout_s` plus `failure_tolerance`, then the tree's
-  Wait and retry. Each retry starts past the end again, so with the stock goal
-  checker the line ends up failed after the first attempt and 3 retries,
-  about 4 x 5 s of zero command plus 3 x 5 s of Wait (35-40 s), and the next
-  line starts. The end-gate goal checker (below) makes such an overshoot a
-  completed line instead.
+  `stall.zero_command_timeout_s`, then the tree's Wait and retry. Each retry
+  starts past the end again, so with the stock goal checker the line ends up
+  failed after the first attempt and 3 retries, about 4 x 5 s of zero command
+  plus 3 x 5 s of Wait (35-40 s), and the next line starts. The end-gate goal
+  checker (below) makes such an overshoot a completed line instead.
 - A boat that cannot make headway (pinned by current or wind, or blocked)
   aborts after `stall.progress_window_s`.
+
+With it false (the default), the same overshoot is ended as described under
+"End of the path": in still water by the progress checker, after each
+attempt's movement time allowance (10 s on ben), with the same Wait, retries
+and failed line; when a current keeps moving the boat, not until the goal
+checker or a re-plan ends the goal.
 
 ## EndGateGoalChecker
 
@@ -138,10 +177,12 @@ goal is reached when the boat is
   goal pose's yaw, and within `corridor_half_width` of the line's extension.
 
 A boat past the gate but farther than `corridor_half_width` from the line is
-not done (it is too far off the line for the end to count); the stall monitor
-then ends that goal. A goal orientation that is not a usable quaternion (all
-zero) disables the gate and leaves the radius. The checker is stateless, and
-`getTolerances()` reports `xy_goal_tolerance`.
+not done (it is too far off the line for the end to count); something else
+must end that goal: the stall monitor with `stall.enabled` true, otherwise
+the progress checker or a re-plan (see "End of the path"). A goal orientation
+that is not a usable quaternion (all zero) disables the gate and leaves the
+radius. The checker is stateless, and `getTolerances()` reports
+`xy_goal_tolerance`.
 
 The `nav2_core::GoalChecker` interface sees only the query pose, the goal pose
 and the velocity, never the path. So, by design:
@@ -160,8 +201,16 @@ and the velocity, never the path. So, by design:
 | `<checker id>.corridor_half_width` | `20.0` | [0, 1000] | gate half-width (m); 0 disables the gate |
 | `<checker id>.xy_goal_tolerance` | `5.0` | [0, 1000] | radius also accepted as reached (m); 0 disables it |
 
-Both are live and validated (finite, >= 0); an integer YAML value is coerced;
-a non-numeric startup value is warned and replaced by the default.
+Both are declared with a [0, 1000] `FloatingPointRange` descriptor and dynamic
+typing, so an integer YAML value is accepted and coerced.
+
+- At startup, a double outside [0, 1000] fails at declare, and the
+  controller_server's configure fails. A negative integer, a NaN or a
+  non-numeric value is warned and the default used.
+- Live, rclcpp rejects a double outside [0, 1000] and the checker's parameter
+  callback rejects a value that is not a finite number >= 0.
+- An integer is checked against the lower bound only, at startup and live:
+  an integer above 1000 is accepted (a known gap).
 
 ### Selecting it for survey lines only
 
@@ -172,9 +221,17 @@ README): `survey_line_goal_checker_id` for survey lines, and
 keeps the controller_server's only goal checker, so a configuration that lists
 one goal checker is unchanged.
 
-With two goal checkers loaded, the controller_server rejects an empty id
-(nav2 jazzy aborts the FollowPath goal: "Terminating action, invalid goal
-checker"), so set both ids:
+With two goal checkers loaded, the controller_server rejects an empty id. On
+Nav2 Jazzy:
+
+- on a new goal it logs the ERROR "FollowPath called with goal_checker name
+  ... which does not exist" and aborts the goal with `UNKNOWN` (100);
+- on a goal that preempts a running one (the survey FollowPath usually
+  preempts the transit's, see the comments in `run_tasks.xml`) it logs the
+  INFO "Terminating action, invalid goal checker ... requested." and aborts
+  with error code 0 (`NONE`).
+
+So set both ids:
 
 ```yaml
 bt_task_navigator:
@@ -208,5 +265,5 @@ unknown id aborts every FollowPath that uses it.
 `test_stall_monitor` (the monitor's rules), `test_end_gate` (gate geometry and
 the checker's parameters), and `test_crabbing_control` (the marine_control
 wiring, plus the real follower on a bare node: the 2026-10-22 scenario, the
-done latch, the avoiding pause, and the stall parameters), alongside the
-geometry tests.
+re-engagement past the end (`FollowerDoneTest`), the avoiding pause, and the
+stall parameters), alongside the geometry tests.
