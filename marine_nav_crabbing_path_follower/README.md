@@ -250,7 +250,12 @@ Nav2 Jazzy:
   (`NONE`). The controller_server does not stop there: the rejection returns
   before the new path reaches the controller, so its control loop keeps
   following the previous goal's path, whichever FollowPath sent it, with the
-  previous goal checker and no goal handle. That lasts until the boat reaches
+  previous goal checker and no goal handle. That holds while both goals name
+  the same controller, as both FollowPaths in `run_tasks.xml` do
+  (`{selected_controller}`, unless the `controller_selector` topic changed it
+  in between): the controller_server switches to the new goal's controller
+  before it checks the goal checker id, so a goal naming another controller
+  leaves that controller driving on whatever path it last received. That lasts until the boat reaches
   that path's end, the loop otherwise ends (the progress checker trips, for
   example), or a goal with a valid id preempts it. A cancel does not end it:
   with no goal handle the loop's cancel check always answers no
