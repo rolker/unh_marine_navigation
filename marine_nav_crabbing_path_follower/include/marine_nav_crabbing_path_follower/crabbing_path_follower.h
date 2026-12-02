@@ -258,6 +258,10 @@ protected:
   std::atomic<double> stall_restart_gap_s_{2.0};
   StallMonitor stall_monitor_;
   std::atomic<bool> avoiding_{false};
+  // stall_enabled_ as read once at the start of this cycle
+  // (computeVelocityCommands), so the pose work and checkStall of one cycle
+  // agree even if a SetParameters update lands mid-cycle.
+  bool cycle_stall_enabled_{false};
   // Set by computeVelocityCommandsImpl on every return path for checkStall:
   // the distance to go (path_geometry.hpp distanceToGo) and the boat's
   // position in the plan frame (valid only when cycle_have_pose_).

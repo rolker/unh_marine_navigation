@@ -485,6 +485,24 @@ public:
   int tolerance_calls = 0;
 };
 
+// A tf buffer that counts the lookups the follower's pose transform makes
+// (nav2_util::transformPoseInTargetFrame -> BufferInterface::transform calls
+// this overload once per transform).
+class CountingBuffer : public tf2_ros::Buffer
+{
+public:
+  using tf2_ros::Buffer::Buffer;
+  using tf2_ros::Buffer::lookupTransform;
+  geometry_msgs::msg::TransformStamped lookupTransform(
+    const std::string & target_frame, const std::string & source_frame,
+    const tf2::TimePoint & time, const tf2::Duration timeout) const override
+  {
+    ++lookups;
+    return tf2_ros::Buffer::lookupTransform(target_frame, source_frame, time, timeout);
+  }
+  mutable int lookups = 0;
+};
+
 // The follower with its protected cursor visible to the tests.
 class TestFollower : public marine_nav_crabbing_path_follower::CrabbingPathFollower
 {
@@ -529,7 +547,7 @@ protected:
   void SetUp() override
   {
     node_ = makeNode(parameters());
-    tf_ = std::make_shared<tf2_ros::Buffer>(node_->get_clock());
+    tf_ = std::make_shared<CountingBuffer>(node_->get_clock());
     geometry_msgs::msg::TransformStamped anchor;
     anchor.header.frame_id = "map";
     anchor.child_frame_id = "anchor";
@@ -578,8 +596,28 @@ protected:
     return "";
   }
 
+  // No plan yet, then a one-pose plan: a non-finite pose returns the zero
+  // command (no throw); with a line to follow the same pose throws.
+  void expectNonFinitePoseWithNoLineToFollowReturnsZero()
+  {
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    geometry_msgs::msg::TwistStamped cmd;
+    // No plan yet.
+    ASSERT_NO_THROW(cmd = step(nan, 5.0));
+    EXPECT_DOUBLE_EQ(cmd.twist.linear.x, 0.0);
+    EXPECT_DOUBLE_EQ(cmd.twist.angular.z, 0.0);
+    // A one-pose plan.
+    follower_.setPlan(line({{0.0, 0.0}}));
+    ASSERT_NO_THROW(cmd = step(nan, 5.0));
+    EXPECT_DOUBLE_EQ(cmd.twist.linear.x, 0.0);
+    EXPECT_DOUBLE_EQ(cmd.twist.angular.z, 0.0);
+    // With a line to follow the same pose throws.
+    follower_.setPlan(line({{0.0, 0.0}, {100.0, 0.0}}));
+    EXPECT_THROW(step(nan, 5.0), nav2_core::NoValidControl);
+  }
+
   rclcpp_lifecycle::LifecycleNode::SharedPtr node_;
-  std::shared_ptr<tf2_ros::Buffer> tf_;
+  std::shared_ptr<CountingBuffer> tf_;
   std::shared_ptr<FrameOnlyCostmap> costmap_;
   NeverReachedGoalChecker checker_;
   TestFollower follower_;
@@ -753,26 +791,47 @@ TEST_F(FollowerDoneTest, NonFinitePoseOnTheSentinelLeavesTheCursorThere)
   EXPECT_EQ(follower_.cursor(), 0);
 }
 
-// The stall wiring moved the pose transform above the early return (no plan,
-// or a one-pose plan). A non-finite pose there still returns the zero command,
-// as before the wiring; the NoValidControl throw applies only once there is a
-// line to follow.
+// On the early return (no plan, or a one-pose plan) a non-finite pose returns
+// the zero command, as before the stall wiring; the NoValidControl throw
+// applies only once there is a line to follow. With stall detection off the
+// early path does not transform the pose at all; with it on, it does (for the
+// stall monitor), and the outcome is the same.
 TEST_F(FollowerDoneTest, NonFinitePoseWithNoLineToFollowReturnsZero)
 {
-  const double nan = std::numeric_limits<double>::quiet_NaN();
-  geometry_msgs::msg::TwistStamped cmd;
-  // No plan yet.
-  ASSERT_NO_THROW(cmd = step(nan, 5.0));
-  EXPECT_DOUBLE_EQ(cmd.twist.linear.x, 0.0);
-  EXPECT_DOUBLE_EQ(cmd.twist.angular.z, 0.0);
-  // A one-pose plan.
+  expectNonFinitePoseWithNoLineToFollowReturnsZero();
+}
+
+TEST_F(FollowerStallTest, NonFinitePoseWithNoLineToFollowReturnsZero)
+{
+  expectNonFinitePoseWithNoLineToFollowReturnsZero();
+}
+
+// Stall detection off: the early path (no plan, or a one-pose plan) does no TF
+// lookup, as before the stall wiring, so it cannot log a TF ERROR or wait for
+// transform_tolerance; with a line to follow the pose is transformed once per
+// cycle.
+TEST_F(FollowerDoneTest, StallOffDoesNoTransformOnTheEarlyPath)
+{
+  const int before = tf_->lookups;
+  step(5.0, 5.0);  // no plan yet
   follower_.setPlan(line({{0.0, 0.0}}));
-  ASSERT_NO_THROW(cmd = step(nan, 5.0));
-  EXPECT_DOUBLE_EQ(cmd.twist.linear.x, 0.0);
-  EXPECT_DOUBLE_EQ(cmd.twist.angular.z, 0.0);
-  // With a line to follow the same pose throws.
+  step(5.0, 5.0);  // a one-pose plan
+  EXPECT_EQ(tf_->lookups, before);
   follower_.setPlan(line({{0.0, 0.0}, {100.0, 0.0}}));
-  EXPECT_THROW(step(nan, 5.0), nav2_core::NoValidControl);
+  EXPECT_GT(step(50.0, 0.0).twist.linear.x, 0.0);
+  EXPECT_EQ(tf_->lookups, before + 1);
+}
+
+// Stall detection on: the early path transforms the pose for the stall
+// monitor, still once per cycle.
+TEST_F(FollowerStallTest, StallOnTransformsOnTheEarlyPathOncePerCycle)
+{
+  const int before = tf_->lookups;
+  step(5.0, 5.0);  // no plan yet
+  EXPECT_EQ(tf_->lookups, before + 1);
+  follower_.setPlan(line({{0.0, 0.0}, {100.0, 0.0}}));
+  EXPECT_GT(step(50.0, 0.0).twist.linear.x, 0.0);
+  EXPECT_EQ(tf_->lookups, before + 2);
 }
 
 TEST_F(CrabbingControlTest, StallParamsAreDeclaredWithRangesAndAcceptIntegers)

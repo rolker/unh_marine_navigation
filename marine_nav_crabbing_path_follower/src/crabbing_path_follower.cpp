@@ -840,7 +840,8 @@ StallConfig CrabbingPathFollower::stallConfig() const
 void CrabbingPathFollower::checkStall(
   const geometry_msgs::msg::TwistStamped & cmd_vel, nav2_core::GoalChecker * goal_checker)
 {
-  const StallConfig config = stallConfig();
+  StallConfig config = stallConfig();
+  config.enabled = cycle_stall_enabled_;
   if (!config.enabled) {
     // Off: hold the monitor cleared, as StallMonitor::update would, without
     // querying the goal checker.
@@ -976,6 +977,9 @@ geometry_msgs::msg::TwistStamped CrabbingPathFollower::computeVelocityCommands(
   const geometry_msgs::msg::Twist & velocity,
   nav2_core::GoalChecker * goal_checker)
 {
+  // Read stall.enabled once per cycle: computeVelocityCommandsImpl (which skips
+  // the stall-only pose work when it is off) and checkStall use this value.
+  cycle_stall_enabled_ = stall_enabled_.load();
   geometry_msgs::msg::TwistStamped cmd_vel;
   try {
     cmd_vel = computeVelocityCommandsImpl(pose, velocity, goal_checker);
@@ -1023,30 +1027,36 @@ geometry_msgs::msg::TwistStamped CrabbingPathFollower::computeVelocityCommandsIm
   cycle_have_pose_ = false;
   cycle_distance_to_go_ = 0.0;
 
-  // The transform runs before the early return below so the stall monitor sees
-  // the position on a zero-command cycle too. On failure pose_in_plan stays at
-  // (0,0), which the scan below would take for the vehicle's position (a map
-  // origin past the end of the line reads as done), so a failed transform or a
-  // non-finite pose is never handed to the stall monitor or the scan.
+  // With stall detection on, the transform runs before the early return below
+  // so the stall monitor sees the position on a zero-command cycle too. With it
+  // off, the transform runs only after the early return, as before the stall
+  // wiring: the early path then does no TF lookup (no TF ERROR line, no wait of
+  // transform_tolerance). On failure pose_in_plan stays at (0,0), which the
+  // scan below would take for the vehicle's position (a map origin past the
+  // end of the line reads as done), so a failed transform or a non-finite pose
+  // is never handed to the stall monitor or the scan.
+  const bool stall_on = cycle_stall_enabled_;
   geometry_msgs::msg::PoseStamped pose_in_plan;
-  const bool have_transform = nav2_util::transformPoseInTargetFrame(
-    pose, pose_in_plan, *tf_,
-    costmap_ros_->getGlobalFrameID(),
-    transform_tolerance_);
-  const bool pose_ok = have_transform && isFinitePose(pose_in_plan.pose);
-  if (pose_ok) {
-    cycle_position_ = pose_in_plan.pose.position;
-    cycle_have_pose_ = true;
+  bool have_transform = false;
+  if (stall_on) {
+    have_transform = nav2_util::transformPoseInTargetFrame(
+      pose, pose_in_plan, *tf_,
+      costmap_ros_->getGlobalFrameID(),
+      transform_tolerance_);
+    if (have_transform && isFinitePose(pose_in_plan.pose)) {
+      cycle_position_ = pose_in_plan.pose.position;
+      cycle_have_pose_ = true;
+    }
   }
 
   // No plan yet (cursor -1) or nothing to traverse (fewer than two poses):
-  // zero command. The stall monitor's rule 2 ends a goal that sits here. A bad
-  // transform or a non-finite pose also returns the zero command here, as
-  // before the stall wiring: the throws below apply only once there is a line
-  // to follow.
+  // zero command. With stall.enabled, the stall monitor's rule 2 ends a goal
+  // that sits here. A bad transform or a non-finite pose also returns the zero
+  // command here, as before the stall wiring: the throws below apply only once
+  // there is a line to follow.
   if(current_segment_ < 0 || segment_count == 0)
   {
-    if (pose_ok) {
+    if (cycle_have_pose_) {
       cycle_distance_to_go_ =
         distanceToGo(global_plan_.poses, segment_count, pose_in_plan.pose.position);
     }
@@ -1079,7 +1089,13 @@ geometry_msgs::msg::TwistStamped CrabbingPathFollower::computeVelocityCommandsIm
 
   RCLCPP_DEBUG_STREAM(logger_, "CrabbingPathFollower: target_speed: " << target_speed << " desired_speed_: " << desired_speed_snapshot << " speed_limit_: " << speed_limit_ << " speed_limit_is_percentage_: " << speed_limit_is_percentage_);
 
-  // The transform itself ran above, before the early return.
+  // With stall detection on the transform ran above, before the early return.
+  if (!stall_on) {
+    have_transform = nav2_util::transformPoseInTargetFrame(
+      pose, pose_in_plan, *tf_,
+      costmap_ros_->getGlobalFrameID(),
+      transform_tolerance_);
+  }
   if (!have_transform) {
     throw nav2_core::ControllerTFError(
             "CrabbingPathFollower: could not transform the vehicle pose from " +
@@ -1184,8 +1200,10 @@ geometry_msgs::msg::TwistStamped CrabbingPathFollower::computeVelocityCommandsIm
               " plan poses that its distance overflows (NaN/Inf)");
     }
     current_segment_ = scan.segment;
-    cycle_distance_to_go_ =
-      distanceToGo(global_plan_.poses, current_segment_, pose_in_plan.pose.position);
+    if (stall_on) {
+      cycle_distance_to_go_ =
+        distanceToGo(global_plan_.poses, current_segment_, pose_in_plan.pose.position);
+    }
     if (scan.done) {
       // Past the end of the last segment and the goal checker has not ended
       // the goal: zero command, every cycle, until the goal checker or a
