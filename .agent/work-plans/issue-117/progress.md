@@ -1515,8 +1515,106 @@ Part 4 (merge `108a47f` of field `570a3c1` with `cd87de8`, `c47995e`; follow-ups
 - **Cross-model**: Codex failed (usage limit). Gemini ran: its must-fixes are the settled parameter-callback items or teardown/startup-consistency points outside policy; nothing new of substance.
 
 ### Findings
-- [ ] (must-fix) The test's `default_task_navigator_bt_xml` override does not skip the ament index lookup: an override is not a declared parameter, so `getDefaultBTFilepath`'s `!has_parameter` branch still calls `get_package_share_directory`, which throws in a `colcon test` whose environment does not hold this package's own install prefix (colcon sets up dependencies only); declare it on the node before `on_configure` (or `automatically_declare_parameters_from_overrides(true)`) so the comment is true — `marine_nav_bt_task_navigator/test/test_task_navigator_params.cpp:35-37`
-- [ ] (suggestion) Preempt path in both READMEs is incomplete: Jazzy also logs the ERROR "FollowPath called with goal_checker name …" (`findGoalCheckerId`, `controller_server.cpp:405-408`) before the INFO, and after `terminate_current()` `updateGlobalPath` returns without `setPlannerPath`, so `computeControl` keeps driving the previous (transit) path with no goal handle until it ends (`:540-547`, `:733-747`); say so, since "aborted" reads as stopped — `marine_nav_crabbing_path_follower/README.md` "Selecting it for survey lines only", `marine_nav_bt_task_navigator/README.md` "Goal checker selection"
-- [ ] (suggestion) `survey_line_goal_checker_id` is navigator-wide, so it applies to every SurveyLine including multi-pose TrackLines and coverage lines; the "use it for straight (two-pose) lines" advice cannot be followed per line — say so, and state that an identity goal orientation on a westward line counts as reached at once — `marine_nav_crabbing_path_follower/README.md` EndGateGoalChecker section
-- [ ] (suggestion) "transits and gotos" leaves out the Hover approach, which also runs `GotoPose → NavigateThroughWaypoints` and so uses `transit_goal_checker_id` — `marine_nav_bt_task_navigator/README.md` table, `task_navigator.cpp:41`
-- [ ] (suggestion) A non-string YAML value for either id makes `as_string()` throw and fails the navigator's configure (as the existing parameters do); low, only for a configured vessel — `marine_nav_bt_task_navigator/src/task_navigator.cpp:51-58`
+- [x] (must-fix) The test's `default_task_navigator_bt_xml` override does not skip the ament index lookup: an override is not a declared parameter, so `getDefaultBTFilepath`'s `!has_parameter` branch still calls `get_package_share_directory`, which throws in a `colcon test` whose environment does not hold this package's own install prefix (colcon sets up dependencies only); declare it on the node before `on_configure` (or `automatically_declare_parameters_from_overrides(true)`) so the comment is true — `marine_nav_bt_task_navigator/test/test_task_navigator_params.cpp:35-37`
+- [x] (suggestion) Preempt path in both READMEs is incomplete: Jazzy also logs the ERROR "FollowPath called with goal_checker name …" (`findGoalCheckerId`, `controller_server.cpp:405-408`) before the INFO, and after `terminate_current()` `updateGlobalPath` returns without `setPlannerPath`, so `computeControl` keeps driving the previous (transit) path with no goal handle until it ends (`:540-547`, `:733-747`); say so, since "aborted" reads as stopped — `marine_nav_crabbing_path_follower/README.md` "Selecting it for survey lines only", `marine_nav_bt_task_navigator/README.md` "Goal checker selection"
+- [x] (suggestion) `survey_line_goal_checker_id` is navigator-wide, so it applies to every SurveyLine including multi-pose TrackLines and coverage lines; the "use it for straight (two-pose) lines" advice cannot be followed per line — say so, and state that an identity goal orientation on a westward line counts as reached at once — `marine_nav_crabbing_path_follower/README.md` EndGateGoalChecker section
+- [x] (suggestion) "transits and gotos" leaves out the Hover approach, which also runs `GotoPose → NavigateThroughWaypoints` and so uses `transit_goal_checker_id` — `marine_nav_bt_task_navigator/README.md` table, `task_navigator.cpp:41`
+- [x] (suggestion) A non-string YAML value for either id makes `as_string()` throw and fails the navigator's configure (as the existing parameters do); low, only for a configured vessel — `marine_nav_bt_task_navigator/src/task_navigator.cpp:51-58` (deferred: not fixed, same as the existing parameters; added to the proposed parameter-handling issue (host decision))
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-02 15:16 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**Branch**: feature/issue-117 at `518aa34`
+**Addressed**: Local Review (Pre-Push) at `252aaa2` (2026-12-02 15:14 -05:00)
+**Commits**: `7530265`, `e15519f`, `9766fe6`, `518aa34`
+
+Part 4 of #117, round 1 fixes. Host decisions applied as given: the must-fix fixed, the three README suggestions taken (one commit per README, plus the `task_navigator.cpp` comment on its own), the non-string-id suggestion not fixed and added to the proposed parameter-handling issue. No rebase or amend; the merge commit `108a47f` and its field parent are unchanged.
+
+### Actions
+- [x] (must-fix) The configure gtest now declares `default_task_navigator_bt_xml` on the node before `on_configure` (`test_task_navigator_params.cpp:42`), so our `getDefaultBTFilepath`'s `!has_parameter` branch (`task_navigator.cpp:105-112`) is skipped and `get_package_share_directory` is never called; the comment says why (an override alone is not a declared parameter). Declaring was the smaller change: Jazzy's `BehaviorTreeNavigator::on_configure` calls `getDefaultBTFilepath(parent_node)` before anything else touches the node (`nav2_core/behavior_tree_navigator.hpp:202` on `origin/jazzy`), and `automatically_declare_parameters_from_overrides` would also declare the two id overrides, which `declare_parameter_if_not_declared` copes with but which would change what the test exercises. — `7530265`
+- [x] (suggestion) Preempt path in both READMEs, checked against Nav2 `origin/jazzy` (`nav2_controller` 1.3.14): a preempting goal with an invalid id logs `findGoalCheckerId`'s ERROR (`controller_server.cpp:405-408`), then the INFO and `terminate_current()` (`:743-747`), which aborts the new goal with a default result (error code 0) and resets the handle (`simple_action_server.hpp:579-596`). `updateGlobalPath` returns before `setPlannerPath` (`:767`), so the loop (`:534-541`) keeps the previous path and previous goal checker with no goal handle; it ends at that path's end ("Reached the goal!" `:537`, `succeeded_current` a no-op), on an exception caught at `:551-614`, or when a valid goal preempts. Each cycle logs "Checking for cancel but current goal is not available" (`simple_action_server.hpp:459`, from `controller_server.cpp:512`) and "Trying to publish feedback when the current goal handle is not active" (`simple_action_server.hpp:520`, from `controller_server.cpp:718`). A retry while that loop runs is a preempt again, since `handle_goal` queues it while `is_running()` (`simple_action_server.hpp:205`). — follower README `e15519f` (`README.md:239-251`), navigator README `9766fe6` (`README.md:41-48`)
+- [x] (suggestion) Survey line id is navigator-wide: the follower README now says the end gate is usable only where every survey line is straight, because `survey_line_goal_checker_id` applies to every `SurveyLine` (`run_tasks.xml:585` via `TransitAndSurveyLine`, reached from `SurveyLineTask` `:519` on its own, in `SurveyLineSetTask` `:493`, and as a `survey_area` sub-task `:312`, sonar coverage lines included `:362`); and that an identity orientation on a westward line is reached at once (along-track offset > 0, cross-track ≈ 0: `end_gate.hpp:52-57`). — `e15519f` (`README.md:194-205`)
+- [x] (suggestion) "transits and gotos" → every `NavigateThroughWaypoints` (FollowPath `run_tasks.xml:188`): the survey-line lead-in (`:580`), `GotoTask` (`:63`) and `HoverTask`'s approach (`:108`), both through `GotoPose` (`:32-34`). — follower README `e15519f` (`README.md:227-229`), navigator README table `9766fe6` (`README.md:23-24`), comment `task_navigator.cpp:40-44` `518aa34`
+- [x] (suggestion) A non-string YAML value for either id makes `as_string()` throw and fails configure — `task_navigator.cpp:52-59` (deferred: not fixed, same as the existing parameters; added to proposed issue 1 below, host decision)
+
+### Commits (for the pull request body)
+
+| Commit | What |
+|---|---|
+| `108a47f` | Merge of field `570a3c1` (with `cd87de8`, `c47995e`) from `git@gitcloud:field/unh_marine_navigation.git` branch `jazzy`. `--no-ff`, no conflicts (git auto-merged the follower's `CMakeLists.txt`, which now lists both `stall_monitor.cpp` and `end_gate_goal_checker.cpp` and both tests) |
+| `8daa96e` | docs(crabbing_path_follower): README matches the merged code and Nav2 Jazzy |
+| `b21509c` | docs(bt_task_navigator): README matches the merged code and Nav2 Jazzy |
+| `c1869ed` | docs(avoidance_controller): the stall pause applies only with stall.enabled |
+| `4514975` | test(bt_task_navigator): the goal checker ids reach both FollowPath nodes (pytest) |
+| `ee85ac2` | test(bt_task_navigator): configure puts the goal checker ids on the blackboard (gtest) |
+| `7530265` | test(bt_task_navigator): declare the BT XML parameter so configure skips the ament index |
+| `e15519f` | docs(crabbing_path_follower): end gate README covers the preempt path and the navigator-wide id |
+| `9766fe6` | docs(bt_task_navigator): README covers the preempt path and what each goal checker id selects |
+| `518aa34` | docs(bt_task_navigator): the transit goal checker id also covers a hover's approach (comment only) |
+
+Merge guards (unchanged from the implementation entry): `HEAD^1` of `108a47f` = `5d7b620`, `HEAD^2` = `570a3c16f8ef269975b7678bf78801b0a8b5094c`; `cd87de8` and `c47995e` are ancestors; no conflict markers.
+
+### Checked here (Rolling-only machine; Nav2 does not build)
+
+- The six `EndGate.*` cases of `test_end_gate.cpp` (with `end_gate.hpp`, copied into a scratch file, g++ `-std=c++17 -Wall -Wextra -D_GLIBCXX_ASSERTIONS`, `-lgtest`): 6 passed, no warnings.
+- The four stand-alone tests, built the same way: `test_stall_monitor` 24 passed, `test_cursor_scan` 24, `test_path_geometry` 23, `test_plan_cursor` 10.
+- `python3 -m pytest marine_nav_bt_task_navigator/test/test_run_tasks_goal_checker_ports.py`: 5 passed. `ament_flake8` and `ament_pep257` (Rolling): no problems.
+- `ament_uncrustify` on `test_task_navigator_params.cpp`: no problems. On `task_navigator.cpp` it reports only divergences that predate this part (none in the comment hunk).
+- `git diff --check` on each new commit: clean. No pre-commit hook is installed in this clone, so the commits ran none.
+- **Not compiled:**
+  - `end_gate_goal_checker.cpp` and the five `EndGateCheckerTest.*` cases;
+  - `task_navigator.cpp` (with `c47995e`, and the comment change);
+  - `test_task_navigator_params.cpp` against real Nav2, including the new `declare_parameter` line (not re-run even under the stub this round);
+  - both new CMake blocks (not even configured: `find_package(nav2_core)` fails here).
+
+### For the Jazzy agent: build and run (baseline `56898c6`, part 3's merge; lint compared with the baseline, not required clean)
+
+1. Build `marine_nav_crabbing_path_follower` and `marine_nav_bt_task_navigator` (and what they need) with a named job count (`--parallel-workers 4`). Report any new warning against the baseline.
+2. `test_end_gate`: all 11 cases pass: 6 `EndGate.*` and 5 `EndGateCheckerTest.*` (`DefaultsAndGoalYawGiveTheGate`, `DegenerateGoalOrientationLeavesOnlyTheRadius`, `IntegerYamlValuesAreAccepted`, `InvalidStartupValueFallsBackToTheDefault`, `LiveUpdatesAreValidated`).
+3. `test_run_tasks_goal_checker_ports` (5 pytest cases) and `test_task_navigator_params` pass: `TaskNavigatorParamsTest.UnsetIdsAreEmptyOnTheNodeAndTheBlackboard`, `BothIdsReachTheBlackboard` and `OneIdSetStillConfigures`. The gtest declares `default_task_navigator_bt_xml` itself, so it must pass under `colcon test` without the package's own install prefix on the ament index; its log shows "TaskNavigator: Default BT XML file: unused.xml". If the gtest cannot be built or run, report why and do the bring-up line in item 6 instead.
+4. `test_crabbing_control`, `test_stall_monitor`, `test_cursor_scan`, `test_path_geometry`, `test_plan_cursor`, `test_avoidance_control`: pass as at the baseline (nothing in them changed).
+5. Whole project test set against the baseline: only lint cases fail. The new `.py` and `.cpp` add only the copyright and cpplint copyright cases the package already fails.
+6. Bring-up with ben's configuration (one goal checker, ids unset):
+   - the controller_server's one-time WARN "No goal checker was specified … will use only plugin loaded general_goal_checker" appears as before;
+   - a FollowPath goal runs;
+   - the navigator logs "TaskNavigator: goal checkers: transit '', survey line ''".
+7. Plugin load: `marine_nav_crabbing_path_follower::EndGateGoalChecker` loads by name (pluginlib lists it, or a controller_server started with it as a goal checker logs "EndGateGoalChecker <id>: corridor_half_width 20.0 m, xy_goal_tolerance 5.0 m").
+8. `grep`: no configuration in the repository sets `goal_checker_plugins`, the two ids or `stall.enabled: true` (test fixtures excepted). `cd87de8`, `c47995e`, `570a3c1` are ancestors of the head.
+9. Merge with a merge commit (not squash). Afterwards the three are ancestors of `jazzy`.
+
+### Behaviour
+
+- **A vessel that does not configure the end gate (ben, vrx, every vessel today): no change.**
+  - `EndGateGoalChecker` is instantiated only when listed in the controller_server's `goal_checker_plugins`. Nothing lists it, and ben_project11 and vrx_project11 list only `general_goal_checker`.
+  - The two navigator ids default to `""`. Every FollowPath goal gets the `""` the tree passed as a literal before (review `3b484e0` traced every SubTree on the path; the pytest pins it).
+  - Observable differences: two declared parameters, `run_tasks.transit_goal_checker_id` and `run_tasks.survey_line_goal_checker_id`, and one INFO line at configure.
+  - Stall detection stays off (part 3).
+  - This round changes only a test, two READMEs and a comment: no behaviour change.
+- **A vessel that configures the end gate:**
+  - It lists the checker in `goal_checker_plugins` (for example `["general_goal_checker", "end_gate_goal_checker"]` with `plugin: marine_nav_crabbing_path_follower::EndGateGoalChecker`) and sets both navigator ids, spelled exactly as in that list (`transit_goal_checker_id: general_goal_checker`, `survey_line_goal_checker_id: end_gate_goal_checker`).
+  - Survey lines then end when the boat is within `xy_goal_tolerance` (5 m) of the end, or on or past the perpendicular through the end pose within `corridor_half_width` (20 m) of the line's extension. An overshoot completes the line instead of leaving it to the progress checker or (stall on) rule 2.
+  - Everything that runs `NavigateThroughWaypoints` (the survey-line lead-in, gotos, a hover's approach) keeps `SimpleGoalChecker`.
+  - Preconditions: the goal pose's yaw must point along the line (an identity orientation gives an east-pointing gate, and a westward line is then reached at once), and only straight two-pose lines are safe (an earlier leg of a multi-leg pattern can cross the corridor beyond the gate). The survey line id applies to every survey line the navigator runs, so the vessel's survey lines must all be straight; it cannot be chosen per line.
+  - With two checkers loaded, an empty or misspelt id aborts the FollowPath: `UNKNOWN` (100) on a new goal. On a preempting goal, error code 0 after the ERROR and the INFO, and the controller_server keeps following the previous (usually transit) path with no goal handle until that path ends, the loop otherwise ends, or a valid goal preempts it; the boat does not stop at the rejection.
+  - No vessel selects it until #122 is decided.
+
+### Proposed issues (none opened; the owner approves each)
+
+1. **Add to the pending parameter-handling (parameter-callback) issue draft**:
+   - (a) `EndGateGoalChecker`'s parameter callback (`end_gate_goal_checker.cpp:98-126`): a `SetParametersAtomically` request rejected on its second parameter leaves the first applied, because the callback stores as it walks.
+   - (b) An integer value skips the descriptor's 1000 upper bound, at startup (`:88`) and live (`:112`), since rclcpp range-checks only doubles against a `floating_point_range`.
+   - (c) `TaskNavigator`: a non-string YAML value for `run_tasks.transit_goal_checker_id` or `run_tasks.survey_line_goal_checker_id` makes `as_string()` throw and fails the navigator's configure (`task_navigator.cpp:52-59`), as the existing string and bool parameters there already do (`:20-29`).
+
+   None matters until a vessel configures the checker or sets the ids.
+2. No other new issue. The README's "known gap" lines point at item (b) for both classes.
+
+### Comment for #122 (text only; the owner approves before posting)
+
+> The end-gate goal checker from the 2026-10-22 field work is now on `jazzy` (part 4 of #117) as one answer to "who decides a line is finished": `marine_nav_crabbing_path_follower::EndGateGoalChecker` accepts a survey line as finished when the boat is within a radius of the end or has crossed the perpendicular through the end pose inside a corridor around the line, so an overshoot completes the line. It stays off unless configured: a controller_server must list it in `goal_checker_plugins` and the navigator must set `run_tasks.survey_line_goal_checker_id` (and `transit_goal_checker_id`); no vessel does. It assumes the end pose's yaw points along the line and suits straight two-pose lines only; since the survey line id applies to every survey line the navigator runs, that means a vessel whose survey lines are all straight. Whether to select it, and how it fits with stall detection (also off), is left to this issue.
+
+### For the owner
+
+- Nothing differed from the host's decisions. The must-fix used an explicit declare rather than `automatically_declare_parameters_from_overrides`, the smaller change (reason under Actions).
+- New commits only; no rebase or amend this round.
