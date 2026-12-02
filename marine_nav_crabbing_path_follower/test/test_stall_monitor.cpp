@@ -204,6 +204,33 @@ TEST(StallMonitor, AvoidancePausesRatherThanRestartsTheTimers)
   EXPECT_EQ(run(m, c, t, 3.0, to_go, 0.0, 0.0).rule, StallRule::kZeroCommand);
 }
 
+TEST(StallMonitor, ACommandDuringAnAvoidanceHoldClearsTheZeroCommandTime)
+{
+  StallMonitor m;
+  StallConfig c;
+  double t = 0.0;
+  double to_go = 100.0;
+  m.update(cycle(t, to_go, 1.0), c);
+  // 4.8 s of zero command, then a 10 s hold in which the controller commands
+  // speed: the zero-command time from before the hold is stale, so 1 s of
+  // zero command after the hold is not 5 s of it.
+  EXPECT_FALSE(run(m, c, t, 4.8, to_go, 0.0, 0.0).stalled());
+  EXPECT_FALSE(run(m, c, t, 10.0, to_go, 0.0, 1.0, false, true).stalled());
+  EXPECT_FALSE(run(m, c, t, 1.0, to_go, 0.0, 0.0).stalled());
+}
+
+TEST(StallMonitor, ACommandWhileAtTheGoalClearsTheZeroCommandTime)
+{
+  StallMonitor m;
+  StallConfig c;
+  double t = 0.0;
+  double to_go = 100.0;
+  m.update(cycle(t, to_go, 1.0), c);
+  EXPECT_FALSE(run(m, c, t, 4.8, to_go, 0.0, 0.0).stalled());
+  EXPECT_FALSE(run(m, c, t, 10.0, to_go, 0.0, 1.0, true).stalled());
+  EXPECT_FALSE(run(m, c, t, 1.0, to_go, 0.0, 0.0).stalled());
+}
+
 TEST(StallMonitor, FlickeringHoldsCannotDodgeTheCap)
 {
   StallMonitor m;

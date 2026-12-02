@@ -153,6 +153,12 @@ StallVerdict StallMonitor::update(const StallInput & input, const StallConfig & 
     }
   }
 
+  // A command clears rule 2's zero-command time even during a hold below, so
+  // time from before a hold in which the controller was trying is not stale.
+  if (input.command_speed > config.min_command_speed) {
+    zero_command_s_ = 0.0;
+  }
+
   // Rule 3: an avoidance hold pauses rules 1 and 2, up to its cap.
   if (input.avoiding) {
     hold_s_ += dt;
