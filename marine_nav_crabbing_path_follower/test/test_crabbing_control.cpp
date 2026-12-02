@@ -435,11 +435,13 @@ TEST_F(CrabbingControlChannelTest, TurnSpeedMinFactorAboveOneIsRejected)
   EXPECT_LE(paramValue("turn_speed_min_factor"), 1.0);
   EXPECT_DOUBLE_EQ(paramValue("turn_speed_min_factor"), 0.7);
 }
+
 // ---------------------------------------------------------------------------
-// The done latch, through the real CrabbingPathFollower (configure + activate
-// + setPlan + computeVelocityCommands) on a bare LifecycleNode. The costmap
-// stand-in only supplies the global frame id; the tf buffer holds one static
-// transform so the "map" frame exists.
+// Stall detection and the done latch, through the real CrabbingPathFollower
+// (configure + activate + setPlan + computeVelocityCommands) on a bare
+// LifecycleNode. The costmap stand-in only supplies the global frame id; the
+// tf buffer holds one static transform so the "map" frame exists. The node's
+// clock is wall time, so the stall timeouts are set short.
 // ---------------------------------------------------------------------------
 
 namespace
@@ -505,12 +507,16 @@ nav_msgs::msg::Path line(std::vector<std::pair<double, double>> points)
 
 }  // namespace
 
+// The follower with the declared stall.* defaults (no parameter overrides).
 class FollowerDoneTest : public CrabbingControlTest
 {
 protected:
+  // The parameter overrides the follower is configured with.
+  virtual std::vector<rclcpp::Parameter> parameters() const {return {};}
+
   void SetUp() override
   {
-    node_ = makeNode();
+    node_ = makeNode(parameters());
     tf_ = std::make_shared<tf2_ros::Buffer>(node_->get_clock());
     geometry_msgs::msg::TransformStamped anchor;
     anchor.header.frame_id = "map";
@@ -543,12 +549,125 @@ protected:
     return follower_.computeVelocityCommands(pose, geometry_msgs::msg::Twist(), &checker_);
   }
 
+  // Step at (x, y) until FailedToMakeProgress or `seconds` of wall time.
+  // Returns the exception text, or "" if none was thrown.
+  std::string stepUntilStall(double x, double y, double seconds, double dy_per_step = 0.0)
+  {
+    const auto deadline = std::chrono::steady_clock::now() +
+      std::chrono::duration<double>(seconds);
+    while (std::chrono::steady_clock::now() < deadline) {
+      try {
+        step(x, y);
+      } catch (const nav2_core::FailedToMakeProgress & e) {
+        return e.what();
+      }
+      y += dy_per_step;
+    }
+    return "";
+  }
+
   rclcpp_lifecycle::LifecycleNode::SharedPtr node_;
   std::shared_ptr<tf2_ros::Buffer> tf_;
   std::shared_ptr<FrameOnlyCostmap> costmap_;
   NeverReachedGoalChecker checker_;
   TestFollower follower_;
 };
+
+// The follower with the stall timeouts set short (the node's clock is wall
+// time).
+class FollowerStallTest : public FollowerDoneTest
+{
+protected:
+  std::vector<rclcpp::Parameter> parameters() const override
+  {
+    return {
+      rclcpp::Parameter("FollowPath.stall.zero_command_timeout_s", 0.5),
+      rclcpp::Parameter("FollowPath.stall.progress_window_s", 1.0),
+      rclcpp::Parameter("FollowPath.stall.restart_gap_s", 0.5),
+    };
+  }
+};
+
+// The 2026-10-22 demo failure: a 2-pose line, the boat past the end and 100 m
+// to the side, the goal checker not satisfied. The follower commands zero, and
+// the stall monitor turns that into FailedToMakeProgress after the timeout.
+TEST_F(FollowerStallTest, PastTheEndAndOffToTheSideFailsAfterTheZeroCommandTimeout)
+{
+  follower_.setPlan(line({{0.0, 0.0}, {100.0, 0.0}}));
+  const auto start = std::chrono::steady_clock::now();
+  // Before the timeout: zero commands, no exception.
+  for (int i = 0; i < 5; ++i) {
+    const auto cmd = step(150.0, 100.0);
+    EXPECT_DOUBLE_EQ(cmd.twist.linear.x, 0.0);
+    EXPECT_DOUBLE_EQ(cmd.twist.angular.z, 0.0);
+  }
+  const std::string what = stepUntilStall(150.0, 100.0, 3.0);
+  const double elapsed = std::chrono::duration<double>(
+    std::chrono::steady_clock::now() - start).count();
+  ASSERT_FALSE(what.empty()) << "no FailedToMakeProgress within 3 s";
+  EXPECT_GE(elapsed, 0.5);
+  EXPECT_NE(what.find("rule 2"), std::string::npos) << what;
+  EXPECT_NE(what.find("window 1.0 s"), std::string::npos) << what;
+  EXPECT_NE(what.find("best"), std::string::npos) << what;
+  EXPECT_NE(what.find("current"), std::string::npos) << what;
+  EXPECT_NE(what.find("cursor segment 1 of 1"), std::string::npos) << what;
+  EXPECT_NE(what.find("2 plan poses"), std::string::npos) << what;
+  // Latched: thrown again on the next cycle (the controller_server aborts only
+  // after failure_tolerance of exceptions).
+  EXPECT_THROW(step(150.0, 100.0), nav2_core::FailedToMakeProgress);
+  // The follower never asked the stateful goal checker.
+  EXPECT_EQ(checker_.reached_calls, 0);
+}
+
+TEST_F(FollowerStallTest, ANewGoalClearsTheVerdictAndASameGoalReissueDoesNot)
+{
+  follower_.setPlan(line({{0.0, 0.0}, {100.0, 0.0}}));
+  ASSERT_FALSE(stepUntilStall(150.0, 100.0, 3.0).empty());
+  // The avoidance decorator's same-goal re-issue keeps the verdict.
+  follower_.setPlan(line({{0.0, 0.0}, {50.0, 0.0}, {100.0, 0.0}}));
+  EXPECT_THROW(step(150.0, 100.0), nav2_core::FailedToMakeProgress);
+  // A genuinely new line starts clean.
+  follower_.setPlan(line({{0.0, 200.0}, {100.0, 200.0}}));
+  EXPECT_NO_THROW(step(10.0, 200.0));
+}
+
+TEST_F(FollowerStallTest, AGapBetweenCyclesRestartsTheMonitor)
+{
+  // The behavior tree retries the same goal after a 5 s Wait: the gap
+  // (restart_gap_s, 0.5 s here) clears the latched verdict.
+  follower_.setPlan(line({{0.0, 0.0}, {100.0, 0.0}}));
+  ASSERT_FALSE(stepUntilStall(150.0, 100.0, 3.0).empty());
+  rclcpp::sleep_for(milliseconds(700));
+  follower_.setPlan(line({{0.0, 0.0}, {100.0, 0.0}}));
+  EXPECT_NO_THROW(step(150.0, 100.0));
+}
+
+TEST_F(FollowerStallTest, SidewaysDriftNextToTheLineTripsRule1)
+{
+  // Commanding speed but drifting away from the line, abeam of its middle: the
+  // distance to go grows, so rule 1 fires at the progress window.
+  follower_.setPlan(line({{0.0, 0.0}, {200.0, 0.0}}));
+  const std::string what = stepUntilStall(100.0, 5.0, 4.0, 0.3);
+  ASSERT_FALSE(what.empty());
+  EXPECT_NE(what.find("rule 1"), std::string::npos) << what;
+}
+
+TEST_F(FollowerStallTest, AvoidingPausesTheRules)
+{
+  follower_.setPlan(line({{0.0, 0.0}, {100.0, 0.0}}));
+  follower_.setAvoiding(true);
+  EXPECT_TRUE(stepUntilStall(150.0, 100.0, 1.5).empty());
+  follower_.setAvoiding(false);
+  EXPECT_FALSE(stepUntilStall(150.0, 100.0, 3.0).empty());
+}
+
+TEST_F(FollowerStallTest, DisabledNeverThrows)
+{
+  ASSERT_TRUE(node_->set_parameter(rclcpp::Parameter("FollowPath.stall.enabled", false))
+    .successful);
+  follower_.setPlan(line({{0.0, 0.0}, {100.0, 0.0}}));
+  EXPECT_TRUE(stepUntilStall(150.0, 100.0, 1.5).empty());
+}
 
 // Fix A: the done sentinel is not a latch. Past the end the follower commands
 // zero; once the boat drifts back alongside the line it re-engages.
@@ -590,4 +709,69 @@ TEST_F(FollowerDoneTest, NonFinitePoseOnTheSentinelLeavesTheCursorThere)
   EXPECT_EQ(follower_.cursor(), 1);  // still the sentinel, not stepped back
   EXPECT_GT(step(90.0, 5.0).twist.linear.x, 0.0);
   EXPECT_EQ(follower_.cursor(), 0);
+}
+
+// The stall wiring moved the pose transform above the early return (no plan,
+// or a one-pose plan). A non-finite pose there still returns the zero command,
+// as before the wiring; the NoValidControl throw applies only once there is a
+// line to follow.
+TEST_F(FollowerDoneTest, NonFinitePoseWithNoLineToFollowReturnsZero)
+{
+  const double nan = std::numeric_limits<double>::quiet_NaN();
+  geometry_msgs::msg::TwistStamped cmd;
+  // No plan yet.
+  ASSERT_NO_THROW(cmd = step(nan, 5.0));
+  EXPECT_DOUBLE_EQ(cmd.twist.linear.x, 0.0);
+  EXPECT_DOUBLE_EQ(cmd.twist.angular.z, 0.0);
+  // A one-pose plan.
+  follower_.setPlan(line({{0.0, 0.0}}));
+  ASSERT_NO_THROW(cmd = step(nan, 5.0));
+  EXPECT_DOUBLE_EQ(cmd.twist.linear.x, 0.0);
+  EXPECT_DOUBLE_EQ(cmd.twist.angular.z, 0.0);
+  // With a line to follow the same pose throws.
+  follower_.setPlan(line({{0.0, 0.0}, {100.0, 0.0}}));
+  EXPECT_THROW(step(nan, 5.0), nav2_core::NoValidControl);
+}
+
+TEST_F(CrabbingControlTest, StallParamsAreDeclaredWithRangesAndAcceptIntegers)
+{
+  auto node = makeNode({rclcpp::Parameter("FollowPath.stall.progress_window_s", int64_t{45})});
+  marine_nav_crabbing_path_follower::declareCrabbingStallParams(node, kName);
+  EXPECT_TRUE(node->get_parameter("FollowPath.stall.enabled").as_bool());
+  EXPECT_EQ(node->get_parameter("FollowPath.stall.progress_window_s").as_int(), 45);
+  EXPECT_DOUBLE_EQ(node->get_parameter("FollowPath.stall.min_progress_m").as_double(), 10.0);
+  EXPECT_DOUBLE_EQ(
+    node->get_parameter("FollowPath.stall.zero_command_timeout_s").as_double(), 5.0);
+  EXPECT_DOUBLE_EQ(node->get_parameter("FollowPath.stall.min_command_speed").as_double(), 0.05);
+  EXPECT_DOUBLE_EQ(node->get_parameter("FollowPath.stall.max_avoid_hold_s").as_double(), 120.0);
+  EXPECT_DOUBLE_EQ(node->get_parameter("FollowPath.stall.at_goal_timeout_s").as_double(), 30.0);
+  EXPECT_DOUBLE_EQ(node->get_parameter("FollowPath.stall.restart_gap_s").as_double(), 2.0);
+  const auto desc = node->describe_parameter("FollowPath.stall.max_avoid_hold_s");
+  ASSERT_EQ(desc.floating_point_range.size(), 1u);
+  EXPECT_DOUBLE_EQ(desc.floating_point_range[0].to_value, 3600.0);
+}
+
+TEST_F(FollowerStallTest, StallParamsAreLiveAndValidated)
+{
+  EXPECT_TRUE(
+    node_->set_parameter(rclcpp::Parameter("FollowPath.stall.zero_command_timeout_s", 3))
+    .successful);
+  EXPECT_FALSE(
+    node_->set_parameter(rclcpp::Parameter("FollowPath.stall.zero_command_timeout_s", 0.0))
+    .successful);
+  EXPECT_FALSE(
+    node_->set_parameter(rclcpp::Parameter("FollowPath.stall.min_progress_m", std::string("x")))
+    .successful);
+  EXPECT_TRUE(
+    node_->set_parameter(rclcpp::Parameter("FollowPath.stall.min_command_speed", 0.0))
+    .successful);
+  EXPECT_FALSE(
+    node_->set_parameter(rclcpp::Parameter("FollowPath.stall.enabled", 1)).successful);
+  EXPECT_TRUE(
+    node_->set_parameter(rclcpp::Parameter("FollowPath.stall.progress_window_s", 10.0))
+    .successful);
+  // The 3 s zero-command timeout (and 10 s window) are in force: no verdict
+  // within 1.5 s.
+  follower_.setPlan(line({{0.0, 0.0}, {100.0, 0.0}}));
+  EXPECT_TRUE(stepUntilStall(150.0, 100.0, 1.5).empty());
 }

@@ -32,7 +32,14 @@
 #include "marine_control_interfaces/msg/control_set.hpp"
 #include "marine_control_interfaces/msg/control_value.hpp"
 
+#include "geometry_msgs/msg/pose_stamped.hpp"
+#include "geometry_msgs/msg/twist.hpp"
+#include "geometry_msgs/msg/twist_stamped.hpp"
+#include "nav2_core/controller.hpp"
+#include "nav_msgs/msg/path.hpp"
+
 #include "marine_nav_avoidance_controller/avoidance_controller.h"
+#include "marine_nav_utilities/avoidance_state_sink.hpp"
 
 using marine_control_interfaces::msg::ControlItem;
 using marine_control_interfaces::msg::ControlSet;
@@ -274,4 +281,131 @@ TEST_F(AvoidanceControlChannelTest, OutOfRangeChangeIsRejected)
   // The out-of-range value must never have taken effect (cap held at 100).
   EXPECT_LE(paramValue("max_deviation"), 100.0);
   EXPECT_DOUBLE_EQ(paramValue("max_deviation"), 50.0);
+}
+
+// ---------------------------------------------------------------------------
+// AvoidanceStateSink propagation: the decorator tells a primary that
+// implements marine_nav_utilities::AvoidanceStateSink, every tick and before
+// delegating, whether that tick's path deviates (was_avoiding_). A primary that
+// does not implement it still works. The deviation is scripted by overriding
+// reshapeAroundObstacles (no costmap needed).
+// ---------------------------------------------------------------------------
+
+namespace
+{
+
+class PlainPrimary : public nav2_core::Controller
+{
+public:
+  void configure(
+    const rclcpp_lifecycle::LifecycleNode::WeakPtr &, std::string,
+    std::shared_ptr<tf2_ros::Buffer>, std::shared_ptr<nav2_costmap_2d::Costmap2DROS>) override {}
+  void cleanup() override {}
+  void activate() override {}
+  void deactivate() override {}
+  void setPlan(const nav_msgs::msg::Path &) override {++plans;}
+  geometry_msgs::msg::TwistStamped computeVelocityCommands(
+    const geometry_msgs::msg::PoseStamped &, const geometry_msgs::msg::Twist &,
+    nav2_core::GoalChecker *) override
+  {
+    ++computes;
+    geometry_msgs::msg::TwistStamped cmd;
+    cmd.twist.linear.x = 1.5;
+    return cmd;
+  }
+  void setSpeedLimit(const double &, const bool &) override {}
+  int plans = 0;
+  int computes = 0;
+};
+
+class SinkPrimary : public PlainPrimary, public marine_nav_utilities::AvoidanceStateSink
+{
+public:
+  void setAvoiding(bool avoiding) override
+  {
+    avoiding_ = avoiding;
+    ++calls;
+  }
+  geometry_msgs::msg::TwistStamped computeVelocityCommands(
+    const geometry_msgs::msg::PoseStamped & pose, const geometry_msgs::msg::Twist & velocity,
+    nav2_core::GoalChecker * goal_checker) override
+  {
+    avoiding_at_compute.push_back(avoiding_);
+    return PlainPrimary::computeVelocityCommands(pose, velocity, goal_checker);
+  }
+  bool avoiding_ = false;
+  int calls = 0;
+  std::vector<bool> avoiding_at_compute;
+};
+
+class ScriptedAvoidance : public marine_nav_avoidance_controller::AvoidanceController
+{
+public:
+  void attach(const nav2_core::Controller::Ptr & primary)
+  {
+    primary_ = primary;
+    attachAvoidanceSink();
+  }
+  bool deviate = false;
+
+protected:
+  nav_msgs::msg::Path reshapeAroundObstacles(const geometry_msgs::msg::PoseStamped &) override
+  {
+    was_avoiding_ = deviate;
+    return nominal_plan_;
+  }
+};
+
+nav_msgs::msg::Path twoPoseLine()
+{
+  nav_msgs::msg::Path path;
+  path.poses.resize(2);
+  path.poses[1].pose.position.x = 100.0;
+  return path;
+}
+
+}  // namespace
+
+TEST(AvoidanceStateSink, FlagFollowsWasAvoidingEveryTickBeforeDelegating)
+{
+  auto primary = std::make_shared<SinkPrimary>();
+  ScriptedAvoidance decorator;
+  decorator.attach(primary);
+  decorator.setPlan(twoPoseLine());
+
+  const geometry_msgs::msg::PoseStamped pose;
+  const geometry_msgs::msg::Twist velocity;
+  const std::vector<bool> script = {false, true, true, false, true, false};
+  for (const bool deviate : script) {
+    decorator.deviate = deviate;
+    const auto cmd = decorator.computeVelocityCommands(pose, velocity, nullptr);
+    EXPECT_DOUBLE_EQ(cmd.twist.linear.x, 1.5);
+  }
+  // One call per tick, and the primary already saw this tick's value when it
+  // computed.
+  EXPECT_EQ(primary->calls, static_cast<int>(script.size()));
+  EXPECT_EQ(primary->avoiding_at_compute, script);
+
+  // Deactivating never leaves the primary believing it is mid-manoeuvre.
+  decorator.deviate = true;
+  decorator.computeVelocityCommands(pose, velocity, nullptr);
+  EXPECT_TRUE(primary->avoiding_);
+  decorator.deactivate();
+  EXPECT_FALSE(primary->avoiding_);
+}
+
+TEST(AvoidanceStateSink, PrimaryWithoutTheInterfaceStillWorks)
+{
+  auto primary = std::make_shared<PlainPrimary>();
+  ScriptedAvoidance decorator;
+  decorator.attach(primary);
+  decorator.setPlan(twoPoseLine());
+  const geometry_msgs::msg::PoseStamped pose;
+  const geometry_msgs::msg::Twist velocity;
+  decorator.deviate = true;
+  EXPECT_DOUBLE_EQ(decorator.computeVelocityCommands(pose, velocity, nullptr).twist.linear.x, 1.5);
+  decorator.deviate = false;
+  EXPECT_DOUBLE_EQ(decorator.computeVelocityCommands(pose, velocity, nullptr).twist.linear.x, 1.5);
+  EXPECT_EQ(primary->computes, 2);
+  EXPECT_NO_THROW(decorator.deactivate());
 }
