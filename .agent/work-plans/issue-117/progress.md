@@ -1289,3 +1289,15 @@ Finding 2, real: the `stall.*` parameters are declared with `dynamic_typing = tr
 **Decision**: merge
 
 Asked: "navigation import: merge with the two parameter findings deferred to the drafted issue, or fix them here first? Recommendation: merge." The owner's answer: "go with your recomendations". The two must-fix findings of the Codex cold read at `1b8eb3f` (a rejected atomic parameter batch leaves earlier values applied; integer stall values skip their upper bounds) are deferred to the parameter-callback issue draft, items (a) and (b), which waits for his word. He was told that neither changes a command while `stall.enabled` is false, that an atomic request setting stall on together with an invalid stall value turns it on while the parameter reads false, and that an out-of-range integer is stored until stall is enabled.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-02 14:47 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (the plan covers part 3, which is merged; part 4 needs its own plan)
+**After**: plan
+**Decision**: revise
+
+Part 3 merged as pull request 124 (`56898c6`, on the owner's word, on his Jazzy machine) after a Jazzy build with every test passing and a run showing stall-off byte-identical to `jazzy`. Two Codex must-fix items on the parameter callback were deferred by the owner to the proposed parameter-callback issue. The issue stays open with parts 4 and 5.
+
+Part 4 is field commits `cd87de8`, `c47995e`, `570a3c1` (the end-gate goal checker and the READMEs). Direction carried over, settled: imported as a prefix of the field branch with `--no-ff` so the hashes are kept; behaviour defaults that change what a vessel does stay off until design issue #122 is decided; the READMEs must say `stall.enabled` defaults to false; small defects are small commits, larger points proposed issues. Also new since part 3, by the owner: the outreach demo need not keep working; the ben single-boat simulator is the reference for real-boat behaviour.
