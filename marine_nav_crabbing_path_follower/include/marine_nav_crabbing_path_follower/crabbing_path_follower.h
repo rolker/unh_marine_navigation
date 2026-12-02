@@ -241,9 +241,11 @@ protected:
   std::atomic<double> turn_speed_curvature_min_radius_{0.0};
 
   // Stall detection (stall_monitor.hpp). The stall.* tunables are live via the
-  // parameter callback, hence atomic. The monitor itself, the avoiding flag and
-  // the per-cycle geometry below are touched only on the controller thread
-  // (computeVelocityCommands / setPlan / setAvoiding), so they stay plain.
+  // parameter callback, hence atomic. The avoiding flag is atomic too: the
+  // decorator sets it every cycle on the control thread, and both deactivate()s
+  // clear it on the lifecycle thread (avoidance_state_sink.hpp). The monitor
+  // itself and the per-cycle geometry below are touched on the controller
+  // thread (computeVelocityCommands / setPlan), so they stay plain.
   // Off by default until unh_marine_navigation#122 (who decides a line is
   // finished) is decided; the stall.* values below are the field's.
   std::atomic<bool> stall_enabled_{false};
@@ -255,7 +257,7 @@ protected:
   std::atomic<double> stall_at_goal_timeout_s_{30.0};
   std::atomic<double> stall_restart_gap_s_{2.0};
   StallMonitor stall_monitor_;
-  bool avoiding_{false};
+  std::atomic<bool> avoiding_{false};
   // Set by computeVelocityCommandsImpl on every return path for checkStall:
   // the distance to go (path_geometry.hpp distanceToGo) and the boat's
   // position in the plan frame (valid only when cycle_have_pose_).

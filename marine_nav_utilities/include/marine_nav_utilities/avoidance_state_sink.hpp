@@ -18,8 +18,15 @@ namespace marine_nav_utilities
 // computeVelocityCommands and BEFORE it delegates that cycle's
 // computeVelocityCommands to the primary, with true while the cycle's path is
 // a reshaped (deviating) one and false otherwise. It also calls
-// setAvoiding(false) on deactivate. Both calls run on the controller_server's
-// control thread.
+// setAvoiding(false) on deactivate, before it deactivates the primary.
+//
+// Threads: the per-cycle call runs on the controller_server's action
+// execution thread (the one that calls computeVelocityCommands); the
+// deactivate call runs on the lifecycle (executor) thread. In Nav2 Jazzy the
+// controller_server's on_deactivate stops its action server and waits for the
+// running goal's execution to finish before it deactivates the controllers,
+// so the two calls do not overlap in practice. An implementer that reads the
+// flag from another thread still stores it in a std::atomic<bool>.
 class AvoidanceStateSink
 {
 public:
