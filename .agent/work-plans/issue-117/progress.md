@@ -1775,3 +1775,13 @@ Round 3 of part 4: only the seven README commits since round 2 (`fb40da3`, `1f44
 
 ### Findings
 - [ ] (suggestion) Identity orientation also ends north-south lines early: with yaw 0, a due-north or due-south line (common survey layout) counts as reached up to `corridor_half_width` short of the end whenever the boat is at or east of the line, and near-N/S lines likewise once the cross-track error puts it east of the end; the text implies only westward lines are affected, and "longer west-north-west or west-south-west" means start offset more than `corridor_half_width`, any heading up to north (`end_gate.hpp:54-56`) — `marine_nav_crabbing_path_follower/README.md:194-201`
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-02 15:31 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (round 3 approved with no must-fix)
+**After**: publish
+**Decision**: publish
+
+Round 3 (`a0a05da`, README text only) approved. Its one suggestion (an identity orientation also ends north-south lines early, not only westward ones) and two over-long README lines are listed in the pull request for the Jazzy agent, not fixed here. After the push the branch is handed to the agent on the owner's Jazzy machine; this host does not push to it again.
