@@ -1279,3 +1279,13 @@ Finding 2, real: the `stall.*` parameters are declared with `dynamic_typing = tr
 ### Findings
 - [ ] (must-fix) A rejected `SetParametersAtomically` request leaves earlier parameters applied; with stall off, a batch that sets `stall.enabled=true` and then an invalid `stall.*` value turns detection on while the parameter reads false. Codex: must-fix; lead: real. Already recorded as item (a) of the parameter-callback draft; owner decides fix here or follow-up — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:554`, `:395-398`
 - [ ] (must-fix) Integer `stall.*` values bypass every upper bound, live and at startup; with stall off the value is stored and acts once stall is enabled. Codex: must-fix; lead: real. Already recorded as item (b) of the parameter-callback draft; owner decides fix here or follow-up — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:570`, `:663`
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-02 14:44 -05:00
+**By**: Claude Code Agent (claude-fable-5-2)
+**Decided-by**: owner
+**After**: findings
+**Decision**: merge
+
+Asked: "navigation import: merge with the two parameter findings deferred to the drafted issue, or fix them here first? Recommendation: merge." The owner's answer: "go with your recomendations". The two must-fix findings of the Codex cold read at `1b8eb3f` (a rejected atomic parameter batch leaves earlier values applied; integer stall values skip their upper bounds) are deferred to the parameter-callback issue draft, items (a) and (b), which waits for his word. He was told that neither changes a command while `stall.enabled` is false, that an atomic request setting stall on together with an invalid stall value turns it on while the parameter reads false, and that an out-of-range integer is stored until stall is enabled.
