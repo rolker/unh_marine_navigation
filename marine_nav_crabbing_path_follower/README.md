@@ -234,15 +234,18 @@ With two goal checkers loaded, the controller_server rejects an empty id. On
 Nav2 Jazzy:
 
 - on a new goal it logs the ERROR "FollowPath called with goal_checker name
-  ... which does not exist" and aborts the goal with `UNKNOWN` (100);
-- on a goal that preempts a running one (the survey FollowPath usually
-  preempts the transit's, see the comments in `run_tasks.xml`) it logs the
-  same ERROR, then the INFO "Terminating action, invalid goal checker ...
-  requested.", and aborts the new goal with error code 0 (`NONE`). The
-  controller_server does not stop there: the rejection returns before the new
-  path reaches the controller, so its control loop keeps following the
-  previous goal's path (usually the transit's) with the previous goal checker
-  and no goal handle. That lasts until the boat reaches that path's end, the
+  ... which does not exist" and aborts the goal with `UNKNOWN` (100). This is
+  the normal case for a survey line: the transit FollowPath is the last child
+  of its `PipelineSequence`, so its goal has succeeded before `SurveyLine`
+  sends one, and a FollowPath the tree halts cancels its goal first;
+- on a goal that preempts a running one (the exception: a goal that reaches
+  the controller_server while another FollowPath goal is still running) it
+  logs the same ERROR, then the INFO "Terminating action, invalid goal
+  checker ... requested.", and aborts the new goal with error code 0
+  (`NONE`). The controller_server does not stop there: the rejection returns
+  before the new path reaches the controller, so its control loop keeps
+  following the previous goal's path, whichever FollowPath sent it, with the
+  previous goal checker and no goal handle. That lasts until the boat reaches that path's end, the
   loop otherwise ends (the progress checker trips, for example), or a goal
   with a valid id preempts it; meanwhile each cycle logs the ERRORs "Checking
   for cancel but current goal is not available" and "Trying to publish
