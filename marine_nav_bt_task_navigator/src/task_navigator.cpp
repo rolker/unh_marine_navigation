@@ -38,9 +38,10 @@ bool TaskNavigator::configure(
     node->get_parameter(getName()+".default_deceleration").as_double();
 
   // Goal checker selection for the FollowPath nodes in run_tasks.xml, seeded
-  // onto the blackboard below: {transit_goal_checker_id} for transits and gotos
-  // (NavigateThroughWaypoints) and {survey_line_goal_checker_id} for survey
-  // lines (SurveyLine). Empty (the default) is what the tree passed before:
+  // onto the blackboard below: {transit_goal_checker_id} for every
+  // NavigateThroughWaypoints (the lead-in to a survey line, gotos and a hover's
+  // approach) and {survey_line_goal_checker_id} for every survey line
+  // (SurveyLine). Empty (the default) is what the tree passed before:
   // the controller_server then uses its only goal checker, so a config listing
   // a single goal_checker_plugins entry works unchanged. A controller_server
   // that lists two or more checkers needs BOTH ids set, because it rejects an
