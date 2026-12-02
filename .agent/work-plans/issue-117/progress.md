@@ -795,3 +795,497 @@ Codex (EXIT=0) read the title, URL and diff only. Its finding 1 was must-fix; th
 **Decision**: merge
 
 Asked: "Merge pull request 123 into `jazzy` with a merge commit, with F1 carried into part 3 like the others?" (F1: the past-the-end INFO line's throttle is shared by every follower instance in one process), with CI passing on `85bc559`, Copilot not requested (it answered "insufficient remaining quota" on pull request 121 the same day), and the Codex cold read approved. Owner's answer: "Merge, carry F1 into part 3". Also asked whether to post the trailing-repeated-pose case as a comment on issue 118; owner's answer: "Post it (Recommended)". Posted. The issue stays open: three parts remain.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-02 12:46 -05:00
+**By**: Claude Code Agent (claude-fable-5-2)
+**Decided-by**: host (the plan is for part 2 and the direction for part 3 changed, so it is refreshed and reviewed again; run-issue step 13)
+**After**: plan
+**Decision**: revise
+
+Part 2 merged as pull request 123 (`ad45b2a`); the issue stays open with parts 3 to 5 to come. Part 3 had waited for the owner's view on the design issue #122 (who decides a line is finished).
+
+On 2026-12-02 the host put this to the owner: "Shall I import navigation parts 3 to 5 now with stall detection and past-end steering off by default, leaving the design question (unh_marine_navigation#122) open?" His answer: "contine the import". The host reads that as yes to the proposal as asked. So the plan for part 3 is rewritten on this basis: the field commits `ccbc9ac` and `977d8a1` (the stall wiring) come in with their hashes kept, and a follow-up commit sets `stall.enabled` to false by default, so no vessel's behaviour changes until #122 is decided; the field's values (30 s / 10 m progress rule, 5 s zero-command rule) stay as the defaults of the rule's own parameters, and the demo, which wants the field behaviour, sets `stall.enabled` itself. The same holds for past-end steering in part 5 (factor 0 by default).
+
+Also changed since the plan was written: the pull request is prepared and reviewed on this machine (Rolling only; the Nav2 packages do not build here) and then built, tested and merged by an agent on the owner's Jazzy machine, which has a Jazzy test baseline for these packages at `ad45b2a` (all gtests pass; lint-only failures). The suggestions earlier parts deferred to part 3 are in this timeline and go into the new plan.
+
+## Plan Authored
+**Status**: complete
+**When**: 2026-12-02 12:55 -05:00
+**By**: Claude Code Agent (claude-sonnet-5-5)
+**Plan**: `.agent/work-plans/issue-117/plan.md` at `0422cb5`
+
+Part 3 rewritten: merge field `ccbc9ac` and `977d8a1` (the linear prefix `a7f3dbd..977d8a1`, 8 files, +704/-19) with `--no-ff`; the trial merge conflicts in three files (`crabbing_path_follower.cpp` in three hunks, resolved to keep parts 1 and 2's checked transform, finite-pose throw and local `start_segment` seed; two test files keep both sides). A follow-up commit sets `stall.enabled` false by default (declared parameter, member, startup fallback, tests; no YAML here sets it; part 4's READMEs must follow). Deferred suggestions: a, b, d, e, f, g and a check of validation taken up as small commits; policy items (rule 1 reference, timing, precedence, along-track done) left to #122. Includes the numbered Jazzy-agent build and test list. Nothing was built here (Nav2 absent); pure tests run in the implement pass.
+
+## Plan Review
+**Status**: complete
+**When**: 2026-12-02 12:52 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: needs-work
+
+**Issue**: #117 — Field import: unh_marine_navigation (2026-10-22), crabbing follower end-of-line work from the Ocean Discovery Day demo
+**Plan**: `.agent/work-plans/issue-117/plan.md` at `0422cb5` (rewritten for part 3)
+**Branch**: `feature/issue-117`
+**Serves**: none (the project keeps no goals or design document).
+
+Repository: rolker/unh_marine_navigation. Checked against the field branch in a scratch bare clone (tip `32d6aff`; `977d8a1` = `977d8a1337add5f30cbf0e0f30ce063100c27fea`, `ccbc9ac` = `ccbc9acca4b64bb10579644e5ef79579e1df6ddf`), and the trial merge `git merge-tree --write-tree HEAD(a4347d2) 977d8a1`, whose conflicted `crabbing_path_follower.cpp` and `test_crabbing_control.cpp` I read in full around the hunks. The scratch clone is removed.
+
+### Evaluation
+
+| Dimension | Verdict | Notes |
+|---|---|---|
+| Scope | Good | One merge (two field commits, three conflicted files), the default-off commit, up to seven small follow-ups. Matches the owner's direction of 2026-12-02. |
+| Issue alignment | Good | Field hashes kept, default off until #122, policy items routed to #122, records ride. Every deferral from parts 1 and 2 is accounted for (taken up as 3a to 3g, or left out with a reason). |
+| File targeting | Needs work | The three conflicted files are right, but the test-file resolution misses that the field renamed the fixture (finding 1). |
+| Consequences | Needs work | The resolution adds a behaviour change that neither `jazzy` nor the field has, with stall off (finding 2). |
+| Principle alignment | Needs work | "Test what breaks": the stall-off proof rests on tests that, after the default-off commit, run with stall on (finding 1); the default-off test is not named (finding 5). |
+| ADR compliance | Good | ADR-0013 records ride in the pull request; no other ADR triggered. |
+| ROS conventions | Good | The default lives in the declared parameter; enabling by `FollowPath.stall.enabled` in YAML or `ros2 param set` is right (the decorator configures the inner follower under the same plugin name). Live and startup validation of the `stall.*` doubles already use `std::isfinite` (`read_validated` and the callback's `update`), so 3c is "covered", no commit. |
+
+### Answers to the host's questions
+
+1. The wrapper and done-return resolutions are right, and parts 1 and 2 survive: the checked transform, `isFinitePose` → `NoValidControl` and the local `start_segment` seed all still run before `current_segment_ = scan.segment`. Two caveats. First, the field's placement puts `cycle_have_pose_ = false; cycle_distance_to_go_ = 0.0;` before the transform, so the part 1 comment "Nothing in the follower's state has changed yet this cycle" is no longer literally true (stall bookkeeping only, overwritten next cycle). Second, see finding 2.
+2. With stall off, `StallMonitor::update` resets and returns at once, and `avoiding_` (set every tick by `977d8a1`'s decorator) is read only into that call, so it is inert. Two things still run with stall off. `checkStall` calls `goal_checker->getTolerances()` every cycle before it looks at `enabled` (a pure query in Jazzy's checkers, but the plan's "goal checker never queried" is not literally true; `NeverReachedGoalChecker` counts only `isGoalReached`). And there is the new throw of finding 2. The plan names no test for this (finding 5).
+3. 3a, 3b, 3d, 3e, 3f and 3g are real and small, and none sets #122 policy. 3c is covered, as said above. Nothing left out is unsafe with stall off, since the monitor is inert. One addition fits 3f: `avoiding_` is a plain `bool` written from the lifecycle thread (both `deactivate`s) and from the control thread, and read every cycle (finding 4).
+4. The merge steps are not guarded enough for a merge that stops on conflicts (finding 3).
+5. The Jazzy list names a fixture that will not exist, and it leaves out the default-off test and the avoidance sink tests (findings 1 and 5).
+
+### Findings
+
+1. **[File targeting]** (high) — `977d8a1`'s `test_crabbing_control.cpp` renames the fixture `FollowerDoneTest` to `FollowerStallTest` (auto-merged; the two drift-back tests become `FollowerStallTest.*`). Keeping both sides of the conflict leaves `TEST_F(FollowerDoneTest, NonFinitePoseOnTheSentinelLeavesTheCursorThere)` with no fixture, so the file does not compile. Part 2's `reached_calls == 0` check in TearDown survives in the field's fixture. Worse, once the default-off commit adds `stall.enabled: true` to `FollowerStallTest::SetUp`, the part 1 and part 2 tests (drift-back ×2, NonFinitePose) run with stall ON, so they no longer show that stall-off behaves as before, which is what Jazzy step 7.5 claims. Resolve as follows: rename the part 2 test into a stall-off fixture (for example keep `FollowerDoneTest` as the base with the default parameters, and derive `FollowerStallTest` from it, adding `stall.enabled` true plus the short timeouts), and put the drift-back and NonFinitePose tests in the stall-off one. Then correct step 7.4/7.5's names.
+2. **[Consequences]** (medium; owner decides) — The resolution puts this branch's throws above the early return. A failed transform (`ControllerTFError`, aborts at once) or a non-finite pose (`NoValidControl`) with no plan or a one-pose plan therefore now throws, where both `jazzy` and the field return a zero command (the field ignores the transform result). That is a vessel behaviour change with stall off, against the stated direction "no vessel's behaviour changes until #122". The plan lists it only as a consequence. It is rare (the transform is normally identity, and a one-pose plan is short-lived), but either (a) keep `jazzy` exactly: do the checked transform at the top, and on the early return with a bad pose leave `cycle_have_pose_` false and return zero, throwing only after the early return; or (b) keep the throw and have the owner accept it explicitly, with a test (one-pose plan + NaN pose throws `NoValidControl`). I recommend (a).
+3. **[Principle alignment]** (medium) — The merge steps lack the guards for a conflicted merge. Add, in order: `git status --porcelain` empty; record `PRE=$(git rev-parse HEAD)`; fetch by full hash (as part 1 did, from a scratch bare clone, or with the temporary ref) and check `git rev-parse 977d8a1^{commit}` = `977d8a1337add5f30cbf0e0f30ce063100c27fea`; merge the full hash with `--no-ff --no-commit`; if resolution cannot be finished, `git merge --abort` and check `HEAD` = `$PRE`; after the commit check `HEAD^1` = `$PRE`, `HEAD^2` = the full `977d8a1` hash, and `git diff --check`/no conflict markers (`git grep -n '^<<<<<<<\|^>>>>>>>'`); delete `refs/field-import/jazzy` on every path, including the abort. Source the agent identity in the chain that commits.
+4. **[Consequences]** (low) — `avoiding_` (`crabbing_path_follower.h`, plain `bool`) is written by the decorator on the control thread, by `AvoidanceController::deactivate` → `setAvoiding(false)` and by the follower's `deactivate` on the lifecycle thread, and is read in every `checkStall`. Make it `std::atomic<bool>` (like `stall_enabled_`) in 3f's commit. One line, no policy.
+5. **[Principle alignment]** (medium) — The Jazzy list must name the test that proves stall-off = `jazzy`. Name the replacement for `DisabledNeverThrows` (for example `FollowerDoneTest.StallIsOffByDefaultAndNeverThrows` and `...EnablingStallLiveMakesItThrow`). Make the default-off case also call `setAvoiding(true/false)` over the 2026-10-22 scenario, so `977d8a1`'s decorator signal is shown inert. Its comment should say `getTolerances` may still be called (or have `checkStall` return before the goal checker when disabled, as a small commit). Name the sink tests: `AvoidanceStateSink.FlagFollowsWasAvoidingEveryTickBeforeDelegating`, `AvoidanceStateSink.PrimaryWithoutTheInterfaceStillWorks`. If finding 2(b) is chosen, name its test too.
+6. **[File targeting]** (low) — `test_stall_monitor.cpp` has 20 `TEST` cases at HEAD (part 2's e19f2a6 added one), not 19, in steps 6 and 7.2.
+
+### Summary
+
+The approach is sound and matches the owner's direction. With stall off, the field code is inert apart from a pure `getTolerances` query, and the small commits are real defects without policy. But the test conflict will not compile as planned (the field renamed `FollowerDoneTest`), and the default-off commit would move the part 1/2 tests onto stall-on, emptying the stall-off proof. The resolution also adds one stall-off behaviour change on zero/one-pose plans. Fix findings 1, 3 and 5, and decide finding 2, before implementing.
+
+### Recommended Actions
+
+- [ ] Resolve the test conflict into a stall-off fixture (`FollowerDoneTest`) and a stall-on fixture (`FollowerStallTest`); keep the part 1/2 tests in the stall-off one; correct Jazzy steps 7.4/7.5 (finding 1).
+- [ ] Owner: keep `jazzy`'s zero command for a bad pose on a no-plan/one-pose cycle (recommended), or accept the new throw with a test (finding 2).
+- [ ] Add the clean-tree, pre-merge HEAD, abort, `HEAD^1`/`HEAD^2` full-hash and conflict-marker checks to step 1, deleting the temporary ref on every path (finding 3).
+- [ ] Make `avoiding_` atomic in 3f (finding 4).
+- [ ] Name the default-off tests (exercising `setAvoiding`) and the avoidance sink tests in the Jazzy list (finding 5).
+- [ ] Correct the `test_stall_monitor` count to 20 (finding 6).
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-02 12:54 -05:00
+**By**: Claude Code Agent (claude-fable-5-2)
+**Decided-by**: host (the plan review's verdict is needs-work, but each of its six findings names its own concrete fix and none changes the approach; they go to implement as corrections, as at camp#249's plan checkpoint, where the owner chose "Proceed with the corrections")
+**After**: plan
+**Decision**: proceed
+
+The Plan Review at `193d6ee` (plan `0422cb5`) found: (1) high, the field renamed the test fixture `FollowerDoneTest` to `FollowerStallTest`, so keeping both sides of the test conflict does not compile, and after the default-off commit the part 1 and 2 tests would run with stall on; (2) medium, the planned resolution makes a bad transform or a non-finite pose with no plan or a one-pose plan throw where `jazzy` and the field return a zero command; (3) medium, the merge steps lack guards for a merge that stops on conflicts; (4) low, `avoiding_` is a plain bool written from two threads; (5) medium, the list for the Jazzy agent does not name the test that proves stall-off equals `jazzy`; (6) low, `test_stall_monitor` has 20 cases, and the planned commit 3c is not needed. All are quoted in the implement handoff as corrections to the plan.
+
+Host decision on finding 2, open to the owner's veto: keep `jazzy`'s behaviour. On the early path (no plan, or a one-pose plan) a bad transform or non-finite pose returns the zero command as `jazzy` does today, and the throws stay after it. Reason: the owner's direction for this part is that no vessel's behaviour changes with stall detection off; the review recommends the same. The alternative (throw there too) is recorded for him in the pull request.
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-02 13:05 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Branch**: feature/issue-117 at `c4a5d2f`
+
+Part 3: field `ccbc9ac` and `977d8a1` merged with `--no-ff` (field hashes kept), then the default-off commit and six small commits, one fix each. Plan `0422cb5` with the host's six corrections from the Plan Review at `193d6ee`. Nothing was pushed or posted.
+
+### Commits (for the pull request body)
+
+| Commit | Subject |
+|---|---|
+| `6b5001e` | Merge field commits ccbc9ac, 977d8a1 (part 3 of #117): stall detection wired in, decorator tells the primary it deviates |
+| `1e7e745` | stall.enabled defaults to false until #122 is decided |
+| `f3d2def` | checkStall returns before the goal checker when stall detection is off |
+| `3e5f398` | StallMonitor: a command during a hold clears the zero-command time (3a) |
+| `3905f5e` | StallMonitor: ignore a non-finite time (3b) |
+| `d1548d6` | test_stall_monitor: TheLastMetresStillCountAsProgress runs past the window (3d) |
+| `34668a9` | path_geometry: scanForward comment says the follower clamps its own seed (3e) |
+| `a06e920` | AvoidanceStateSink: state the threads; the follower's avoiding flag is atomic (3f, review finding 4) |
+| `c4a5d2f` | crabbing_path_follower: throttle the past-the-end INFO line per instance (3g, part 2's F1) |
+
+3c was not made: both validations already use `std::isfinite` (review finding 6).
+
+Merge guards (review finding 3): the tree was clean; pre-merge `HEAD` was `9fab906f68dc0d3e59d7d9b52cc3ae06e57b46d1`. Fetched the field `jazzy` into `refs/field-import/jazzy` (tip `32d6aff`); `977d8a1337add5f30cbf0e0f30ce063100c27fea` exists and is an ancestor of that tip; merge base `a7f3dbd`. Merged the full hash with `--no-ff` and `GIT_EDITOR=true`; no conflict markers left (`git grep`) before the commit; after it, `HEAD^1` = `9fab906…` and `HEAD^2` = `977d8a1337add5f30cbf0e0f30ce063100c27fea`; `ccbc9ac` is an ancestor of `HEAD`. The temporary ref is deleted.
+
+### Conflict resolutions (in `6b5001e`; the message names each)
+
+- `test_cursor_scan.cpp`: both `using` blocks kept.
+- `crabbing_path_follower.cpp`, wrapper: the field's `cmd_vel = Impl(...)` then `checkStall` after the try. This branch's `catch (const ControllerException &) { throw; }` stays ahead of the `std::exception` catch.
+- `crabbing_path_follower.cpp`, pose transform (correction 2): the transform runs at the field's place, above the no-plan / one-pose early return, but its result is now checked (`have_transform`, `pose_ok = have_transform && isFinitePose`). The stall bookkeeping (`cycle_position_`, `cycle_have_pose_`, distance to go) is set only for a good pose. On the early return a bad transform or non-finite pose returns the zero command, as `jazzy` does. The `ControllerTFError` and `NoValidControl` throws stay after the early return, at `jazzy`'s place. The part 1 comment now says that only the per-cycle stall bookkeeping was cleared and that `checkStall` does not run on a cycle that throws. **For the owner:** the alternative (throw on the early path too) was not taken. New test: `FollowerDoneTest.NonFinitePoseWithNoLineToFollowReturnsZero`.
+- `crabbing_path_follower.cpp`, done return: `jazzy`'s comment and INFO line are kept. One sentence and the log text add that with `stall.enabled` the stall monitor's rule 2 also ends the goal.
+- `test_crabbing_control.cpp` (correction 1): `FollowerDoneTest` is the base fixture with a virtual `parameters()`, and `FollowerStallTest` derives from it. The two drift-back tests and `NonFinitePoseOnTheSentinelLeavesTheCursorThere` stay in `FollowerDoneTest` under their `jazzy` names. The field's stall tests use `FollowerStallTest`. In `1e7e745` the short timeouts move to the base fixture (stall still off there) and `FollowerStallTest` adds `stall.enabled: true`.
+- `grep` of `current_segment_` assignments: only `setPlan` (two) and `current_segment_ = scan.segment;` after the scan. The early return's `distanceToGo` and the `start_segment` seed only read it.
+
+### Checked here, and how
+
+- Built with g++ 15 (`-std=c++17 -Wall -Wextra -D_GLIBCXX_ASSERTIONS`, Rolling message headers, `-lgtest`) and run, at the merge and at `c4a5d2f`, with no warnings: `test_stall_monitor` 24 passed (20 + 4 new); `test_cursor_scan` 24; `test_path_geometry` 23; `test_plan_cursor` 10.
+- Shown to fail without their fix: the two 3a cases, the two 3b cases, and 3d's tightened case (with `required = config.min_progress_m` stubbed in, then restored).
+- `avoidance_state_sink.hpp` with a derived class holding a `std::atomic<bool>`: built and run, OK.
+- **Not compiled:** `crabbing_path_follower.cpp`, `avoidance_controller.cpp`, `test_crabbing_control.cpp` and `test_avoidance_control.cpp` (Nav2 does not build here). Instead I read them against Nav2 `origin/jazzy` (`c7046550`, 2026-11-17) in `/home/roland/project11/rolling/underlay/src/navigation2`, whose `main` is 1.5.0 at `9113449e`; Rolling's API differs, for example `nav2::TransformBuffer`. What I relied on and found there: `nav2_util::transformPoseInTargetFrame` returns `bool` (it catches tf2 exceptions and logs an ERROR); `nav2_core::FailedToMakeProgress`, `ControllerTFError` and `NoValidControl` derive from `ControllerException`; `GoalChecker::getTolerances(Pose&, Twist&)` exists; `SimpleActionServer::deactivate` waits for the execution future before `on_deactivate` deactivates the controllers.
+
+### For the Jazzy agent: build and run
+
+Baseline `ad45b2a`: all gtests pass there, ament lint fails widely and uncrustify crashes on `task_navigator.h`, so lint is compared with the baseline and not required to be clean.
+
+1. Build `marine_nav_utilities`, `marine_nav_crabbing_path_follower` and `marine_nav_avoidance_controller` with a named job count (`--parallel-workers 4`). Nothing of the follower, the decorator or their tests was compiled before this; report any new warning against the baseline.
+2. `test_stall_monitor`: 24 cases pass.
+3. `test_cursor_scan`, `test_path_geometry`, `test_plan_cursor`: pass.
+4. `test_crabbing_control`: 24 cases pass. With stall on (`FollowerStallTest`, `stall.enabled: true`), these show the wiring works: `PastTheEndAndOffToTheSideFailsAfterTheZeroCommandTimeout`, `ANewGoalClearsTheVerdictAndASameGoalReissueDoesNot`, `AGapBetweenCyclesRestartsTheMonitor`, `SidewaysDriftNextToTheLineTripsRule1`, `AvoidingPausesTheRules`, `DisabledNeverThrows` (live off), `StallParamsAreLiveAndValidated`; and `CrabbingControlTest.StallParamsAreDeclaredWithRangesAndAcceptIntegers` (expects `stall.enabled` false and the field values for the rest).
+5. Stall off equals `jazzy` (`FollowerDoneTest`, `stall.enabled` not set):
+   - `StallIsOffByDefaultAndNeverThrows`: the 2026-10-22 scenario with short timeouts, `setAvoiding(true)` then `setAvoiding(false)`. It gives zero commands and no verdict, and `getTolerances` and `isGoalReached` are never called.
+   - `EnablingStallLiveMakesItThrow`.
+   - `DriftingBackAlongsideTheLineReEngages`, `DriftingBackOnAMultiSegmentLineReEngagesOnTheLastSegment`, `NonFinitePoseOnTheSentinelLeavesTheCursorThere` (parts 1 and 2, unchanged).
+   - `NonFinitePoseWithNoLineToFollowReturnsZero`.
+   - The existing non-stall `CrabbingControlTest`/`CrabbingControlChannelTest` cases.
+6. `test_avoidance_control`: pass, including `AvoidanceStateSink.FlagFollowsWasAvoidingEveryTickBeforeDelegating` (one `setAvoiding` per tick before the primary computes, cleared on deactivate) and `AvoidanceStateSink.PrimaryWithoutTheInterfaceStillWorks`.
+7. Run the whole project test set and compare it with the baseline: the failing set must be the lint cases only.
+8. `grep` the tree: no file sets `stall.enabled` to true except the test fixture. `ccbc9ac` and `977d8a1` are ancestors of the head.
+9. Merge with a merge commit (not squash). Afterwards `ccbc9ac` and `977d8a1` are ancestors of `jazzy`.
+
+### Behaviour
+
+- **Stall off (the default; every vessel today):**
+  - Commands, cursor and exceptions are the same as `jazzy`.
+  - `checkStall` returns at once: no goal-checker query, monitor held clear. `setAvoiding` from the decorator only stores a flag.
+  - One difference, in the logs only: the pose transform now also runs on the no-plan / one-pose early return, so a TF failure there logs Nav2's transform ERROR line, where `jazzy` did not transform at all. The command is still zero.
+  - The past-the-end INFO line is throttled per instance.
+- **Stall on (`FollowPath: {stall.enabled: true}` in the controller_server parameters, or `ros2 param set /controller_server FollowPath.stall.enabled true`):** the field rules apply with the field values (30 s / 10 m progress window, 5 s zero command, 120 s avoidance hold, 30 s at goal, 2 s restart gap). The Ocean Discovery Day setup must set it explicitly to get the field behaviour back.
+  - **For the owner: Nav2 Jazzy aborts the goal at the first verdict.** In Jazzy `computeAndPublishVelocity`, only `NoValidControl` is subject to `failure_tolerance`. A `FailedToMakeProgress` from the controller ends the goal with FAILED_TO_MAKE_PROGRESS. So the plan's `failure_tolerance` question is moot. The field comments in `checkStall` and in `PastTheEndAndOffToTheSideFailsAfterTheZeroCommandTimeout` ("the controller_server only aborts once controller exceptions have persisted for failure_tolerance") are wrong for Jazzy. They are left as imported (proposed issue 1).
+  - A bad pose on the early path feeds the monitor a distance to go of 0 (the field's per-cycle initial value). A 0 seed can lock rule 1's reference. The field fed the distance from (0,0) there instead. This only matters with stall on, and it belongs with the rule-1 reference item for #122.
+
+### Proposed issues (title and a few lines; none opened)
+
+1. **Stall verdict comments and latch assume failure_tolerance; Jazzy aborts at the first FailedToMakeProgress.** Jazzy's controller_server catches only `NoValidControl` for `failure_tolerance`, so the first stall verdict ends the goal. Correct the two comments and decide whether the every-cycle re-throw while latched has any purpose (for example a `FollowPath` that is re-sent within `restart_gap_s`). It replaces the plan's open question about `failure_tolerance`. The fix is two comments, and could be a small commit in this pull request if the owner prefers.
+2. (Plan's existing note, unchanged) the trailing repeated pose / zero-length segment, already in #118.
+
+Text proposed for a comment on #122 (for the owner's approval before posting):
+
+> Part 3 of #117 imports the field's stall detection (`ccbc9ac`, `977d8a1`) with `stall.enabled` false by default, so no vessel changes until this issue is decided. These policy points from the reviews of parts 2 and 3 are left for this issue:
+> 1. Rule 1's reference only ratchets down: once it reaches 0, or a tiny value after a near arrival, later progress cannot count. This also happens with a lengthened same-goal plan, and when the distance to go is fed as 0 on a bad-pose cycle. The fixed closure needed against 1 to 4 m/s currents is also open: re-seeding, or a speed-relative threshold.
+> 2. Timing semantics: the window closes one sample early, and `>` and `>=` are mixed. Both were tuned in the field; changing them moves the 30 s / 5 s behaviour the demo had.
+> 3. Precedence: `avoiding` is checked before `at_goal`.
+> 4. "Done" is declared on the along-track projection alone; this is the core question here.
+> 5. A goal re-sent within `stall.restart_gap_s` inherits a latched verdict unless the goal moved. The BT retry waits 5 s, longer than the 2 s gap.
+> 6. A second definition of "at goal": the follower recomputes it from `getTolerances()`, deliberately not from `isGoalReached()`.
+> 7. In Nav2 Jazzy the first `FailedToMakeProgress` aborts the goal; `failure_tolerance` does not apply to it.
+> 8. The field evidence for keeping it off by default: 65 h unattended, 971 aborts, 967 on rule 1, cause not identified.
+>
+> Fixed in part 3 as defects, not policy: a command during a hold now clears the zero-command time, and non-finite times are ignored.
+
+## Local Review (Pre-Push)
+**Status**: complete
+**When**: 2026-12-02 13:11 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: changes-requested
+
+**Branch**: feature/issue-117 at `92c9b6a`
+**Base**: origin/jazzy
+**Depth**: Deep (reason: cross-layer, +1182/-95 in 13 files across three packages, safety-critical controller path)
+**Must-fix**: 1 | **Suggestions**: 4
+**Round**: 1 | **Ship**: continue — round 1: 1 must-fix (mechanical, comment-only); first round always re-reviews after fixes
+
+Part 3 of the issue (merge `6b5001e` of field `ccbc9ac` and `977d8a1`, then `1e7e745`..`c4a5d2f`).
+
+**Stall off equals `jazzy`**: yes for commands, exceptions and cursor. Read `computeVelocityCommands`, the early return, the done return, the wrapper and the decorator against `origin/jazzy`. `checkStall` resets and returns before the goal checker and the clock; `setAvoiding` only stores an atomic. Observable differences, none in commands or exceptions: (1) the pose transform now runs on the no-plan / one-pose early return, so a TF failure there logs nav2_util's transform ERROR line every such cycle, and with `transform_tolerance` > 0 the cycle can wait up to that long (the default is 0 and no YAML here sets it); (2) `distanceToGo` (O(remaining poses)) runs every cycle; (3) the past-the-end INFO line has new text and is throttled per instance; (4) the decorator logs a new configure INFO line ("primary implements the avoidance-state interface"); (5) eight `<name>.stall.*` parameters are declared, with the `stall.enabled` change INFO line.
+
+**Parts 1 and 2 kept**: the transform result is checked (`ControllerTFError`), a non-finite pose throws `NoValidControl` once a line is followed, `current_segment_` is assigned only after the scan accepts its input, and the sentinel is not latched (`start_segment = min(cursor, segment_count - 1)`).
+
+**Nav2 Jazzy** (`origin/jazzy` `c7046550`, `nav2_controller/src/controller_server.cpp`): only `NoValidControl` is subject to `failure_tolerance` in `computeAndPublishVelocity`; `FailedToMakeProgress` reaches `computeControl`'s catch and ends the goal with FAILED_TO_MAKE_PROGRESS at the first throw. The implementer is right.
+
+**Checked**: the four Nav2-free tests were built and run here with g++ (Rolling headers, `-Wall -Wextra -D_GLIBCXX_ASSERTIONS`): `test_stall_monitor` 24, `test_cursor_scan` 24, `test_path_geometry` 23, `test_plan_cursor` 10, all pass. Every test named in the Jazzy list exists in the tree, and the counts match (`test_crabbing_control` 24). cppcheck finds nothing of substance. `git diff --check` is clean.
+
+**Cross-model**: Codex ran (6 findings: the comment finding is confirmed; the latch and rule-1 geometry items are policy for #122; the parameter-transaction and upper-bound items are pre-existing patterns, see suggestion 3). Gemini ran (8 findings: the bad-pose distance is confirmed as suggestion 1; the parameter items are as for Codex; the rest are dropped as speculative or policy). The Claude adversarial pass confirmed the comments and suggestion 2.
+
+### Findings
+- [x] (must-fix) The comments say a stall verdict aborts only after `failure_tolerance`; on Jazzy the first `FailedToMakeProgress` aborts the goal. Correct them in one comment-only commit — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:886-888`, `test/test_crabbing_control.cpp:625-626`, `include/.../stall_monitor.hpp:48-52`, `test/test_stall_monitor.cpp:280-281`
+- [x] (suggestion) Stall on: a bad pose on the early return feeds the monitor a made-up distance to go of 0, and the verdict ERROR line prints a stale `cycle_position_`. Initialise `cycle_distance_to_go_` to NaN (the monitor already treats NaN as no information) and print the position only when `cycle_have_pose_` is set — `crabbing_path_follower.cpp:1023,890`
+- [x] (suggestion, owner call) For stall off to equal `jazzy` exactly, run the early-path transform and `distanceToGo` only when `stall_enabled_` is set. Otherwise accept differences (1) and (2) above explicitly — `crabbing_path_follower.cpp:1030-1052,1186`
+- [x] (suggestion) The parameter callback has three problems, all older than this branch and shared by every tunable, which the stall.* parameters inherit: it applies each value before the later ones in the same request are validated (a rejected batch can turn `stall.enabled` on while the parameter reads false); integers bypass the descriptor's upper bound; and because the declare runs after the callback is registered, an out-of-range YAML value fails configure, where the comment says it keeps the default with a warning. Propose an issue — `crabbing_path_follower.cpp:365-575,598,659` (deferred: older than this branch and shared by every tunable; written up as proposed issue 2 for the owner (host decision))
+- [x] (suggestion) Jazzy list: add a bring-up check that the decorator logs "primary implements the avoidance-state interface" in a real controller_server. The unit test links both classes into one binary, so it does not exercise `dynamic_cast` across the two plugin libraries — `.agent/work-plans/issue-117/progress.md` (Implementation, "For the Jazzy agent")
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-02 13:18 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**Branch**: feature/issue-117 at `4650ced`
+**Addressed**: Local Review (Pre-Push) at `92c9b6a` (2026-12-02 13:11 -05:00)
+**Commits**: `2e40030`, `d26288b`, `4650ced`
+
+Round 1 of part 3's pre-push review, worked as the host decided. Nothing was pushed or posted.
+
+### Actions
+- [x] Must-fix: the four comments that said a stall verdict aborts only after `failure_tolerance` now say that in Nav2 Jazzy `failure_tolerance` applies to `NoValidControl` only and a `FailedToMakeProgress` ends the goal at the first throw. Comment-only commit `2e40030` — `crabbing_path_follower.cpp` (checkStall), `stall_monitor.hpp`, `test_crabbing_control.cpp`, `test_stall_monitor.cpp`. The other `failure_tolerance` comments in the follower and `test_cursor_scan.cpp` are about `NoValidControl` and are correct.
+- [x] Suggestion 2 (taken, host's decision): with stall off the follower no longer transforms on the early path and no longer computes `distanceToGo`; on that path it does what `origin/jazzy` does — `crabbing_path_follower.cpp` (computeVelocityCommands, computeVelocityCommandsImpl, checkStall), `d26288b`. `stall_enabled_` is read once per cycle into `cycle_stall_enabled_` at the top of `computeVelocityCommands`; the pose work and `checkStall` both use that value. A switch mid-run takes effect on the next cycle: switched on, the monitor (held reset while off) starts clean; switched off, `checkStall` resets it on that cycle. Tests: `FollowerDoneTest.StallOffDoesNoTransformOnTheEarlyPath` (a `CountingBuffer`, a `tf2_ros::Buffer` that counts `lookupTransform` calls, fails it if the early path transforms with stall off), `FollowerStallTest.StallOnTransformsOnTheEarlyPathOncePerCycle`, and `NonFinitePoseWithNoLineToFollowReturnsZero` now in both fixtures (shared helper).
+- [x] Suggestion 1 (taken): `cycle_distance_to_go_` starts each cycle, and the follower, as NaN; the verdict ERROR line prints the pose only when `cycle_have_pose_` is set, otherwise "no valid pose this cycle" — `crabbing_path_follower.cpp` (checkStall, computeVelocityCommandsImpl), `crabbing_path_follower.h`, `4650ced`. Test: `FollowerStallTest.ABadPoseOnTheEarlyPathDoesNotSeedRule1` (NaN pose on a one-pose plan, then steady progress along the same-goal line past the 1 s window; with the old 0 it trips rule 1). No test that builds here can show this: the fix is in the follower, and the monitor, which is unchanged, already has its NaN cases (`NonFiniteDistanceIsNotProgress`, `NonFiniteFirstDistanceDoesNotDisableProgress`).
+- [x] Suggestion 3: the parameter callback's three problems — `crabbing_path_follower.cpp` (parameter callback, configure) (deferred: older than this branch and shared by every tunable; written up as proposed issue 2 below, host's decision)
+- [x] Suggestion 4: bring-up check for the decorator's `dynamic_cast` across the two plugin libraries added to the Jazzy list (step 10 below) — this entry.
+
+### Checked here, and how
+- The four tests that need no Nav2, built with g++ 15 (`-std=c++17 -Wall -Wextra -D_GLIBCXX_ASSERTIONS`, Rolling headers, `-lgtest`) at `4650ced`, no warnings: `test_stall_monitor` 24 passed, `test_cursor_scan` 24, `test_path_geometry` 23, `test_plan_cursor` 10.
+- The `CountingBuffer` class, copied into a scratch program, compiled with `-Wall -Wextra -Woverloaded-virtual` against Rolling's `tf2_ros` and run: one `transform()` through a `tf2_ros::Buffer` pointer counts one lookup. In Nav2 Jazzy, `nav2_util::transformPoseInTargetFrame` calls `tf_buffer.transform(...)`, which calls that virtual `lookupTransform` overload with no same-frame short cut (read in `origin/jazzy` `nav2_util/src/robot_utils.cpp`).
+- `git diff --check` clean on each commit.
+- **Still not compiled:** the follower (`crabbing_path_follower.cpp`), the decorator (`avoidance_controller.cpp`) and their two test files (`test_crabbing_control.cpp`, `test_avoidance_control.cpp`). Nav2 does not build on this machine. The three new follower tests and the helper were written against the existing fixtures and have not been run.
+- The stall-off claim was checked against `git diff origin/jazzy..HEAD` of the follower, the decorator, `path_geometry.hpp` and the headers (see Behaviour).
+
+### For the Jazzy agent: build and run
+
+Baseline `ad45b2a`: all gtests pass there, ament lint fails widely and uncrustify crashes on `task_navigator.h`, so lint is compared with the baseline and not required to be clean.
+
+1. Build `marine_nav_utilities`, `marine_nav_crabbing_path_follower` and `marine_nav_avoidance_controller` with a named job count (`--parallel-workers 4`). Nothing of the follower, the decorator or their tests was compiled before this; report any new warning against the baseline.
+2. `test_stall_monitor`: 24 cases pass.
+3. `test_cursor_scan`, `test_path_geometry`, `test_plan_cursor`: pass.
+4. `test_crabbing_control`: 28 cases pass. With stall on (`FollowerStallTest`, `stall.enabled: true`), these show the wiring works: `PastTheEndAndOffToTheSideFailsAfterTheZeroCommandTimeout`, `ANewGoalClearsTheVerdictAndASameGoalReissueDoesNot`, `AGapBetweenCyclesRestartsTheMonitor`, `SidewaysDriftNextToTheLineTripsRule1`, `AvoidingPausesTheRules`, `DisabledNeverThrows` (live off), `StallParamsAreLiveAndValidated`, `NonFinitePoseWithNoLineToFollowReturnsZero`, `StallOnTransformsOnTheEarlyPathOncePerCycle`, `ABadPoseOnTheEarlyPathDoesNotSeedRule1`; and `CrabbingControlTest.StallParamsAreDeclaredWithRangesAndAcceptIntegers` (expects `stall.enabled` false and the field values for the rest).
+5. Stall off equals `jazzy` (`FollowerDoneTest`, `stall.enabled` not set):
+   - `StallIsOffByDefaultAndNeverThrows`: the 2026-10-22 scenario with short timeouts, `setAvoiding(true)` then `setAvoiding(false)`. It gives zero commands and no verdict, and `getTolerances` and `isGoalReached` are never called.
+   - `EnablingStallLiveMakesItThrow`.
+   - `StallOffDoesNoTransformOnTheEarlyPath`: no TF lookup on the no-plan / one-pose path, one per cycle with a line to follow.
+   - `DriftingBackAlongsideTheLineReEngages`, `DriftingBackOnAMultiSegmentLineReEngagesOnTheLastSegment`, `NonFinitePoseOnTheSentinelLeavesTheCursorThere` (parts 1 and 2, unchanged).
+   - `NonFinitePoseWithNoLineToFollowReturnsZero`.
+   - The existing non-stall `CrabbingControlTest`/`CrabbingControlChannelTest` cases.
+6. `test_avoidance_control`: pass, including `AvoidanceStateSink.FlagFollowsWasAvoidingEveryTickBeforeDelegating` (one `setAvoiding` per tick before the primary computes, cleared on deactivate) and `AvoidanceStateSink.PrimaryWithoutTheInterfaceStillWorks`.
+7. Run the whole project test set and compare it with the baseline: the failing set must be the lint cases only.
+8. `grep` the tree: no file sets `stall.enabled` to true except the test fixture. `ccbc9ac` and `977d8a1` are ancestors of the head.
+9. Merge with a merge commit (not squash). Afterwards `ccbc9ac` and `977d8a1` are ancestors of `jazzy`.
+10. Bring-up check (before or after the merge, on the Jazzy machine): start a real `controller_server` with the avoidance decorator wrapping the crabbing follower (as the platform launch does) and confirm its configure log has `<name>: primary implements the avoidance-state interface`. The unit test links both classes into one binary, so it does not test the `dynamic_cast` across the two plugin libraries; "does not implement" here means the decorator's avoidance signal never reaches the follower (harmless with stall off, but stall on would then not pause during avoidance).
+
+### Behaviour
+- **Stall off (the default; every vessel today):**
+  - Commands, cursor, exceptions and TF use are the same as `jazzy`: on the no-plan / one-pose path no transform is done; with a line to follow the pose is transformed once, at `jazzy`'s place. `distanceToGo` is not computed. `checkStall` returns at once: no goal-checker query, monitor held clear. `setAvoiding` from the decorator only stores a flag.
+  - The remaining observable differences, all in logs or parameters:
+    1. The past-the-end INFO line has new text (it names the stall monitor, "with stall.enabled") and is throttled per follower instance rather than per call site.
+    2. The decorator logs one new INFO line at configure: "primary implements (or does not implement) the avoidance-state interface".
+    3. Eight `<name>.stall.*` parameters are declared (`stall.enabled` and seven tunables), visible in `ros2 param list`/`describe`, and the callback validates sets of them.
+    4. An INFO line when `stall.enabled` is changed.
+  - Checked against the diff: nothing else runs on the stall-off path. Only a misconfigured `stall.*` value adds a log line (a rejected set's reason, or configure's WARN for a non-bool `stall.enabled`), as for any other tunable.
+- **Stall on (`FollowPath: {stall.enabled: true}` in the controller_server parameters, or `ros2 param set /controller_server FollowPath.stall.enabled true`):** the field rules apply with the field values (30 s / 10 m progress window, 5 s zero command, 120 s avoidance hold, 30 s at goal, 2 s restart gap). The Ocean Discovery Day setup must set it explicitly to get the field behaviour back.
+  - The pose is transformed above the no-plan / one-pose early return, so the monitor sees the position on zero-command cycles; a failed transform or non-finite pose there still returns the zero command (no throw), as `jazzy` does, and logs nav2_util's transform ERROR line on a TF failure.
+  - A cycle without a good pose feeds the monitor no distance (NaN), so it cannot seed or lower rule 1's reference. The verdict's ERROR line prints the pose only when the cycle had one.
+  - **Nav2 Jazzy aborts the goal at the first verdict:** only `NoValidControl` is subject to `failure_tolerance`; a `FailedToMakeProgress` ends the goal with FAILED_TO_MAKE_PROGRESS. The comments now say so. The verdict still latches and is re-thrown every cycle until a new goal or a restart gap (whether that latch has a purpose is in proposed issue 1).
+
+### Proposed issues (title and a few lines; none opened)
+1. **Stall verdict latch: is the every-cycle re-throw needed when Jazzy aborts at the first FailedToMakeProgress?** The comments are corrected in this pull request (`2e40030`). What is left is to decide whether the latch has any purpose, for example a `FollowPath` re-sent within `stall.restart_gap_s` inheriting the verdict. Could also go to #122 (item 5 there) rather than a separate issue.
+2. **CrabbingPathFollower parameter callback: validate the whole request before applying, enforce integer upper bounds, and declare before registering the callback.** Older than this branch and shared by every tunable; the `stall.*` parameters inherit it. (a) The callback stores each value as it goes, so a request rejected on a later parameter leaves earlier ones applied while the node reports the old values (a rejected batch can turn `stall.enabled` on while the parameter reads false). (b) Integer values skip the descriptor's upper bound. (c) The declarations run after the callback is registered, so an out-of-range YAML value fails configure, where the comment says it keeps the default with a warning. Fix: validate every parameter in the request first, then apply; check integers against both bounds; declare before registering, or make the startup path match the comment. `crabbing_path_follower.cpp` (parameter callback, configure).
+3. (Plan's existing note, unchanged) the trailing repeated pose / zero-length segment, already in #118.
+
+Text proposed for a comment on #122 (for the owner's approval before posting):
+
+> Part 3 of #117 imports the field's stall detection (`ccbc9ac`, `977d8a1`) with `stall.enabled` false by default, so no vessel changes until this issue is decided: with it off the follower commands, throws and transforms exactly as before (the only differences are log lines and the declared `stall.*` parameters). These policy points from the reviews of parts 2 and 3 are left for this issue:
+> 1. Rule 1's reference only ratchets down: once it reaches 0, or a tiny value after a near arrival, later progress cannot count. This also happens with a lengthened same-goal plan. The fixed closure needed against 1 to 4 m/s currents is also open: re-seeding, or a speed-relative threshold.
+> 2. Timing semantics: the window closes one sample early, and `>` and `>=` are mixed. Both were tuned in the field; changing them moves the 30 s / 5 s behaviour the demo had.
+> 3. Precedence: `avoiding` is checked before `at_goal`.
+> 4. "Done" is declared on the along-track projection alone; this is the core question here.
+> 5. A goal re-sent within `stall.restart_gap_s` inherits a latched verdict unless the goal moved. The BT retry waits 5 s, longer than the 2 s gap. In Nav2 Jazzy the first `FailedToMakeProgress` already aborts the goal (`failure_tolerance` does not apply to it), so whether the latch is needed at all is part of this.
+> 6. A second definition of "at goal": the follower recomputes it from `getTolerances()`, deliberately not from `isGoalReached()`.
+> 7. The field evidence for keeping it off by default: 65 h unattended, 971 aborts, 967 on rule 1, cause not identified.
+>
+> Fixed in part 3 as defects, not policy: a command during a hold now clears the zero-command time, non-finite times are ignored, and a cycle without a good pose no longer feeds rule 1 a distance of 0.
+
+Changes to the #122 text since the previous entry: item 1 drops "when the distance to go is fed as 0 on a bad-pose cycle" (fixed in `4650ced`, now listed under the fixes); the old item 7 (Jazzy aborts at the first verdict) is folded into item 5; the opening says what stall-off still differs in.
+
+### Next step
+`/review-code --branch` (pre-push re-review of `2e40030..4650ced`).
+
+## Local Review (Pre-Push)
+**Status**: complete
+**When**: 2026-12-02 13:25 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**Branch**: feature/issue-117 at `62526fa`
+**Base**: origin/jazzy
+**Depth**: Deep (reason: whole-branch classification as round 1: cross-layer, three packages, safety-critical controller path; this round reads the fix commits `2e40030`, `d26288b`, `4650ced`)
+**Must-fix**: 0 | **Suggestions**: 4
+**Round**: 2 | **Ship**: recommended — no must-fix findings; remaining suggestions can be applied or tracked
+
+Round 2 of part 3. Round 1's must-fix is done (`2e40030`, comment-only, the four comments now say Jazzy aborts at the first `FailedToMakeProgress`; the remaining `failure_tolerance` comments are about `NoValidControl` and are right). Taken suggestions 1 and 2 are done (`4650ced`, `d26288b`); suggestion 4 is step 10 of the Jazzy list.
+
+**Stall off equals `jazzy` (claim 1): holds.** `computeVelocityCommandsImpl` compared line by line with `origin/jazzy`: the early return does no TF call and no `distanceToGo`; the transform runs once, at `jazzy`'s place (after the speed-limit snapshot and DEBUG line), with the same arguments; `ControllerTFError` and `NoValidControl` are thrown in the same order with the same text, both before `current_segment_ = scan.segment`; the scan, sentinel seed and done return are unchanged apart from the throttled INFO line. The wrapper's added `checkStall` only resets the monitor. **Stall on:** one transform per cycle (the upper block; the lower one is skipped and `have_transform` carries the result); on the early path a bad transform or non-finite pose returns zero without throwing; with a line the checked-transform and finite-pose throws come before any cursor change; the sentinel seed is unchanged. `cycle_stall_enabled_` is written once at the top of `computeVelocityCommands` and read only by `computeVelocityCommandsImpl` and `checkStall` (same thread); the remaining `stall_enabled_` reads are the parameter callback, configure, and `stallConfig()`, whose `enabled` `checkStall` overwrites.
+
+**Observable differences with stall off (claim 3): true.** The reworded per-instance-throttled past-the-end INFO line, the decorator's configure INFO line, the eight declared `stall.*` parameters (validated on change), and the INFO line when `stall.enabled` changes. Only a misconfigured `stall.*` value adds more (configure WARN or a rejected-set reason), as the Implementation entry says.
+
+**New tests read as a compiler would, against Jazzy:** tf2_ros `jazzy` `Buffer` has a template constructor (`template<typename NodeT = rclcpp::Node::SharedPtr> Buffer(Clock::SharedPtr, Duration = ..., NodeT&& = NodeT(), const QoS& = ...)`), which `using tf2_ros::Buffer::Buffer;` inherits (the pattern was built with g++ `-std=c++17 -Wall -Wextra -Woverloaded-virtual` in a stand-alone stub and ran); `lookupTransform(const std::string&, const std::string&, const tf2::TimePoint&, const tf2::Duration) const` is `override` of a virtual there; Nav2 `origin/jazzy` `c7046550` `transformPoseInTargetFrame` calls `tf_buffer.transform(...)` with no same-frame shortcut, and `BufferInterface::transform` calls that overload once. `StallOffDoesNoTransformOnTheEarlyPath` fails if `d26288b` is reverted; `ABadPoseOnTheEarlyPathDoesNotSeedRule1` fails if `4650ced` is reverted (a 0 seeds `reference_m_`, so `required` is 0 and rule 1 trips at the 1 s window). `StallOnTransformsOnTheEarlyPathOncePerCycle` and the shared `NonFinitePoseWithNoLineToFollowReturnsZero` are guards, not revert detectors. **Jazzy list (claim 4):** every name exists; `test_crabbing_control` has 28 cases (10 `FollowerStallTest`, 7 `FollowerDoneTest`, 11 `CrabbingControl*`), as listed.
+
+**Checked**: `git diff --check` clean; cppcheck on the follower and its test: nothing in the changed lines. Not compiled: the follower and its tests (no Nav2 here).
+
+**Cross-model** (on `9546994..HEAD`): Codex complete, 2 findings: same-frame lookup counting (its must-fix is for Rolling Nav2, which short-cuts same-frame poses; Jazzy does not, so suggestion 1) and wall-clock timing in the rule-1 test (suggestion 2). Gemini complete, 3 findings: the latch with Jazzy's first-throw abort (policy, #122 / proposed issue 1, dropped); `distanceToGo` returns 0 on an empty plan (only before the first plan, and the first `setPlan` resets the monitor, dropped); no test of the "no valid pose" ERROR branch (log only, dropped). Claude adversarial: no must-fix; confirmed claims 1 and the test analysis; its two suggestions are merged into 1 and 2.
+
+### Findings
+- [ ] (suggestion) The lookup-count tests depend on Jazzy Nav2 not short-cutting a same-frame transform (Rolling Nav2 does; a backport would make `StallOffDoesNoTransformOnTheEarlyPath` pass vacuously and the stall-on count fail). Give those steps a pose in `anchor` (identity child of `map`, already in the fixture) — `marine_nav_crabbing_path_follower/test/test_crabbing_control.cpp:830-855`
+- [ ] (suggestion) `ABadPoseOnTheEarlyPathDoesNotSeedRule1` is wall-clock bound: steps over 50 ms fail the fixed code, a pause over 0.5 s after the NaN step hides a regression, and a latched verdict prints ~50 identical failures. Use 1.0 m per step and `ASSERT_NO_THROW` (or break on the first throw); tell the Jazzy agent a flake here means load — `test_crabbing_control.cpp:814-828`
+- [ ] (suggestion) The plan still describes the superseded resolution (throw on the early path, transform above it in all cases); bring it in line with the stall-on/off split per AGENTS.md (plan kept in sync) — `.agent/work-plans/issue-117/plan.md:49`
+- [ ] (suggestion) The `stall.enabled` descriptor (field text) says "see the package README"; the package has none. Point it at `stall_monitor.hpp` or #122 — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp` (`declareCrabbingStallParams`)
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-02 13:26 -05:00
+**By**: Claude Code Agent (claude-fable-5-2)
+**Decided-by**: host (round 2 of the pre-push review approved with no must-fix; the four suggestions go into the pull request for the Jazzy agent)
+**After**: publish
+**Decision**: publish
+
+Round 2 (`2abe7d2`) approved the branch: stall off matches `jazzy` line by line, the round-1 must-fix and taken suggestions are done. Its four suggestions are not fixed here and are listed in the pull request: (1) the two lookup-count tests rely on Jazzy Nav2 not short-cutting a same-frame transform (Rolling Nav2 does), so they should use a pose in the fixture's `anchor` frame; (2) `ABadPoseOnTheEarlyPathDoesNotSeedRule1` depends on wall-clock timing; (3) `plan.md` line 49 still describes the superseded resolution (throw on the early path): the checkpoint of 12:1x and this pull request's text are what was done; (4) the `stall.enabled` parameter description points at a package README that does not exist (part 4 brings the READMEs). Reason for not fixing 1 and 2 here: those tests have never been compiled on this machine; the Jazzy agent compiles them first and is better placed to change them with a compiler at hand. Suggestion 1 must be done before the Rolling port of this package at the latest.
+
+After the push the branch is handed to the agent on the owner's Jazzy machine, which builds, tests, re-reviews and merges on the owner's word; this host does not push to it again.
+
+## Integrated Review
+**Status**: complete
+**When**: 2026-12-02 13:45 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Reviews-read**: none
+
+**PR**: #124 at `6e0be85`
+**Sources**: 3 (Local Review (Pre-Push) @ `62526fa` (covers `6e0be85` via bookkeeping), the Jazzy build-and-test pass at `6e0be85` (host scratch `BUILD_TEST.md`), CI rollup)
+**Cross-source confirmations**: 0 (no GitHub review or comment; the Jazzy build pass re-checked all four pre-push suggestions at the head)
+**CI**: all-pass (`build-and-test (jazzy)` success; `build-and-test (rolling)` skipped)
+
+No pull-request review and no conversation comment exist; that is the ordinary case. Owner directions taken as settled and not re-opened: no big changes during the port, `stall.enabled` false by default and past-end steering off until #122, stall off must behave exactly as `jazzy`. Two drafts already wait for the owner and are not repeated here: the parameter-callback issue (proposed issue 2 of the Implementation entry at `4650ced`) and the comment for #122.
+
+Fix here (test or text only, nothing changes with stall off):
+
+### Findings
+- [x] (suggestion, Local Review (Pre-Push) @ `62526fa`; Jazzy build pass) S1. The two TF-lookup-count tests pose the vessel in `map`, the costmap frame, so they depend on Nav2 not short-cutting a same-frame transform. Jazzy's nav2_util 1.3.14 has no short-cut, so they pass for the right reason here. On a Nav2 that short-cuts they would fail (positive controls at `test_crabbing_control.cpp:843`, `:852`, `:855`), not pass vacuously as the pre-push text said; only the negative check at `:840` would be vacuous. Fix: change the fixture's `step(double x, double y)` (`test_crabbing_control.cpp:570`) to `step(double x, double y, const std::string & frame = "map")` and set `pose.header.frame_id = frame` (`:573`). Pass `"anchor"` (the fixture's identity child of `map`, `:551-555`) in every `step` call of `StallOffDoesNoTransformOnTheEarlyPath` (`:834-844`) and `StallOnTransformsOnTheEarlyPathOncePerCycle` (`:848-856`), with one comment line saying why. The expected counts stay the same. Proof: `test_crabbing_control` 28/28 on Jazzy. Mutation check: temporarily change `if (stall_on) {` at `crabbing_path_follower.cpp:1050` to `if (true) {`, confirm `StallOffDoesNoTransformOnTheEarlyPath` fails at the `:840` assertion, then restore — `marine_nav_crabbing_path_follower/test/test_crabbing_control.cpp`
+- [x] (suggestion, Local Review (Pre-Push) @ `62526fa`; Jazzy build pass) S2. `ABadPoseOnTheEarlyPathDoesNotSeedRule1` depends on wall-clock time. It needs steps of 50 ms or less on average; this machine measured about 22 ms at load 7, and it is the machine that gates merges. A pause over 0.5 s after the NaN step hides a regression, and a latched verdict prints about 50 identical failures. A deterministic form exists with the existing fixtures: the follower and the stall monitor read only `clock_ = node->get_clock()` (`crabbing_path_follower.cpp:276`, `:872`), an `RCL_ROS_TIME` clock, and the test can inject time through rcl's ROS-time override (present in Jazzy `rcl/time.h`). Fix (test only, in that test, `test_crabbing_control.cpp:814-828`): add `#include "rcl/time.h"`. Before the first step, read `int64_t t = node_->get_clock()->now().nanoseconds();`, then `auto * h = node_->get_clock()->get_clock_handle();`, `ASSERT_EQ(rcl_enable_ros_time_override(h), RCL_RET_OK)` and `rcl_set_ros_time_override(h, t)`. Before each later `step` call, advance `t += 20'000'000` and set it again; the NaN step and the first line step are then exactly 20 ms apart. Inside the loop use `ASSERT_NO_THROW` so a verdict stops the test at the first throw. At the end, call `rcl_disable_ros_time_override(h)`. The fixture's real 20 ms sleep stays but no longer matters. The test then covers exactly 1.5 s of clock time at 25 m/s against 10 m per 1 s window. The fixed code never trips, and with the old 0 seed rule 1 trips at the window every run. Proof: 28/28; mutation check: set `cycle_distance_to_go_` to `0.0` instead of NaN at `crabbing_path_follower.cpp:1037`, confirm the test fails every run (`--gtest_filter=FollowerStallTest.ABadPoseOnTheEarlyPathDoesNotSeedRule1 --gtest_repeat=5`), then restore. If the override is not wanted, the fallback that loosens the dependence: 1.0 m per step, `ASSERT_NO_THROW`, and set `FollowPath.stall.restart_gap_s` to 5.0 live at the start of the test. That allows 100 ms steps, but it is still not deterministic. Other wall-clock tests in the file were read: they only wait for an expected throw within a generous deadline, or expect no throw where none can happen (stall off, avoiding, live off), so load cannot make them fail falsely — `marine_nav_crabbing_path_follower/test/test_crabbing_control.cpp`
+- [x] (suggestion, Local Review (Pre-Push) @ `62526fa`; Jazzy build pass) S3. `plan.md:49` ("Pose transform") still describes the superseded resolution, the throw on the early path and the transform above it in every case. The repo's AGENTS.md (lines 34-37) keeps the plan in sync with the implementation. Fix (text only): rewrite that bullet to what was done. With stall on, the transform runs above the early return; on the early path a failed transform or non-finite pose returns the zero command (no throw) and feeds the monitor no distance (NaN). With stall off, the early path does no transform and the transform runs at `jazzy`'s place. In both modes `ControllerTFError` and `NoValidControl` are thrown only once there is a line to follow. Delete the sentence "Consequence to state in the pull request: a bad transform or non-finite pose now throws even with no plan or a one-pose plan …". Keep the last sentence (the `current_segment_` check). Proof: not built; `NonFinitePoseWithNoLineToFollowReturnsZero` (both fixtures) is the behaviour the new text describes — `.agent/work-plans/issue-117/plan.md`
+- [x] (suggestion, Local Review (Pre-Push) @ `62526fa`; Jazzy build pass) S4. The `stall.enabled` description (`crabbing_path_follower.cpp:237`) and the header comment (`crabbing_path_follower.h:58`) point to a package README that does not exist yet (part 4 adds it). Fix (text only): in the description, replace "(see the package README)" with "(rules in stall_monitor.hpp)"; in the header, replace "see stall_monitor.hpp and the package README" with "see stall_monitor.hpp". Part 4 can point back to the README when it lands. No test asserts the description. Proof: the package builds; `git grep -n README marine_nav_crabbing_path_follower/src marine_nav_crabbing_path_follower/include` is empty — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp`
+
+Not fixed here:
+- O1 (Jazzy build pass): the on-set-parameters callback is registered (`crabbing_path_follower.cpp:365`) before `declareCrabbingStallParams` runs (`:659`), so declaring an overridden `stall.*` value runs the callback, which logs "`<name>` updated a -> b" at configure. It logs only when the override differs from the member default, so a configuration that sets no `stall.*` value (every platform today, step 8 of the build pass) logs nothing; the test log shows the lines because the fixtures override. This is item (c) of the pending parameter-callback draft and not a new finding. Suggest adding this symptom as one sentence to that draft when the owner takes it up. Not fixed here: the callback is shared by every tunable, and the change waits for his word.
+- O2 (Jazzy build pass): no test compares the commanded twist values with `jazzy` for the same inputs with stall off. This is not a defect. The equality rests on the diff. Its hunks in `computeVelocityCommandsImpl` only clear the per-cycle bookkeeping, move the transform under `stall_on` (`:1050`, `:1102`), add `distanceToGo` under `stall_on` (`:1212`) and reword the throttled INFO line. The steering code from `p1 = global_plan_.poses[current_segment_]` on is untouched. Two pre-push reviews read it line by line, and the stall-off tests (zero command, cursor, exceptions, TF count) pass. A golden test needs the `jazzy` build to produce reference values, which is more than a fix during the port. Follow-up draft for the owner's approval: "CrabbingPathFollower: characterization test pinning commanded twists (surge, crab, yaw) for fixed poses and plans".
+
+### False positives
+- (Local Review (Pre-Push) @ `62526fa`, S1 wording) "a backport would make `StallOffDoesNoTransformOnTheEarlyPath` pass vacuously" — on a Nav2 that short-cuts same-frame transforms, the `before + 1` checks at `test_crabbing_control.cpp:843`, `:852`, `:855` would see 0 lookups and fail. The test cannot pass vacuously; only its `:840` sub-check would. The finding itself stands (S1 above); only this consequence was wrong.
+
+### Next step
+`/address-findings` (S1 to S4; test and text only, then `review-code`).
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-02 13:47 -05:00
+**By**: Claude Code Agent (claude-fable-5-2)
+**Decided-by**: host (the four open findings are test or text only and change nothing with stall off; fixing them here is what the pull request asked of this machine)
+**After**: findings
+**Decision**: address
+
+The Integrated Review at `54baeea` classifies S1 to S4 as fix here: the two lookup-count tests step with a pose in the `anchor` frame; `ABadPoseOnTheEarlyPathDoesNotSeedRule1` moves to an injected clock; the plan's "Pose transform" bullet is rewritten to what was done; the `stall.enabled` description stops naming a README the package does not have. The first Jazzy build at `6e0be85` compiled all 9 packages without a change and every functional test passed. O1 (the parameter callback firing during declare) belongs to the parameter-callback draft that waits for the owner; O2 (no test pins commanded twists) is a follow-up draft for him.
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-02 14:00 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**PR**: #124 at `2068315`
+**Addressed**: Integrated Review at `6e0be85` (2026-12-02 13:45 -05:00)
+**Commits**: `d5a4f24`, `7949cf0`, `5ab0867`, `2068315`
+
+### Actions
+- [x] S1: `step()` takes the pose frame (default `map`, `test_crabbing_control.cpp:571`, `:574`); the two lookup-count tests step in `anchor` with a comment saying why (`:852-864`, `:868-878`); counts unchanged. Mutation `if (stall_on) {` -> `if (true) {` at `crabbing_path_follower.cpp:1050`: `StallOffDoesNoTransformOnTheEarlyPath` fails at `:860` (the old `:840`; 2 lookups, expected 0) and `:863` (4, expected 1); source restored, `git diff` empty — `d5a4f24`
+- [x] S2: `ABadPoseOnTheEarlyPathDoesNotSeedRule1` runs on the node's ROS-time clock set through rcl's override, 20 ms per cycle (`test_crabbing_control.cpp:31` include, `:817-846`): `get_clock_type() == RCL_ROS_TIME` and every rcl return code asserted, `ASSERT_NO_THROW` in the loop (`:843`), and a scope guard (`:826-830`) disables the override on every exit, a failed assertion included (its return code checked with `EXPECT_EQ`). Checked: the follower and monitor read only that clock; the step path is monotone 20 ms (no restart gap, no PID reset, no past-end throttled log on this path); the TF buffer's jump handler logs "Detected time source change. Clearing TF buffer." at enable and disable, harmless here (the test steps in `map`; each test builds its own node, clock and buffer). Mutation NaN -> `0.0` at `crabbing_path_follower.cpp:1037`, `--gtest_repeat=5`: 5/5 fail, each once at the first throw ("stall rule 1 ... not reduced for 1.0 s (window 1.0 s); best 0.0 m, current 75.5 m"), with the guard's disable seen after each failure; source restored, `git diff` empty — `7949cf0`
+- [x] S3: `plan.md:49` "Pose transform" bullet rewritten to what was done (stall on: transform above the early return, a bad pose there returns zero and feeds NaN; stall off: no transform on the early path; throws only with a line to follow, a throwing cycle does not reach `checkStall`); the "Consequence to state in the pull request" sentence removed; the `current_segment_` sentence kept — `5ab0867`
+- [x] S4: description at `crabbing_path_follower.cpp:237` says "(rules in stall_monitor.hpp)"; header comment at `crabbing_path_follower.h:57-58` says "see stall_monitor.hpp"; `git grep -n README` over the package's `src` and `include` is empty; package builds — `2068315`
+
+### Checks
+- Build: `MAKEFLAGS=-j4 timeout -k 30 1800 ./build.sh --packages-select marine_nav_crabbing_path_follower --parallel-workers 2`, clean (only the existing `-Wunused-parameter` warnings in the source).
+- `test.sh --packages-select marine_nav_crabbing_path_follower --parallel-workers 1 --ctest-args -j 2 --timeout 300` (domain 93): all 8 gtest binaries pass per XML, `test_crabbing_control` 28/28 (148 gtests). copyright, cpplint and uncrustify fail as on `jazzy`; none on a changed line.
+- Lint before/after for the three touched code files (`ament_uncrustify`, `ament_cpplint`, `ament_cppcheck`): identical output; the test file stays uncrustify-clean.
+- `test_crabbing_control --gtest_repeat=10`: 10/10 passes at load average about 7 (other agents); 10/10 passes again with six `timeout 120 yes` running (load average 8.2 on 16 CPUs; stress-ng not installed). The S2 test pinned with six `yes` to one CPU (`taskset -c 5`), `--gtest_repeat=3`: 3/3. The S2 test takes 1.55-1.67 s unpinned, 2.0-2.2 s pinned.
+- Behaviour: no change in non-test code beyond the two description strings of S4.
+
+## Local Review
+**Status**: complete
+**When**: 2026-12-02 14:27 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**PR**: #124 at `b828b43`
+**Depth**: Deep (reason: safety-critical controller path, three packages, about 1,650 changed lines; first PR-mode review, run on the Jazzy machine that compiles it)
+**Must-fix**: 0 | **Suggestions**: 3
+
+**Stall off equals `jazzy`: shown by running both, not only by reading.** A throwaway driver (scratch `review_pr1/equiv/driver.cpp`, built twice: once against the main tree's follower at `ad45b2a`, once against this head's) configures the real `CrabbingPathFollower` on a bare lifecycle node with an injected ROS clock. It feeds both the same inputs and prints every command at full precision (surge, crab, yaw, frame, stamp), every exception class and its text, the cursor, and the TF lookup count per cycle. The inputs: 16 runs, eight scenarios each with the default tunables and with twelve tuned ones (look-ahead, heading loop, gain schedule, turn-speed and curvature regulation, slew limit). The scenarios are closed-loop straight, lawnmower, arc and timestamped-trajectory lines with a current; a same-goal re-issue every cycle, and alternating sparse and dense re-issues as the decorator does; a 0.5 s control period; and edge cases. The edge cases are no plan, a one-pose plan, an empty plan, a plan with NaN, a NaN pose, a NaN yaw, an unknown frame with and without a line, a pose in another frame, ±1e308 coordinates, past the end, drift back, a PID-reset gap, time running backwards, speed limits, live parameter sets and a trailing repeated pose. Result: 22,120 commands and 8 step exceptions, byte-identical between the two builds; `ldd` confirmed each binary loaded its own follower library. Warn-and-above logs are identical. The only log difference is the expected INFO change: the reworded past-the-end line, which is now throttled per follower instance, so a second follower in the same process logs it where `jazzy`'s per-call-site throttle did not. The changed decorator lines were read: `setAvoiding` only stores an atomic, there is one configure INFO line, and the `reshapeAroundObstacles` override is now virtual.
+
+**Stall on, against Nav2 Jazzy 1.3.14 source (`controller_server.cpp`, fetched upstream; it matches the installed version).** `FailedToMakeProgress` propagates out of `computeAndPublishVelocity`, where only `NoValidControl` is caught. It aborts the goal at once with FAILED_TO_MAKE_PROGRESS and an ERROR line (`:573-579`, `:646-693`), never crashes, and does not count against `failure_tolerance`. Thread use:
+- The action thread runs `computeVelocityCommands`, `checkStall`, `setPlan` and the decorator's per-cycle `setAvoiding`.
+- The parameter callback runs on the executor and touches atomics only.
+- `activate`/`deactivate` run on the lifecycle thread, but they cannot overlap a control cycle. `on_activate` activates the controllers before the action server. `SimpleActionServer::deactivate` waits for the running execution without a bound before the controllers deactivate (`nav2_util/simple_action_server.hpp:294-326`). The plain `stall_monitor_` resets there are therefore safe.
+
+Enabling or disabling mid-goal is consistent through the per-cycle snapshot. A replaced plan resets the monitor only when the goal moves.
+
+**Tests.** The new tests test what they say.
+- `ABadPoseOnTheEarlyPathDoesNotSeedRule1`: the clock-type assertion is right (a node without sim time has an `RCL_ROS_TIME` clock). The guard disables the override on every exit, and every test builds its own node, clock and buffer, so later tests are unaffected.
+- The TF buffer's clear on the time-source change keeps static transforms (`StaticCache::clearList` is a no-op), and the test steps in `map` anyway.
+- One assertion passes for a reason other than its branch (suggestion 2).
+
+**Merge `6b5001e`.** Every code line `ccbc9ac`/`977d8a1` added is at the head, except deliberate replacements (the default false, the NaN seed, the atomic `avoiding_`, the fixture split). Nothing is doubled. One coverage note, not a finding: the field ran the two drift-back tests in its stall-on fixture, and they now run in `FollowerDoneTest` (stall off) only.
+
+**Outside readers.** Claude adversarial subagent, given the worktree path, the diff command and the owner's stall-off requirement (no other reviewer's findings): no must-fix stands. Its F1 is suggestion 1 here. F2, an empty plan feeding 0, is unreachable because `setPlannerPath` throws `InvalidPath` on an empty path before `setPlan` (`:625-631`). F4 is the existing callback draft. F6's threading doubt is answered above. F3, F5, F7 and F8 are by design or covered. Gemini (agy), given the PR title, URL and diff without `.agent/work-plans` (no plan context): 6 findings. Its 1 is the same unreachable empty-plan case. Its 2 and 3 are items (b) and (a) of the pending parameter-callback draft. Its 4 is suggestion 1. Its 5 is the plan's known `NoValidControl`-streak restart. Its 6 is the wall-clock tests, which have deadlines generous enough and did not flake in the 23 repeats recorded. Codex, given the same prompt as Gemini: the 14:04 run hit its usage limit ("You've hit your usage limit ... try again at 2:25 PM"); rerun alone at 14:26 completed with 2 must-fix: a rejected `SetParametersAtomically` batch can leave `stall.enabled` on while the parameter reads false, and integer values skip every stall upper bound (e.g. `stall.max_avoid_hold_s=86400`). Both are items (a) and (b) of the parameter-callback draft that already waits for the owner, so they are referred there, not duplicated; both arise only when someone sets `stall.*` values, and neither changes a vessel that sets none. Two outside readers (Gemini and Codex) independently rated these must-fix; the owner may want that draft opened before stall detection is enabled anywhere.
+
+Not checked: a full `controller_server` goal run with the follower (configure-only bring-up was done at `6e0be85`), the decorator wrapping the real follower over many cycles, and on-water behaviour.
+
+### Findings
+- [ ] (suggestion) Jazzy's controller_server calls `Controller::reset()` at every goal end (`publishZeroVelocity`, `controller_server.cpp:779-799`). Neither the follower nor the decorator overrides it (the decorator would also have to forward it), so with stall on a latched verdict survives the goal's end and a same-goal retry inside `stall.restart_gap_s` aborts on its first cycle (controller_server still logs it). Add this hook to item 5 of the #122 comment draft as an open fix direction, not a change here — `marine_nav_crabbing_path_follower/include/marine_nav_crabbing_path_follower/crabbing_path_follower.h:66`, `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:954-958`
+- [ ] (suggestion) The `stall.enabled` non-bool handling never runs. rclcpp checks a statically typed parameter's type before the on-set callbacks, and declare throws `InvalidParameterTypeException` (rclcpp jazzy `node_parameters.cpp:266-298`, `:398-415`, `:550-558`). The callback branch and configure's "keeping false" WARN are therefore dead, a YAML `stall.enabled: 1` fails configure, and the test's `stall.enabled = 1` rejection is rclcpp's, not the follower's. Also, rclcpp's `set_parameters` applies one parameter at a time (`:669-680`), so draft item (a) is reachable only through `SetParametersAtomically`. Add both to the pending parameter-callback draft — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:547-551`, `:666-676`, `marine_nav_crabbing_path_follower/test/test_crabbing_control.cpp:913`
+- [ ] (suggestion) `plan.md` still says a verdict aborts "above 0 after the tolerance with PATIENCE_EXCEEDED" and proposes an issue on that basis. The Jazzy source shows `FailedToMakeProgress` aborts at the first throw regardless of `failure_tolerance`, as the code comments and the PR body now say. Text only — `.agent/work-plans/issue-117/plan.md:77`, `:148`
+
+## Integrated Review
+**Status**: complete
+**When**: 2026-12-02 14:41 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Reviews-read**: none
+
+**PR**: #124 at `594e9b5`
+**Sources**: 2 (Local Review @ `b828b43` (covers `594e9b5` via bookkeeping), CI rollup)
+**Cross-source confirmations**: 0
+**CI**: all-pass
+
+GitHub has no reviews and no conversation comments on the pull request. CI: `build-and-test (jazzy)` success at `594e9b5`; `build-and-test (rolling)` skipped (concluded, not a failure). The pre-push review at `62526fa` is stale; its four findings were fixed in `d5a4f24`, `7949cf0`, `5ab0867` and `2068315` and confirmed by the PR-mode review. The three suggestions of that review are ruled on below under the owner's standing directions: no big changes during the port, a defect left alone becomes an issue draft for his approval, stall detection stays off by default until he decides #122. No finding is fixed on this branch and none is left open.
+
+Fact for the merge question: Codex and Gemini both rated items (a) and (b) of the pending parameter-callback draft must-fix (a rejected `SetParametersAtomically` batch can leave `stall.enabled` on while the parameter reads false; integer values skip every `stall.*` upper bound). With `stall.enabled` false by default no vessel is affected. The owner should have that issue opened before stall detection is enabled anywhere.
+
+### Findings
+- [x] (suggestion, Local Review @ `b828b43`) No `Controller::reset()` override, so with stall on a latched verdict survives a goal end and a same-goal retry inside `stall.restart_gap_s` aborts on its first cycle. Valid; deferred, not fixed here (stall is off by default, owner decides #122). Sentence for item 5 of the #122 comment draft: "Jazzy's controller_server calls `Controller::reset()` at every goal end, and neither the follower nor the decorator overrides it (the decorator would have to forward it), so with stall on a latched verdict survives the goal's end and a same-goal retry within `stall.restart_gap_s` aborts on its first cycle; a `reset()` override that clears the stall monitor is one fix direction." — `marine_nav_crabbing_path_follower/include/marine_nav_crabbing_path_follower/crabbing_path_follower.h:66`, `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:954-958`
+- [x] (suggestion, Local Review @ `b828b43`) The non-bool `stall.enabled` branch is dead code, because rclcpp rejects a type mismatch on a statically typed parameter before the on-set callbacks run; and `set_parameters` applies one parameter at a time. Valid; deferred, not fixed here. Sentences for the parameter-callback draft: "The callback's non-bool `stall.enabled` branch and configure's 'keeping false' warning never run, because rclcpp checks a statically typed parameter's type before the on-set callbacks and throws `InvalidParameterTypeException` at declare, so a YAML `stall.enabled: 1` fails configure and the test's rejection of `stall.enabled = 1` is rclcpp's, not the follower's. Item (a) is reachable only through `SetParametersAtomically`, since rclcpp's `set_parameters` applies one parameter at a time." — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:547-551`, `:666-676`, `marine_nav_crabbing_path_follower/test/test_crabbing_control.cpp:913`
+- [x] (suggestion, Local Review @ `b828b43`) `plan.md:77` and `:148` say a verdict aborts "after the tolerance with PATIENCE_EXCEEDED"; Jazzy Nav2 aborts at the first throw with FAILED_TO_MAKE_PROGRESS regardless of `failure_tolerance`. Valid as a statement about the plan text, not fix-here: the plan is the pre-implementation record, and the code comments and the PR body already state the Jazzy behaviour correctly; this entry records the correction. Consequence for the owner: the issue proposed at `plan.md:148` ("check what failure_tolerance a boat needs") rests on the wrong premise and should not be opened as written. — `.agent/work-plans/issue-117/plan.md:77`, `:148`
+
+### False positives
+- (none)
+
+## Local Review
+**Status**: complete
+**When**: 2026-12-02 14:41 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: changes-requested
+
+**PR**: #124 at `594e9b5`
+**Depth**: Deep (reason: cold read, cross-model only: codex, per handoff)
+**Must-fix**: 2 | **Suggestions**: 0
+
+Codex (codex-cli) was run by the host at 14:39 through `_cli_review.sh codex` with one cold prompt: the pull request's title, URL and the diff `origin/jazzy...594e9b5` without `.agent/` files (70,695 characters), nothing from earlier reviews. It completed with 2 findings, both rated must-fix. This entry records the lead's judgment of each against the code at `594e9b5`. Both are real, and both are already recorded in the parameter-callback issue draft (Implementation entry, "CrabbingPathFollower parameter callback", items (a) and (b)), which the newest Integrated Review flags for the owner before stall detection is enabled anywhere. Whether they are fixed here or go into that follow-up issue is the owner's decision; no change is made by this entry.
+
+Reachability, checked against rclcpp source on this machine (rolling `node_parameters.cpp:718-729`, `parameter_service.cpp:78-119`, the same shape as the Jazzy lines the earlier review cited): `NodeParameters::set_parameters` and the `SetParameters` service call `set_parameters_atomically` once per parameter, so only a `SetParametersAtomically` request carries more than one parameter into the callback. The earlier review's statement is confirmed.
+
+| Finding | Codex | Lead | Recorded |
+|---|---|---|---|
+| 1 `crabbing_path_follower.cpp:554` | must-fix | real, must-fix | yes, draft item (a) |
+| 2 `crabbing_path_follower.cpp:570`, `:663` | must-fix | real, must-fix | yes, draft item (b) |
+
+Finding 1, real: the callback stores each value as it walks the request (`stall_enabled_.store` at `:554`, `update()`'s `target.store` at `:395-398`), so a `SetParametersAtomically` request rejected on a later parameter leaves earlier ones applied while the node reports the old values. With stall off by default, Codex's example (`stall.enabled=false` first) changes nothing; the reverse order (`stall.enabled=true`, then an invalid `stall.*` value) turns stall detection on while the parameter still reads false. That is reachable only through `SetParametersAtomically`, never through `SetParameters`, `ros2 param set` or `ros2 param load`. The same partial apply hits every live tunable in the callback and is older than this branch.
+
+Finding 2, real: the `stall.*` parameters are declared with `dynamic_typing = true` and only a `floating_point_range` (`:231-262`); rclcpp range-checks an integer value against `integer_range` only, and both `update()` (`:385-394`) and startup `read_validated` (`:604-631`, used at `:663`) check finite and the lower bound only. An integer such as `stall.min_command_speed: 100` or `stall.max_avoid_hold_s: 86400` is accepted, through any set service, `ros2 param set` with an integer literal, or YAML. With stall off it changes no command (the atomics are read only when stall is enabled), but the out-of-range value stays stored and takes effect the moment `stall.enabled` is set true.
+
+### Findings
+- [ ] (must-fix) A rejected `SetParametersAtomically` request leaves earlier parameters applied; with stall off, a batch that sets `stall.enabled=true` and then an invalid `stall.*` value turns detection on while the parameter reads false. Codex: must-fix; lead: real. Already recorded as item (a) of the parameter-callback draft; owner decides fix here or follow-up — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:554`, `:395-398`
+- [ ] (must-fix) Integer `stall.*` values bypass every upper bound, live and at startup; with stall off the value is stored and acts once stall is enabled. Codex: must-fix; lead: real. Already recorded as item (b) of the parameter-callback draft; owner decides fix here or follow-up — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:570`, `:663`
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-02 14:44 -05:00
+**By**: Claude Code Agent (claude-fable-5-2)
+**Decided-by**: owner
+**After**: findings
+**Decision**: merge
+
+Asked: "navigation import: merge with the two parameter findings deferred to the drafted issue, or fix them here first? Recommendation: merge." The owner's answer: "go with your recomendations". The two must-fix findings of the Codex cold read at `1b8eb3f` (a rejected atomic parameter batch leaves earlier values applied; integer stall values skip their upper bounds) are deferred to the parameter-callback issue draft, items (a) and (b), which waits for his word. He was told that neither changes a command while `stall.enabled` is false, that an atomic request setting stall on together with an invalid stall value turns it on while the parameter reads false, and that an out-of-range integer is stored until stall is enabled.

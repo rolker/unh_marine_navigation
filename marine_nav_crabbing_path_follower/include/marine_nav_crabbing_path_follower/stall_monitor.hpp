@@ -46,10 +46,10 @@ namespace marine_nav_crabbing_path_follower
 // a stall.
 //
 // A verdict LATCHES: every later update returns the same verdict until reset()
-// or a restart gap. The controller_server tolerates controller exceptions for
-// failure_tolerance seconds since the last valid command before it aborts the
-// goal; if one exception were followed by a valid command the abort would
-// never come. reset() is called on a genuinely new goal.
+// or a restart gap. In Nav2 Jazzy the controller_server applies
+// failure_tolerance to NoValidControl only: a FailedToMakeProgress ends the
+// goal (FAILED_TO_MAKE_PROGRESS) at the first throw, so the latch does not
+// delay or decide the abort. reset() is called on a genuinely new goal.
 struct StallConfig
 {
   bool enabled = true;

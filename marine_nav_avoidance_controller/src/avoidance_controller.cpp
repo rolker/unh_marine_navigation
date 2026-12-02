@@ -269,6 +269,7 @@ void AvoidanceController::configure(
   RCLCPP_INFO(
     logger_, "%s: wrapping primary controller '%s'", name_.c_str(), primary_type.c_str());
   primary_->configure(parent, name_, tf_, costmap_ros_);
+  attachAvoidanceSink();
 
   viz_pub_ = node->create_publisher<visualization_msgs::msg::MarkerArray>(
     kVizNamespace, rclcpp::QoS(1));
@@ -276,11 +277,22 @@ void AvoidanceController::configure(
   refreshParams();
 }
 
+void AvoidanceController::attachAvoidanceSink()
+{
+  // Optional side channel (marine_nav_utilities/avoidance_state_sink.hpp): a
+  // primary that implements it is told every tick whether we are deviating.
+  avoidance_sink_ = dynamic_cast<marine_nav_utilities::AvoidanceStateSink *>(primary_.get());
+  RCLCPP_INFO(
+    logger_, "%s: primary %s the avoidance-state interface", name_.c_str(),
+    avoidance_sink_ ? "implements" : "does not implement");
+}
+
 void AvoidanceController::cleanup()
 {
   if (primary_) {
     primary_->cleanup();
   }
+  avoidance_sink_ = nullptr;
   viz_pub_.reset();
   control_server_.reset();
 }
@@ -321,6 +333,10 @@ void AvoidanceController::deactivate()
     if (avoid_speed_active_) {
       primary_->setSpeedLimit(server_speed_limit_, server_speed_is_percentage_);
       avoid_speed_active_ = false;
+    }
+    // Do not leave the primary believing it is mid-manoeuvre.
+    if (avoidance_sink_) {
+      avoidance_sink_->setAvoiding(false);
     }
     primary_->deactivate();
   }
@@ -409,6 +425,11 @@ geometry_msgs::msg::TwistStamped AvoidanceController::computeVelocityCommands(
 
   if (!primary_) {
     return geometry_msgs::msg::TwistStamped();
+  }
+  // Tell a primary that implements AvoidanceStateSink whether this tick's path
+  // deviates, before it computes this tick's command.
+  if (avoidance_sink_) {
+    avoidance_sink_->setAvoiding(was_avoiding_);
   }
   primary_->setPlan(reshaped);
   return primary_->computeVelocityCommands(pose, velocity, goal_checker);

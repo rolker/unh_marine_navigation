@@ -6,6 +6,7 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <limits>
 #include <string>
 
 #include "marine_nav_crabbing_path_follower/stall_monitor.hpp"
@@ -204,6 +205,33 @@ TEST(StallMonitor, AvoidancePausesRatherThanRestartsTheTimers)
   EXPECT_EQ(run(m, c, t, 3.0, to_go, 0.0, 0.0).rule, StallRule::kZeroCommand);
 }
 
+TEST(StallMonitor, ACommandDuringAnAvoidanceHoldClearsTheZeroCommandTime)
+{
+  StallMonitor m;
+  StallConfig c;
+  double t = 0.0;
+  double to_go = 100.0;
+  m.update(cycle(t, to_go, 1.0), c);
+  // 4.8 s of zero command, then a 10 s hold in which the controller commands
+  // speed: the zero-command time from before the hold is stale, so 1 s of
+  // zero command after the hold is not 5 s of it.
+  EXPECT_FALSE(run(m, c, t, 4.8, to_go, 0.0, 0.0).stalled());
+  EXPECT_FALSE(run(m, c, t, 10.0, to_go, 0.0, 1.0, false, true).stalled());
+  EXPECT_FALSE(run(m, c, t, 1.0, to_go, 0.0, 0.0).stalled());
+}
+
+TEST(StallMonitor, ACommandWhileAtTheGoalClearsTheZeroCommandTime)
+{
+  StallMonitor m;
+  StallConfig c;
+  double t = 0.0;
+  double to_go = 100.0;
+  m.update(cycle(t, to_go, 1.0), c);
+  EXPECT_FALSE(run(m, c, t, 4.8, to_go, 0.0, 0.0).stalled());
+  EXPECT_FALSE(run(m, c, t, 10.0, to_go, 0.0, 1.0, true).stalled());
+  EXPECT_FALSE(run(m, c, t, 1.0, to_go, 0.0, 0.0).stalled());
+}
+
 TEST(StallMonitor, FlickeringHoldsCannotDodgeTheCap)
 {
   StallMonitor m;
@@ -249,8 +277,9 @@ TEST(StallMonitor, VerdictLatchesUntilReset)
   ASSERT_EQ(v.rule, StallRule::kZeroCommand);
   ASSERT_TRUE(v.first);
   EXPECT_TRUE(m.latched());
-  // Even with a command and progress, the verdict is re-reported (not first):
-  // the controller_server aborts only after failure_tolerance of exceptions.
+  // Even with a command and progress, the verdict is re-reported (not first).
+  // (In Nav2 Jazzy the first FailedToMakeProgress already ends the goal;
+  // failure_tolerance applies to NoValidControl only.)
   t += kDt;
   const StallVerdict again = m.update(cycle(t, 50.0, 2.0), c);
   EXPECT_EQ(again.rule, StallRule::kZeroCommand);
@@ -307,16 +336,51 @@ TEST(StallMonitor, ClockRunningBackwardsRestarts)
   EXPECT_FALSE(run(m, c, t, 4.0, to_go, 0.0, 0.0).stalled());
 }
 
+TEST(StallMonitor, ANonFiniteTimeDoesNotClearALatchedVerdict)
+{
+  StallMonitor m;
+  StallConfig c;
+  double t = 0.0;
+  double to_go = 100.0;
+  m.update(cycle(t, to_go, 0.0), c);
+  ASSERT_EQ(run(m, c, t, 10.0, to_go, 0.0, 0.0).rule, StallRule::kZeroCommand);
+  EXPECT_EQ(m.update(cycle(std::nan(""), to_go, 0.0), c).rule, StallRule::kZeroCommand);
+  EXPECT_TRUE(m.latched());
+  t += kDt;
+  EXPECT_EQ(m.update(cycle(t, to_go, 0.0), c).rule, StallRule::kZeroCommand);
+}
+
+TEST(StallMonitor, ANonFiniteTimeChangesNothing)
+{
+  StallMonitor m;
+  StallConfig c;
+  double t = 0.0;
+  double to_go = 100.0;
+  m.update(cycle(t, to_go, 0.0), c);
+  EXPECT_FALSE(run(m, c, t, 4.0, to_go, 0.0, 0.0).stalled());
+  // Bad times are ignored: they neither restart the monitor nor put a NaN
+  // into its timers, so the zero-command run goes on counting.
+  const double inf = std::numeric_limits<double>::infinity();
+  EXPECT_FALSE(m.update(cycle(inf, to_go, 0.0), c).stalled());
+  EXPECT_FALSE(m.update(cycle(inf, to_go, 0.0), c).stalled());
+  EXPECT_FALSE(m.update(cycle(std::nan(""), to_go, 0.0), c).stalled());
+  EXPECT_EQ(run(m, c, t, 2.0, to_go, 0.0, 0.0).rule, StallRule::kZeroCommand);
+}
+
 TEST(StallMonitor, TheLastMetresStillCountAsProgress)
 {
   // With 12 m to go, a full 10 m drop would need the boat to reach 2 m; half of
   // what is left counts instead, so a boat finishing slowly is not flagged.
+  // At 0.25 m/s it drops 7.5 m per 30 s window, less than 10 m, but each half
+  // of what is left (6 m, 3 m, 1.5 m...) within the window: 45 s, past the
+  // window, with no verdict.
   StallMonitor m;
   StallConfig c;
   double t = 0.0;
   double to_go = 12.0;
   m.update(cycle(t, to_go, 0.5), c);
-  EXPECT_FALSE(run(m, c, t, 23.0, to_go, -0.5, 0.5).stalled());
+  EXPECT_FALSE(run(m, c, t, 45.0, to_go, -0.25, 0.5).stalled());
+  EXPECT_GT(t, c.progress_window_s);
   EXPECT_GT(to_go, 0.0);
 }
 

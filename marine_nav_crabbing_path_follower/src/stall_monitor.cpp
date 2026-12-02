@@ -113,6 +113,13 @@ StallVerdict StallMonitor::update(const StallInput & input, const StallConfig & 
     return StallVerdict();
   }
 
+  // A non-finite time carries no information: change nothing (a NaN would
+  // otherwise read as a restart gap and clear a latched verdict, and repeated
+  // +Inf would give a NaN dt).
+  if (!std::isfinite(input.now_s)) {
+    return latched_ ? verdict_ : StallVerdict();
+  }
+
   // A long gap (or time running backwards) is a new or resumed goal, not a
   // stall: restart, which also clears a latched verdict.
   const bool gap = started_ &&
@@ -151,6 +158,12 @@ StallVerdict StallMonitor::update(const StallInput & input, const StallConfig & 
       hold_s_ = 0.0;
       at_goal_s_ = 0.0;
     }
+  }
+
+  // A command clears rule 2's zero-command time even during a hold below, so
+  // time from before a hold in which the controller was trying is not stale.
+  if (input.command_speed > config.min_command_speed) {
+    zero_command_s_ = 0.0;
   }
 
   // Rule 3: an avoidance hold pauses rules 1 and 2, up to its cap.

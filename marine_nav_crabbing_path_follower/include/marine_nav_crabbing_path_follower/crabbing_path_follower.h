@@ -3,6 +3,7 @@
 
 #include <atomic>
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <string>
 
@@ -18,6 +19,8 @@
 #include "visualization_msgs/msg/marker_array.hpp"
 
 #include "marine_control/control_server.hpp"
+#include "marine_nav_crabbing_path_follower/stall_monitor.hpp"
+#include "marine_nav_utilities/avoidance_state_sink.hpp"
 
 namespace marine_nav_crabbing_path_follower
 {
@@ -51,7 +54,17 @@ void declareCrabbingControlParams(
 // their units and UI groups. Binds default_speed plus the twelve tunables.
 void bindCrabbingControls(marine_control::ControlServer & server, const std::string & name);
 
-class CrabbingPathFollower : public nav2_core::Controller
+// Declare the stall-monitor parameters (`<name>.stall.*`, see
+// stall_monitor.hpp) on `node`, each double with a FloatingPointRange
+// descriptor and dynamic typing (an integer YAML value is coerced, not a
+// bring-up failure). They are live through the follower's on-set-parameters
+// callback and deliberately NOT bound to the marine_control panel. Free
+// function so the gtest can declare them without a full configure().
+void declareCrabbingStallParams(
+  const rclcpp_lifecycle::LifecycleNode::SharedPtr & node, const std::string & name);
+
+class CrabbingPathFollower : public nav2_core::Controller,
+  public marine_nav_utilities::AvoidanceStateSink
 {
 public:
   CrabbingPathFollower() = default;
@@ -76,6 +89,11 @@ public:
 
   void setSpeedLimit(const double & speed_limit, const bool & percentage) override;
 
+  /// AvoidanceStateSink: the avoidance decorator reports, once per cycle and
+  /// before delegating computeVelocityCommands, whether it is deviating. While
+  /// it is, the stall rules are paused (Rule 3, up to stall.max_avoid_hold_s).
+  void setAvoiding(bool avoiding) override;
+
 protected:
   /// The control law proper; computeVelocityCommands wraps it to log the
   /// cursor and plan context before rethrowing an exception.
@@ -85,6 +103,19 @@ protected:
     nav2_core::GoalChecker * goal_checker);
 
   void publish_visualization(const geometry_msgs::msg::TwistStamped & cmd_vel);
+
+  /// Feed the stall monitor with this cycle's command and geometry; throws
+  /// nav2_core::FailedToMakeProgress on a (latched) verdict. Logs one ERROR per
+  /// verdict.
+  void checkStall(
+    const geometry_msgs::msg::TwistStamped & cmd_vel, nav2_core::GoalChecker * goal_checker);
+
+  /// The monitor configuration from the live stall.* atomics.
+  StallConfig stallConfig() const;
+
+  /// The atomic behind a stall.* double tunable ("stall.progress_window_s"...),
+  /// or nullptr for an unknown suffix.
+  std::atomic<double> * stallTarget(const std::string & suffix);
 
   rclcpp_lifecycle::LifecycleNode::WeakPtr node_;
   std::shared_ptr<tf2_ros::Buffer> tf_;
@@ -209,6 +240,39 @@ protected:
   // turn_speed_min_factor_ as its floor (one shared "slowest I'll go in a turn"
   // knob). Live-tunable via the parameter callback, hence atomic.
   std::atomic<double> turn_speed_curvature_min_radius_{0.0};
+
+  // Stall detection (stall_monitor.hpp). The stall.* tunables are live via the
+  // parameter callback, hence atomic. The avoiding flag is atomic too: the
+  // decorator sets it every cycle on the control thread, and both deactivate()s
+  // clear it on the lifecycle thread (avoidance_state_sink.hpp). The monitor
+  // itself and the per-cycle geometry below are touched on the controller
+  // thread (computeVelocityCommands / setPlan), so they stay plain.
+  // Off by default until unh_marine_navigation#122 (who decides a line is
+  // finished) is decided; the stall.* values below are the field's.
+  std::atomic<bool> stall_enabled_{false};
+  std::atomic<double> stall_progress_window_s_{30.0};
+  std::atomic<double> stall_min_progress_m_{10.0};
+  std::atomic<double> stall_zero_command_timeout_s_{5.0};
+  std::atomic<double> stall_min_command_speed_{0.05};
+  std::atomic<double> stall_max_avoid_hold_s_{120.0};
+  std::atomic<double> stall_at_goal_timeout_s_{30.0};
+  std::atomic<double> stall_restart_gap_s_{2.0};
+  StallMonitor stall_monitor_;
+  std::atomic<bool> avoiding_{false};
+  // stall_enabled_ as read once at the start of this cycle
+  // (computeVelocityCommands), so the pose work and checkStall of one cycle
+  // agree even if a SetParameters update lands mid-cycle.
+  bool cycle_stall_enabled_{false};
+  // Set by computeVelocityCommandsImpl on every return path for checkStall:
+  // the distance to go (path_geometry.hpp distanceToGo; NaN, which the stall
+  // monitor takes as no information, when this cycle had no good pose) and
+  // the boat's position in the plan frame (valid only when cycle_have_pose_).
+  double cycle_distance_to_go_{std::numeric_limits<double>::quiet_NaN()};
+  bool cycle_have_pose_{false};
+  geometry_msgs::msg::Point cycle_position_;
+  // Time (clock_, s) of the last past-the-end INFO line, for its per-instance
+  // 10 s throttle; -inf until the first one.
+  double last_past_end_log_s_{-HUGE_VAL};
 
   bool visualize_ = false;
   rclcpp_lifecycle::LifecyclePublisher<visualization_msgs::msg::MarkerArray>::SharedPtr visualization_publisher_;
