@@ -1119,3 +1119,15 @@ Round 2 of part 3. Round 1's must-fix is done (`2e40030`, comment-only, the four
 - [ ] (suggestion) `ABadPoseOnTheEarlyPathDoesNotSeedRule1` is wall-clock bound: steps over 50 ms fail the fixed code, a pause over 0.5 s after the NaN step hides a regression, and a latched verdict prints ~50 identical failures. Use 1.0 m per step and `ASSERT_NO_THROW` (or break on the first throw); tell the Jazzy agent a flake here means load — `test_crabbing_control.cpp:814-828`
 - [ ] (suggestion) The plan still describes the superseded resolution (throw on the early path, transform above it in all cases); bring it in line with the stall-on/off split per AGENTS.md (plan kept in sync) — `.agent/work-plans/issue-117/plan.md:49`
 - [ ] (suggestion) The `stall.enabled` descriptor (field text) says "see the package README"; the package has none. Point it at `stall_monitor.hpp` or #122 — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp` (`declareCrabbingStallParams`)
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-02 13:26 -05:00
+**By**: Claude Code Agent (claude-fable-5-2)
+**Decided-by**: host (round 2 of the pre-push review approved with no must-fix; the four suggestions go into the pull request for the Jazzy agent)
+**After**: publish
+**Decision**: publish
+
+Round 2 (`2abe7d2`) approved the branch: stall off matches `jazzy` line by line, the round-1 must-fix and taken suggestions are done. Its four suggestions are not fixed here and are listed in the pull request: (1) the two lookup-count tests rely on Jazzy Nav2 not short-cutting a same-frame transform (Rolling Nav2 does), so they should use a pose in the fixture's `anchor` frame; (2) `ABadPoseOnTheEarlyPathDoesNotSeedRule1` depends on wall-clock timing; (3) `plan.md` line 49 still describes the superseded resolution (throw on the early path): the checkpoint of 12:1x and this pull request's text are what was done; (4) the `stall.enabled` parameter description points at a package README that does not exist (part 4 brings the READMEs). Reason for not fixing 1 and 2 here: those tests have never been compiled on this machine; the Jazzy agent compiles them first and is better placed to change them with a compiler at hand. Suggestion 1 must be done before the Rolling port of this package at the latest.
+
+After the push the branch is handed to the agent on the owner's Jazzy machine, which builds, tests, re-reviews and merges on the owner's word; this host does not push to it again.
