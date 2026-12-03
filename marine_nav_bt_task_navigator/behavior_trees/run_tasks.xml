@@ -182,9 +182,12 @@
         </RateController>
         <SetControllerSpeed speed="{target_speed}"
                             controller_name="{selected_controller}"/>
+        <!-- goal_checker_id: the navigator's transit_goal_checker_id parameter
+             (blackboard; empty by default = the controller_server's only goal
+             checker). See task_navigator.cpp. -->
         <FollowPath controller_id="{selected_controller}"
                     path="{path}"
-                    goal_checker_id=""
+                    goal_checker_id="{transit_goal_checker_id}"
                     progress_checker_id=""
                     server_name="follow_path"
                     server_timeout="{server_timeout}"
@@ -436,9 +439,13 @@
              behavior is the marine-appropriate recovery (spin/backup are not for boats). -->
         <RecoveryNode number_of_retries="3"
                       name="SurveyLineFollowRecovery">
+          <!-- goal_checker_id: the navigator's survey_line_goal_checker_id
+               parameter (blackboard; empty by default = the controller_server's
+               only goal checker), e.g. the end-gate checker so an overshoot past
+               the line's end completes the line. See task_navigator.cpp. -->
           <FollowPath controller_id="{selected_controller}"
                       path="{survey_path}"
-                      goal_checker_id=""
+                      goal_checker_id="{survey_line_goal_checker_id}"
                       progress_checker_id=""
                       server_name="follow_path"
                       server_timeout="{server_timeout}"

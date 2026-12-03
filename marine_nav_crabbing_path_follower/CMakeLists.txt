@@ -25,6 +25,7 @@ find_package(visualization_msgs REQUIRED)
 
 add_library(${PROJECT_NAME} SHARED
   src/crabbing_path_follower.cpp
+  src/end_gate_goal_checker.cpp
   src/stall_monitor.cpp
 )
 
@@ -111,6 +112,14 @@ if(BUILD_TESTING)
   if(TARGET test_stall_monitor)
     target_include_directories(test_stall_monitor PRIVATE
       "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>")
+  endif()
+
+  # End-gate goal checker: the pure gate geometry (end_gate.hpp) plus the
+  # plugin class's parameters, against a bare LifecycleNode.
+  ament_add_gtest(test_end_gate test/test_end_gate.cpp)
+  if(TARGET test_end_gate)
+    target_link_libraries(test_end_gate ${PROJECT_NAME})
+    ament_target_dependencies(test_end_gate rclcpp rclcpp_lifecycle)
   endif()
 
   ament_add_gtest(test_curvature_speed_factor test/test_curvature_speed_factor.cpp)
