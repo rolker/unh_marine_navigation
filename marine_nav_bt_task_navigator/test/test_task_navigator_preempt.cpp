@@ -8,7 +8,8 @@
 // ticks), sends a second goal, and checks, while held and after the preempt:
 // the tree is not reloaded, the loggers are the same instances and attached
 // to the live tree, and the blackboard's task list is the first goal's until
-// the preempt is processed (onPreempt), then the second goal's.
+// the preempt is processed (onPreempt), then the second goal's. Also: an
+// error of BtActionServer's own reaches the goal's result.
 //
 // On Jazzy goalReceived runs where the goal starts executing, so there is
 // nothing to test here.
@@ -23,6 +24,7 @@
 #include <condition_variable>
 #include <filesystem>
 #include <fstream>
+#include <future>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -309,6 +311,23 @@ TEST_F(TaskNavigatorPreemptTest, FirstGoalUsesTheTreeAttachedAtActivate)
   EXPECT_EQ(navigator_->liveTree(), at_activate);
   EXPECT_EQ(navigator_->attachedTree(), at_activate);
   EXPECT_TRUE(same(groot, navigator_->groot()));
+}
+
+// An error of BtActionServer's own reaches the result (goalCompleted calls
+// populateInternalError): a tree that does not load.
+TEST_F(TaskNavigatorPreemptTest, InternalErrorReachesTheResult)
+{
+  start(false);
+  RunTasks::Goal goal;
+  goal.behavior_tree = (dir_ / "missing.xml").string();
+  auto handle = client_->async_send_goal(goal).get();
+  ASSERT_NE(handle, nullptr);
+  auto result_future = client_->async_get_result(handle);
+  ASSERT_EQ(result_future.wait_for(10s), std::future_status::ready);
+  const auto result = result_future.get();
+  EXPECT_EQ(result.code, rclcpp_action::ResultCode::ABORTED);
+  EXPECT_EQ(result.result->error_code, RunTasks::Result::FAILED_TO_LOAD_BEHAVIOR_TREE);
+  EXPECT_FALSE(result.result->error_msg.empty());
 }
 
 }  // namespace
