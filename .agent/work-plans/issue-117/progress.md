@@ -1922,3 +1922,16 @@ Every item of the first part-5 review is closed as the 5d1a66f checkpoint direct
 ### Recommended Actions
 
 - [ ] Implement handoff carries findings 1 to 3 as directions (log dedup and per-instance timers with the INFO-line count restated; expected red at the merge commit; `test_past_end` comment and per-cycle NaN guard).
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-04 09:15 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: owner
+**After**: plan
+**Decision**: proceed
+
+Owner's answer: "Proceed (Recommended)" — implement now, with the second plan review's (cfc06f1) three directions in the implement handoff:
+- At factor 0 a vessel sees one past-end line; every past-end log (the field's two pastEndCommand entry logs and the "back alongside" log, plus HEAD's line) goes on a per-instance timer, none on RCLCPP_INFO_THROTTLE; "commanding zero" wording only where the command is zero; README log text and the PR's INFO-line count match.
+- The merge commit alone fails HEAD's default-zero tests (factor still 0.5 until the default-off commit); expected, not a regression.
+- test_past_end: rewrite the fixture comment (~273-274) for stall on (the follower's own monitor runs on the wall clock and cannot reach its 30 s window in the sim); the NaN guard checks every cycle in simulate() and the orbit loop.
