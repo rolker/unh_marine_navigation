@@ -44,7 +44,7 @@
 #include "nav2_core/goal_checker.hpp"
 #include "nav2_costmap_2d/costmap_2d_ros.hpp"
 #include "nav_msgs/msg/path.hpp"
-#include "tf2/LinearMath/Quaternion.h"
+#include "tf2/LinearMath/Quaternion.hpp"
 #include "tf2_ros/buffer.h"
 
 #include "marine_nav_crabbing_path_follower/crabbing_path_follower.h"

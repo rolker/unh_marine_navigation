@@ -33,7 +33,7 @@
 #include "geometry_msgs/msg/twist_stamped.hpp"
 #include "nav2_costmap_2d/costmap_2d_ros.hpp"
 #include "nav_msgs/msg/path.hpp"
-#include "tf2/LinearMath/Quaternion.h"
+#include "tf2/LinearMath/Quaternion.hpp"
 #include "tf2_ros/buffer.h"
 
 #include "marine_nav_avoidance_controller/avoidance_controller.h"
