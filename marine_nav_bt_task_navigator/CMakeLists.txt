@@ -64,7 +64,8 @@ install(
 #     here): "Unknown node type: IsPathValid";
 #   - RemovePassedGoals has no global_frame port (the goals' own frames are
 #     used); the tree gives it empty, which on Jazzy means the node's
-#     parameter: "a port with name [global_frame] is found in the XML".
+#     parameter: "a port with name [global_frame] is found in the XML". Its
+#     Groot TreeNodesModel entry drops the port too.
 set(run_tasks_xml_src "${CMAKE_CURRENT_SOURCE_DIR}/behavior_trees/run_tasks.xml")
 find_package(nav2_ros_common QUIET)
 if(nav2_ros_common_FOUND)
@@ -78,8 +79,22 @@ if(nav2_ros_common_FOUND)
     run_tasks_xml "${run_tasks_xml}")
   string(REGEX REPLACE "(<RemovePassedGoals [^>]*)\n *global_frame=\"\"" "\\1"
     run_tasks_xml "${run_tasks_xml}")
+  # Its TreeNodesModel entry (for Groot).
+  string(REPLACE
+    "      <input_port name=\"radius\">Radius tolerance on a goal to consider it passed</input_port>\n      <input_port name=\"global_frame\">Global frame</input_port>\n"
+    "      <input_port name=\"radius\">Radius tolerance on a goal to consider it passed</input_port>\n"
+    run_tasks_xml "${run_tasks_xml}")
+  # The RemovePassedGoals model entry, to check it lost global_frame.
+  set(remove_passed_goals_model "")
+  string(FIND "${run_tasks_xml}" "<Action ID=\"RemovePassedGoals\">" model_start)
+  if(model_start GREATER -1)
+    string(SUBSTRING "${run_tasks_xml}" ${model_start} -1 remove_passed_goals_model)
+    string(FIND "${remove_passed_goals_model}" "</Action>" model_end)
+    string(SUBSTRING "${remove_passed_goals_model}" 0 ${model_end} remove_passed_goals_model)
+  endif()
   if(run_tasks_xml MATCHES "IsPathValid" OR
-    run_tasks_xml MATCHES "<RemovePassedGoals [^>]*global_frame=")
+    run_tasks_xml MATCHES "<RemovePassedGoals [^>]*global_frame=" OR
+    remove_passed_goals_model MATCHES "global_frame")
     message(FATAL_ERROR
       "behavior_trees/run_tasks.xml: an IsPathValid or a RemovePassedGoals global_frame "
       "this CMakeLists.txt does not rewrite for Nav2 after Jazzy; extend the replacements above")
