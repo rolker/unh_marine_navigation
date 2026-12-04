@@ -7,11 +7,13 @@
 #include <vector>
 
 #include "marine_nav_crabbing_path_follower/end_gate.hpp"
-#include "nav2_util/node_utils.hpp"
+#include "marine_nav_utilities/nav2_compat.hpp"
 #include "pluginlib/class_list_macros.hpp"
 #include "rcl_interfaces/msg/floating_point_range.hpp"
 #include "rcl_interfaces/msg/parameter_descriptor.hpp"
 #include "rcl_interfaces/msg/set_parameters_result.hpp"
+
+namespace nav2_compat = marine_nav_utilities::nav2_compat;
 
 namespace marine_nav_crabbing_path_follower
 {
@@ -79,7 +81,7 @@ void EndGateGoalChecker::initialize(
     // in the callback. rclcpp range-checks only doubles against a
     // floating_point_range, so the callback's finite >= 0 check is the guard.
     descriptor.dynamic_typing = true;
-    nav2_util::declare_parameter_if_not_declared(
+    nav2_compat::declare_parameter_if_not_declared(
       node, pname, rclcpp::ParameterValue(t.default_value), descriptor);
 
     std::atomic<double> & target = std::string(t.suffix) == "corridor_half_width" ?

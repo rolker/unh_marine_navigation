@@ -13,6 +13,7 @@ find_package(ament_cmake REQUIRED)
 find_package(nav2_behaviors REQUIRED)
 find_package(pluginlib REQUIRED)
 find_package(marine_nav_interfaces REQUIRED)
+find_package(marine_nav_utilities REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(rclcpp_lifecycle REQUIRED)
 find_package(visualization_msgs REQUIRED)
@@ -36,6 +37,7 @@ target_link_libraries(marine_nav_hover_behavior
   ${nav2_behaviors_TARGETS}
   ${pluginlib_TARGETS}
   ${marine_nav_interfaces_TARGETS}
+  ${marine_nav_utilities_TARGETS}
   ${rclcpp_TARGETS}
   ${rclcpp_lifecycle_TARGETS}
   ${visualization_msgs_TARGETS}

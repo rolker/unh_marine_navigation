@@ -2,7 +2,9 @@
 #include "marine_nav_tasks/task.h"
 #include "marine_nav_tasks/task_list.h"
 #include "marine_nav_behavior_tree/bt_types.h"
-#include "nav2_util/node_utils.hpp"
+#include "marine_nav_utilities/nav2_compat.hpp"
+
+namespace nav2_compat = marine_nav_utilities::nav2_compat;
 
 namespace marine_nav_bt_task_navigator
 {
@@ -16,15 +18,15 @@ bool TaskNavigator::configure(
   auto node = parent_node.lock();
   RCLCPP_INFO_STREAM(node->get_logger(), "Configuring TaskNavigator");
 
-  nav2_util::declare_parameter_if_not_declared(
+  nav2_compat::declare_parameter_if_not_declared(
     node, getName()+".task_list_blackboard_id", rclcpp::ParameterValue(std::string("task_list")));
   task_list_blackboard_id_ = node->get_parameter(getName()+".task_list_blackboard_id").as_string();
 
-  nav2_util::declare_parameter_if_not_declared(
+  nav2_compat::declare_parameter_if_not_declared(
     node, getName()+".active_task_blackboard_id", rclcpp::ParameterValue(std::string("active_task_id")));
   active_task_blackboard_id_ = node->get_parameter(getName()+".active_task_blackboard_id").as_string();
 
-  nav2_util::declare_parameter_if_not_declared(
+  nav2_compat::declare_parameter_if_not_declared(
     node, getName()+".debug", rclcpp::ParameterValue(false));
   debug_ = node->get_parameter(getName()+".debug").as_bool();
 
@@ -32,7 +34,7 @@ bool TaskNavigator::configure(
   // project the Hover stop point. Seeded onto the blackboard below so the BT
   // node can read it via {default_deceleration}. Default is boat-realistic;
   // per-hull overrides live in each platform's navigator params.
-  nav2_util::declare_parameter_if_not_declared(
+  nav2_compat::declare_parameter_if_not_declared(
     node, getName()+".default_deceleration", rclcpp::ParameterValue(-0.45));
   const double default_deceleration =
     node->get_parameter(getName()+".default_deceleration").as_double();
@@ -49,11 +51,11 @@ bool TaskNavigator::configure(
   // Typical: survey_line_goal_checker_id = the end-gate checker
   // (marine_nav_crabbing_path_follower::EndGateGoalChecker), and
   // transit_goal_checker_id = the general SimpleGoalChecker.
-  nav2_util::declare_parameter_if_not_declared(
+  nav2_compat::declare_parameter_if_not_declared(
     node, getName() + ".transit_goal_checker_id", rclcpp::ParameterValue(std::string("")));
   const std::string transit_goal_checker_id =
     node->get_parameter(getName() + ".transit_goal_checker_id").as_string();
-  nav2_util::declare_parameter_if_not_declared(
+  nav2_compat::declare_parameter_if_not_declared(
     node, getName() + ".survey_line_goal_checker_id", rclcpp::ParameterValue(std::string("")));
   const std::string survey_line_goal_checker_id =
     node->get_parameter(getName() + ".survey_line_goal_checker_id").as_string();
