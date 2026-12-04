@@ -8,17 +8,19 @@
 #include <string>
 #include <vector>
 
-#include <tf2/LinearMath/Quaternion.h>  // NOLINT(build/include_order)
-#include <tf2/LinearMath/Transform.h>  // NOLINT(build/include_order)
-#include <tf2/LinearMath/Vector3.h>  // NOLINT(build/include_order)
+#include <tf2/LinearMath/Quaternion.hpp>  // NOLINT(build/include_order)
+#include <tf2/LinearMath/Transform.hpp>  // NOLINT(build/include_order)
+#include <tf2/LinearMath/Vector3.hpp>  // NOLINT(build/include_order)
 #include "tf2_geometry_msgs/tf2_geometry_msgs.hpp"
 
 #include "builtin_interfaces/msg/time.hpp"
 #include "nav2_costmap_2d/cost_values.hpp"
-#include "nav2_util/node_utils.hpp"
+#include "marine_nav_utilities/nav2_compat.hpp"
 #include "pluginlib/class_list_macros.hpp"
 #include "rcl_interfaces/msg/floating_point_range.hpp"
 #include "rcl_interfaces/msg/parameter_descriptor.hpp"
+
+namespace nav2_compat = marine_nav_utilities::nav2_compat;
 
 namespace marine_nav_avoidance_controller
 {
@@ -170,7 +172,7 @@ void declareAvoidanceControlParams(
     // without a type-mismatch throw at declare; integer arrays are coerced below.
     rcl_interfaces::msg::ParameterDescriptor range_desc;
     range_desc.dynamic_typing = true;
-    nav2_util::declare_parameter_if_not_declared(
+    nav2_compat::declare_parameter_if_not_declared(
       node, base + "_range",
       rclcpp::ParameterValue(std::vector<double>{t.default_min, t.default_max}), range_desc);
 
@@ -210,7 +212,7 @@ void declareAvoidanceControlParams(
     // platform that overrides the *value* out of its own range fails loudly at
     // declare time, which is the correct signal for a self-contradictory config.
     const double initial = std::clamp(t.default_value, rmin, rmax);
-    nav2_util::declare_parameter_if_not_declared(
+    nav2_compat::declare_parameter_if_not_declared(
       node, base, rclcpp::ParameterValue(initial), descriptor);
   }
 }
@@ -223,7 +225,7 @@ void bindAvoidanceControls(marine_control::ControlServer & server, const std::st
 }
 
 void AvoidanceController::configure(
-  const rclcpp_lifecycle::LifecycleNode::WeakPtr & parent,
+  const nav2_compat::PluginNode::WeakPtr & parent,
   std::string name,
   std::shared_ptr<tf2_ros::Buffer> tf,
   std::shared_ptr<nav2_costmap_2d::Costmap2DROS> costmap_ros)
@@ -237,7 +239,7 @@ void AvoidanceController::configure(
   clock_ = node->get_clock();
 
   auto declare = [&](const char * suffix, const rclcpp::ParameterValue & value) {
-      nav2_util::declare_parameter_if_not_declared(node, name_ + "." + suffix, value);
+      nav2_compat::declare_parameter_if_not_declared(node, name_ + "." + suffix, value);
     };
   declare("primary_controller", rclcpp::ParameterValue(std::string("")));
 
@@ -362,9 +364,37 @@ void AvoidanceController::setPlan(const nav_msgs::msg::Path & path)
   // computeVelocityCommands once reshaping runs; seed it here too so a goal
   // with no obstacle still tracks immediately.
   if (primary_) {
-    primary_->setPlan(path);
+    setPrimaryPlan(path);
   }
 }
+
+void AvoidanceController::setPrimaryPlan(const nav_msgs::msg::Path & path)
+{
+#if MARINE_NAV_NAV2_AFTER_JAZZY
+  primary_->newPathReceived(path);
+#else
+  primary_->setPlan(path);
+#endif
+}
+
+#if MARINE_NAV_NAV2_AFTER_JAZZY
+void AvoidanceController::newPathReceived(const nav_msgs::msg::Path & raw_global_path)
+{
+  setPlan(raw_global_path);
+}
+
+geometry_msgs::msg::TwistStamped AvoidanceController::computeVelocityCommands(
+  const geometry_msgs::msg::PoseStamped & pose,
+  const geometry_msgs::msg::Twist & velocity,
+  nav2_core::GoalChecker * goal_checker,
+  const nav_msgs::msg::Path & transformed_global_plan,
+  const geometry_msgs::msg::PoseStamped & global_goal)
+{
+  cycle_transformed_plan_ = transformed_global_plan;
+  cycle_global_goal_ = global_goal;
+  return computeVelocityCommands(pose, velocity, goal_checker);
+}
+#endif
 
 void AvoidanceController::setSpeedLimit(const double & speed_limit, const bool & percentage)
 {
@@ -431,8 +461,13 @@ geometry_msgs::msg::TwistStamped AvoidanceController::computeVelocityCommands(
   if (avoidance_sink_) {
     avoidance_sink_->setAvoiding(was_avoiding_);
   }
-  primary_->setPlan(reshaped);
+  setPrimaryPlan(reshaped);
+#if MARINE_NAV_NAV2_AFTER_JAZZY
+  return primary_->computeVelocityCommands(
+    pose, velocity, goal_checker, cycle_transformed_plan_, cycle_global_goal_);
+#else
   return primary_->computeVelocityCommands(pose, velocity, goal_checker);
+#endif
 }
 
 nav_msgs::msg::Path AvoidanceController::reshapeAroundObstacles(

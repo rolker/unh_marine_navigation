@@ -16,6 +16,7 @@
 #include "marine_nav_behavior_tree/plugins/action/set_task_failed.h"
 #include "marine_nav_behavior_tree/plugins/action/set_task_done.h"
 #include "marine_nav_tasks/task.h"
+#include "nav2_bt_node.hpp"
 
 using marine_nav_behavior_tree::SetTaskDone;
 using marine_nav_behavior_tree::SetTaskFailed;
@@ -29,7 +30,9 @@ protected:
     if (!rclcpp::ok()) {
       rclcpp::init(0, nullptr);
     }
-    node_ = std::make_shared<rclcpp::Node>("set_task_failed_test");
+    // The type Nav2 puts under "node" (nav2_bt_node.hpp), so the ticked
+    // nodes read it as they do in the navigator.
+    node_ = std::make_shared<Nav2BtNode>("set_task_failed_test");
   }
 
   // Build a fresh survey_line task that is not yet done.
@@ -49,7 +52,7 @@ protected:
     return bb;
   }
 
-  rclcpp::Node::SharedPtr node_;
+  Nav2BtNode::SharedPtr node_;
 };
 
 TEST_F(SetTaskFailedTest, RecordsFailedStatusAndMarksDone)

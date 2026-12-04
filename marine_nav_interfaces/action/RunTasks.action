@@ -1,5 +1,9 @@
 #goal
 marine_nav_interfaces/TaskInformation[] tasks
+# Behavior tree file or ID to run; empty (the default) runs the navigator's
+# default tree. Read by Nav2's BtActionServer after Jazzy (required there);
+# unused on Jazzy.
+string behavior_tree
 ---
 #result
 marine_nav_interfaces/TaskInformation[] tasks
@@ -7,6 +11,8 @@ marine_nav_interfaces/TaskInformation[] tasks
 # Error codes (copied from nav2_msgs)
 # Note: The expected priority order of the errors should match the message order
 uint16 NONE=0
+uint16 GOAL_REJECTED=1
+uint16 SEND_GOAL_FAILURE=2
 uint16 UNKNOWN=9000
 uint16 FAILED_TO_LOAD_BEHAVIOR_TREE=9001
 uint16 TF_ERROR=9002

@@ -26,6 +26,7 @@
 
 #include "rclcpp/rclcpp.hpp"
 #include "rclcpp_lifecycle/lifecycle_node.hpp"
+#include "marine_nav_utilities/nav2_compat.hpp"
 
 #include "geometry_msgs/msg/pose_stamped.hpp"
 #include "geometry_msgs/msg/transform_stamped.hpp"
@@ -33,11 +34,13 @@
 #include "geometry_msgs/msg/twist_stamped.hpp"
 #include "nav2_costmap_2d/costmap_2d_ros.hpp"
 #include "nav_msgs/msg/path.hpp"
-#include "tf2/LinearMath/Quaternion.h"
+#include "tf2/LinearMath/Quaternion.hpp"
 #include "tf2_ros/buffer.h"
 
 #include "marine_nav_avoidance_controller/avoidance_controller.h"
 #include "marine_nav_utilities/corridor_solver.h"
+
+using marine_nav_utilities::nav2_compat::PluginNode;
 
 namespace
 {
@@ -164,7 +167,7 @@ protected:
       rclcpp::Parameter("FollowPath.past_end_speed_factor", 0.5),
       rclcpp::Parameter("FollowPath.stall.enabled", false),
     });
-    node_ = std::make_shared<rclcpp_lifecycle::LifecycleNode>("ctrl_srv", options);
+    node_ = std::make_shared<PluginNode>("ctrl_srv", options);
     tf_ = std::make_shared<tf2_ros::Buffer>(node_->get_clock());
     geometry_msgs::msg::TransformStamped anchor;
     anchor.header.frame_id = "map";
@@ -221,7 +224,7 @@ protected:
     return -1.0;
   }
 
-  rclcpp_lifecycle::LifecycleNode::SharedPtr node_;
+  PluginNode::SharedPtr node_;
   std::shared_ptr<tf2_ros::Buffer> tf_;
   std::shared_ptr<FrameOnlyCostmap> costmap_;
   ScriptedAvoidance decorator_;
