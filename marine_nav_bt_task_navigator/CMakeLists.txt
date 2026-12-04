@@ -53,6 +53,26 @@ install(DIRECTORY behavior_trees DESTINATION share/${PROJECT_NAME})
 if(BUILD_TESTING)
   find_package(ament_lint_auto REQUIRED)
   ament_lint_auto_find_test_dependencies()
+
+  # run_tasks.xml passes the navigator's goal checker ids to both FollowPath
+  # nodes (reads the XML and task_navigator.cpp; no ROS needed).
+  find_package(ament_cmake_pytest REQUIRED)
+  ament_add_pytest_test(test_run_tasks_goal_checker_ports
+    test/test_run_tasks_goal_checker_ports.py)
+
+  # TaskNavigator::configure puts the goal checker id parameters on the
+  # blackboard (a real navigator on a bare lifecycle node).
+  find_package(ament_cmake_gtest REQUIRED)
+  find_package(rclcpp_lifecycle REQUIRED)
+  find_package(tf2_ros REQUIRED)
+  ament_add_gtest(test_task_navigator_params test/test_task_navigator_params.cpp)
+  if(TARGET test_task_navigator_params)
+    target_link_libraries(test_task_navigator_params
+      ${PROJECT_NAME}
+      rclcpp_lifecycle::rclcpp_lifecycle
+      tf2_ros::tf2_ros
+    )
+  endif()
 endif()
 
 ament_package()

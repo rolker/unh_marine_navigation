@@ -25,6 +25,8 @@ find_package(visualization_msgs REQUIRED)
 
 add_library(${PROJECT_NAME} SHARED
   src/crabbing_path_follower.cpp
+  src/end_gate_goal_checker.cpp
+  src/stall_monitor.cpp
 )
 
 target_include_directories(
@@ -75,6 +77,15 @@ if(BUILD_TESTING)
     ament_target_dependencies(test_path_geometry geometry_msgs)
   endif()
 
+  ament_add_gtest(test_cursor_scan test/test_cursor_scan.cpp)
+  if(TARGET test_cursor_scan)
+    target_include_directories(test_cursor_scan PRIVATE
+      "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>")
+    ament_target_dependencies(test_cursor_scan geometry_msgs)
+    # libstdc++ bounds checks: an out-of-range poses[] read aborts the test.
+    target_compile_definitions(test_cursor_scan PRIVATE _GLIBCXX_ASSERTIONS)
+  endif()
+
   ament_add_gtest(test_plan_cursor test/test_plan_cursor.cpp)
   if(TARGET test_plan_cursor)
     target_include_directories(test_plan_cursor PRIVATE
@@ -96,6 +107,21 @@ if(BUILD_TESTING)
     ament_target_dependencies(test_turn_speed_factor geometry_msgs)
   endif()
 
+  # StallMonitor is ROS-free: compile it straight into its test.
+  ament_add_gtest(test_stall_monitor test/test_stall_monitor.cpp src/stall_monitor.cpp)
+  if(TARGET test_stall_monitor)
+    target_include_directories(test_stall_monitor PRIVATE
+      "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>")
+  endif()
+
+  # End-gate goal checker: the pure gate geometry (end_gate.hpp) plus the
+  # plugin class's parameters, against a bare LifecycleNode.
+  ament_add_gtest(test_end_gate test/test_end_gate.cpp)
+  if(TARGET test_end_gate)
+    target_link_libraries(test_end_gate ${PROJECT_NAME})
+    ament_target_dependencies(test_end_gate rclcpp rclcpp_lifecycle)
+  endif()
+
   ament_add_gtest(test_curvature_speed_factor test/test_curvature_speed_factor.cpp)
   if(TARGET test_curvature_speed_factor)
     target_include_directories(test_curvature_speed_factor PRIVATE
@@ -107,17 +133,39 @@ if(BUILD_TESTING)
   # the external marine_control device-control ADR, not this workspace's ADR-0003):
   # exercises the real declareCrabbingDefaultSpeed / declareCrabbingControlParams /
   # bindCrabbingControls helpers against a LifecycleNode + ControlServer (no nav2
-  # bring-up). Verifies the thirteen controls are advertised with their ranges/groups, a
+  # bring-up). Verifies the fifteen controls are advertised with their ranges/groups, a
   # platform _range override is honoured, an in-range change applies, and an
   # out-of-range change is rejected by the FloatingPointRange over the channel.
   ament_add_gtest(test_crabbing_control test/test_crabbing_control.cpp)
   target_link_libraries(test_crabbing_control ${PROJECT_NAME})
+  find_package(tf2_ros REQUIRED)
   ament_target_dependencies(test_crabbing_control
     marine_control
     marine_control_interfaces
+    nav2_core
+    nav2_costmap_2d
     rclcpp
     rclcpp_lifecycle
+    tf2_ros
   )
+
+  # Past the end of the path: the pure steering law, and the real follower on a
+  # bare LifecycleNode, one cycle at a time and closed around a kinematic boat
+  # (10 m/s demo and 2 m/s echoboat profiles, convergence and an orbit that
+  # stall rule 1 must end).
+  ament_add_gtest(test_past_end test/test_past_end.cpp)
+  if(TARGET test_past_end)
+    target_link_libraries(test_past_end ${PROJECT_NAME})
+    ament_target_dependencies(test_past_end
+      geometry_msgs
+      nav2_core
+      nav2_costmap_2d
+      rclcpp
+      rclcpp_lifecycle
+      tf2
+      tf2_ros
+    )
+  endif()
 endif()
 
 ament_package()

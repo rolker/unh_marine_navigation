@@ -19,6 +19,7 @@
 #include "visualization_msgs/msg/marker_array.hpp"
 
 #include "marine_control/control_server.hpp"
+#include "marine_nav_utilities/avoidance_state_sink.hpp"
 #include "marine_nav_utilities/corridor_solver.h"
 
 namespace marine_nav_avoidance_controller
@@ -91,11 +92,16 @@ protected:
   // stored nominal plan and writes the per-station offsets to last_offsets_ /
   // last_stations_. Returns the nominal plan unchanged when clear, blocked, or
   // when prerequisites (costmap, < 3 stations) are missing — the wrapper is a
-  // path transformer, never a gate.
-  nav_msgs::msg::Path reshapeAroundObstacles(const geometry_msgs::msg::PoseStamped & pose);
+  // path transformer, never a gate. Sets was_avoiding_ for this tick. Virtual
+  // only so the gtest can script a deviation without a costmap.
+  virtual nav_msgs::msg::Path reshapeAroundObstacles(
+    const geometry_msgs::msg::PoseStamped & pose);
 
   // Read the live <name>.* tunables into params_ / station_step_ / avoid_speed_.
   void refreshParams();
+
+  // Find primary_'s optional AvoidanceStateSink side (avoidance_sink_).
+  void attachAvoidanceSink();
 
   rclcpp_lifecycle::LifecycleNode::WeakPtr node_;
   std::shared_ptr<tf2_ros::Buffer> tf_;
@@ -110,6 +116,11 @@ protected:
   pluginlib::ClassLoader<nav2_core::Controller> primary_loader_{
     "nav2_core", "nav2_core::Controller"};
   nav2_core::Controller::Ptr primary_;
+  // The primary's optional AvoidanceStateSink side (dynamic_cast in
+  // configure; nullptr when the primary does not implement it). Told every
+  // tick whether this tick's path deviates (was_avoiding_), so e.g. the
+  // crabbing follower's stall monitor pauses during a deliberate manoeuvre.
+  marine_nav_utilities::AvoidanceStateSink * avoidance_sink_{nullptr};
 
   nav_msgs::msg::Path nominal_plan_;
 

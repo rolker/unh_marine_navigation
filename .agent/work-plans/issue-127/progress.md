@@ -1,0 +1,215 @@
+---
+issue: 127
+---
+
+# Issue #127 — Build on ROS 2 Rolling, second slice: the six Nav2 packages
+
+## Issue Review
+**Status**: complete
+**When**: 2026-12-04 10:06 -05:00
+**By**: Claude Code Agent (claude-sonnet-5-5)
+
+**Issue**: #127
+
+### Scope Assessment
+
+**Well-scoped?** Yes, with a Watch. One merge plus six packages is one issue, but `origin/jazzy` is 196 commits ahead of `origin/rolling` (36 files, +7993/-673 at the last count), and the jazzy-side code is much larger than the code #415's causes were found on. It may need more than one PR (merge first, then fixes) so the merge commit stays reviewable.
+**Right repo?** Yes. All six packages live here.
+**Serves**: the ben simulator on Rolling (the owner's first simulation goal, rolker/unh_marine_autonomy#415, #418). The project has no goals or design document that I read; "none" otherwise.
+**Design picture?** No change.
+**Dependencies**: #113 (merged) and part 5 (#117, PR #126). The `marine_control` and `marine_ais` ports are done. rolker/unh_marine_autonomy#419 (`mission_manager`) waits on this; #449 (Nav2 TfManager) comes after.
+
+Facts checked:
+- `origin/jazzy` contains `849f208` (part 5). `git merge-tree --write-tree origin/rolling origin/jazzy` exits clean (tree 2aa453f7), with no conflicts. The worktree HEAD equals `origin/rolling` (46b666f). Conflicts are therefore not the risk. The risk is that merging brings jazzy-only code that still has the old APIs.
+- `ament_target_dependencies` (cause 1): 29 calls in the six packages' CMakeLists on `origin/jazzy` (behavior_tree 12+, behaviors 2, avoidance 2 + test, crabbing 7 + five tests, ca_safety 2). `marine_nav_bt_task_navigator` has none (it links by other means, so check it by build). The three Nav2-free packages are already clean on `rolling`.
+- tf2 `.h` headers (cause 2) remain in `origin/jazzy`: `tf2/LinearMath/Quaternion.h`, `Transform.h` and `tf2/utils.h` in avoidance_controller, behavior_tree (`bt_types.cpp`, `predict_stopping_pose.cpp`, test), and the crabbing and avoidance tests. Part 5 added two of them.
+- Nav2 against the underlay at 9113449e, all of which the issue's "known so far" does not list:
+  - `nav2_util/node_utils.hpp` and `nav2_util::declare_parameter_if_not_declared` are gone. They are now `nav2_ros_common/node_utils.hpp` (cause 13's `__has_include` switch applies). They are used in hover.cpp, task_navigator.cpp, avoidance_controller.cpp and crabbing_path_follower.cpp (about 30 calls). Jazzy has no `nav2_ros_common`, so the include and the namespace need a guarded alias.
+  - `nav2_core` plugin signatures now take `nav2::LifecycleNode::WeakPtr` where the code has `rclcpp_lifecycle::LifecycleNode::WeakPtr`: `Controller::configure(parent, name, nav2::TransformBuffer::SharedPtr, costmap)`, `GoalChecker::initialize`, `NavigatorBase::configure(nav2::LifecycleNode::WeakPtr, OdomSmoother)` and `getDefaultBTFilepath`. This hits the crabbing follower, `end_gate_goal_checker`, the avoidance controller and the task navigator. The `tf_buffer` argument changes type too (`crabbing_path_follower.h:76` has `std::shared_ptr<tf2_ros::Buffer>`). These are `override`s, so they fail to compile rather than misbehave, and a Jazzy-compatible form needs a typedef selected by `__has_include`.
+  - Still present and unchanged: `nav2_util::getCurrentPose` (`robot_utils.hpp`), `nav2_util::OdomSmoother` (`odometry_utils.hpp`) and `nav2_util::split` (`string_utils.hpp`). `nav2_util` stays a `package.xml` dependency.
+  - `nav2_behaviors` timed behaviors now use `nav2_ros_common` factories; `marine_nav_behaviors/hover` should be built to see.
+- package.xml: cause 9 (`test_depend` after `member_of_group`) and cause 11 (system deps such as boost/pkg-config) are not checked here; they show up on build and `colcon test`. Part 5 adds a `test_depend`, which is the cause 9 candidate. `marine_control` is a dependency of avoidance, crabbing and ca_safety and is already on Rolling.
+
+### Principle Alignment
+
+| Principle | Status | Notes |
+|---|---|---|
+| Only what's needed | OK | The issue sends non-Rolling fixes to a follow-up. Keep that. |
+| Keep one current design | OK | No design change. |
+| Changes with a cost | Watch | The Rolling CI job cannot build these packages (the owner's no-Nav2-in-CI rule). Nothing guards the fixes, so the hand-run build and test log goes in the PR. |
+
+### ADR Applicability
+
+| ADR | Triggered | Notes |
+|---|---|---|
+| ADR-0013 | Yes | This entry. |
+| Others | No | Nothing found that applies. |
+
+### Consequences
+
+- The Done-when must list the Nav2 API causes (node_utils, `nav2::LifecycleNode`, `TransformBuffer`), as they are most of the work and not "known so far".
+- #449 (TfManager) will touch the same `tf_buffer` signatures again; keep the `__has_include` switch in one place per package so #449 changes one line.
+
+### Recommendations
+
+- Add the Nav2 API causes found above (node_utils namespace move, `nav2::LifecycleNode::WeakPtr` in `Controller`, `GoalChecker`, `NavigatorBase` and `TransformBuffer`) to "Known so far" in the issue, or in the plan's first section, so the plan counts them.
+- Do the `jazzy`→`rolling` merge as its own commit (it is clean, `git merge-tree` exits 0), then one fix per commit, as the issue says. Expect `ament_target_dependencies` in part 5's tests (cause 1) and 29 calls in all.
+- In the plan, test the plugin entry points on Rolling (`initialize`/`configure` on an `nav2::LifecycleNode`, as `ais_layer`'s `test_initialize.cpp` does) and not only compile, since the declared-parameter helper moved namespaces and a silent change in where parameters are read is possible.
+- Say in the Done-when how the hand checks are recorded (the build and `colcon test` log in the PR), since CI cannot build these.
+
+### Actions
+- [ ] Add the Nav2 API causes found above (node_utils namespace move, `nav2::LifecycleNode::WeakPtr` in `Controller`, `GoalChecker`, `NavigatorBase` and `TransformBuffer`) to "Known so far" in the issue, or in the plan's first section, so the plan counts them.
+- [ ] Do the `jazzy`→`rolling` merge as its own commit (it is clean, `git merge-tree` exits 0), then one fix per commit, as the issue says. Expect `ament_target_dependencies` in part 5's tests (cause 1) and 29 calls in all.
+- [ ] In the plan, test the plugin entry points on Rolling (`initialize`/`configure` on an `nav2::LifecycleNode`, as `ais_layer`'s `test_initialize.cpp` does) and not only compile, since the declared-parameter helper moved namespaces and a silent change in where parameters are read is possible.
+- [ ] Say in the Done-when how the hand checks are recorded (the build and `colcon test` log in the PR), since CI cannot build these.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-04 10:07 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (orchestrator: the four actions belong in the plan, scope unchanged. Direction for the plan: the jazzy merge is its own commit (clean per merge-tree); the Nav2 API changes (nav2_ros_common node_utils, nav2::LifecycleNode::WeakPtr / nav2::TransformBuffer plugin signatures) get one Jazzy-compatible shim each, in one place, reused by all six packages; tests of configure/initialize on the Rolling node types; the hand-run build and test log, and the ben sim bringup result, recorded in the PR and the progress entry since CI cannot build these. Expect a split into two PRs if the merge alone is large to review)
+**After**: issue-actions
+**Decision**: proceed
+
+## Plan Authored
+**Status**: complete
+**When**: 2026-12-04 10:14 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Plan**: `.agent/work-plans/issue-127/plan.md` at `709e2ce`
+
+Two PRs: PR 1 is the clean `origin/jazzy` merge alone (three Nav2-free packages checked on Rolling); PR 2 is one fix per commit: a single `__has_include` shim `marine_nav_utilities/nav2_compat.hpp` (plugin parent node, BT blackboard `"node"` type, node_utils namespace), causes 1, 2, 9, 11, 13, entry-point tests on the Rolling node types, and hand-run build/test plus ben sim (`lifecycle_manager_navigation` active) logs in the PR; Jazzy by the PR's Jazzy CI job and by deadpool after merge. New finding: the BT blackboard `"node"` type changed (`nav2::LifecycleNode` on Rolling), which compiles and throws at tick. Correction: `nav2::TransformBuffer` is `tf2_ros::Buffer`, so no `tf_buffer` change.
+
+## Plan Review
+**Status**: complete
+**When**: 2026-12-04 10:20 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: ready
+
+**Issue**: #127 — Build on ROS 2 Rolling, second slice: the six Nav2 packages
+**Plan**: `.agent/work-plans/issue-127/plan.md` at `709e2ce`
+**Branch**: `feature/issue-127`
+
+### Evaluation
+
+| Dimension | Verdict | Notes |
+|---|---|---|
+| Scope | Good | Two PRs: merge alone, then one fix per commit. Right for a 196-commit merge whose code was reviewed piecewise on `jazzy`; the fixes stay cherry-pickable for deadpool. |
+| Issue alignment | Good | All four Issue Review actions are taken (Nav2 causes counted, merge its own commit, entry-point tests, hand logs in PR). Serves: "The ben simulator on Rolling (rolker/unh_marine_autonomy#415, #418). Project goals/design document: none." |
+| File targeting | Good | Shim users and package.xml additions match the jazzy deps (behaviors and bt_task_navigator lack `marine_nav_utilities`; ca_safety needs no node type). |
+| Consequences | Needs work | See findings 2-4 (shim's undeclared Nav2 contract, N2 test cannot see a wrong alias, PR 1 must not close #127). |
+| Principle alignment | Good | Only what's needed held; hand logs stand in for the missing CI guard. |
+| ADR compliance | Good | ADR-0013 only. |
+| ROS conventions | Good | `__has_include` switch matches the layers' prior art; no topic/QoS/parameter-name changes. |
+
+### Verified
+
+- N2: `bt_action_server_impl.hpp:186` at Nav2 `9113449e` does `blackboard_->set<nav2::LifecycleNode::SharedPtr>("node", client_node_)`; `client_node_` is configured and activated (lines 136-138), and `nav2::LifecycleNode::create_publisher` auto-activates on an active node, so BT nodes creating publishers keep working. The jazzy reads (`predict_stopping_pose.cpp:86`, `set_controller_speed.cpp:79,132`, `set_task_done.cpp:39`, `set_task_failed.cpp:57`) and test sets (`test_dispatch_routing.cpp`, `test_set_task_failed.cpp`) are the complete list.
+- TransformBuffer: `tf2_factories.hpp:37` `using TransformBuffer = tf2_ros::Buffer`; `tf2_ros::Buffer::SharedPtr` is `std::shared_ptr<tf2_ros::Buffer>`, so `Controller::configure`'s third argument already matches. Only the first (`const nav2::LifecycleNode::WeakPtr &`) changes; `GoalChecker::initialize` and `getDefaultBTFilepath` likewise.
+- Ben acceptance: `ben_project11/config/nav2_params.yaml` (rolling) loads `marine_nav_bt_task_navigator::TaskNavigator`, `marine_nav_behavior_tree_bt_plugins`, `marine_nav_crabbing_path_follower::CrabbingPathFollower` with `nav2_controller::SimpleGoalChecker`, and `marine_nav_behaviors::Hover`. Avoidance, end-gate and ca_safety are not loaded: the plan's "tests only" statement is correct.
+
+### Findings
+
+1. **[Mechanism: shim location]** `marine_nav_utilities` is the better of the two homes. `marine_nav_behavior_tree` would force avoidance, crabbing and behaviors to depend on BT.CPP and `nav2_behavior_tree` just for a typedef; utilities is already a dependency of three users and costs the other two nothing heavy. Per-package copies multiply #449's edit. The cost is an installed header whose use needs Nav2 headers that utilities does not declare: acceptable only if the header says so at its top (for Nav2-using packages; the consumer declares `nav2_util` and `rclcpp_lifecycle` on Jazzy, `nav2_ros_common` comes through `nav2_util`/`nav2_core` on Rolling), and nothing in utilities includes it. Rolling CI then never compiles it, but its linters (cpplint, uncrustify, cppcheck from `ament_lint_common`) do run on it in the Rolling job: run them locally before publishing. Precedent check: the costmap layers needed no production shim (Layer API unchanged); their `__has_include` is in tests only, so "one shared header" is new here, not inherited.
+2. **[Consequences: silent fallback]** If a consumer on Rolling lacks `nav2_ros_common` on its include path, `__has_include` picks the Jazzy branch. For `PluginNode`/node_utils that fails to compile (loud); for `BtNode` it compiles to `rclcpp::Node` and throws at tick, the N2 failure again. Add an `#else`-side guard: in the Jazzy branch, `#if __has_include("nav2_ros_common/node_utils.hpp")` → `#error`, or select on one header and `static_assert` the other.
+3. **[Consequences: N2 test]** The planned BT test sets a `BtNode` and reads a `BtNode`, so it passes even when the alias is wrong. Make it set what Nav2 sets: on Rolling `nav2::LifecycleNode` explicitly (`std::make_shared<nav2::LifecycleNode>`), under its own `__has_include`, or add `static_assert(std::is_same_v<BtNode, nav2::LifecycleNode>)` on Rolling. Same for `PluginNode` vs `nav2_core` signatures (that one is already enforced by `override`).
+4. **[Mechanism: two-PR split]** Sound. PR 1 must say "Part of #127", not "Closes", so merging it does not close the issue; PR 2 closes it. PR 2's progress entries live on `feature/issue-127-fixes`, so it needs its own worktree (or this one after PR 1 merges); say which. Merging PR 1 leaves `rolling` no worse: the six already fail configure there and the Rolling CI job builds only the three.
+5. **[Acceptance: ben sim reachable, with steps]** `marine_simulation` is not in `~/project11/rolling/simulation/install` (its exec deps `ben_gazebo`, `rqt_coverage`, `rqt_ping_profile` have no Rolling source), so "layer chain + this worktree's install + `ros2 launch marine_simulation simulator_launch.py`" fails as written. The 2026-12-04 mapping in `port-handoff.md` built it in a scratch overlay; the plan should name that overlay (marine_simulation built over this worktree's install). `ROS_S57_ENC_ROOT` is in `.bashrc` (line 133), so blocker 2 is gone. `simulator_launch.py:116` hard-codes `rviz: 'true'` (handoff blocker 4): run with a display or note the crash. Stale `marine_nav_*` dirs in `rolling/core/install` are shadowed by the worktree overlay; check `ros2 pkg prefix` shows the worktree.
+
+### Summary
+
+Plan is sound and its N2, TransformBuffer and ben-plugin claims check out. Both mechanism choices (two PRs; shim in `marine_nav_utilities`) are the right ones, with the header's Nav2 contract written in it, a guard against a silent Jazzy fallback, and an N2 test that uses Nav2's real type. Ready for implementation with the actions below.
+
+### Recommended Actions
+
+- [ ] Shim header: top comment stating its Nav2 contract; guard so a Rolling build cannot fall into the Jazzy branch silently; run utilities' linters on it locally.
+- [ ] N2 test: set `nav2::LifecycleNode` (Rolling) on the blackboard, or `static_assert` the alias, so a wrong `BtNode` fails.
+- [ ] PR 1 body: "Part of #127"; name PR 2's worktree.
+- [ ] Ben sim step: build `marine_simulation` in an overlay over this worktree's install; note rviz needs a display; confirm `ros2 pkg prefix marine_nav_behavior_tree` points at the worktree.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-04 10:15 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (orchestrator: plan review found it ready with four small actions; the implementer folds them in. Decisions, owner may veto: two PRs (merge alone, "Part of #127"; then fixes on feature/issue-127-fixes in this same package worktree, records continuing in this progress.md); shim nav2_compat.hpp in marine_nav_utilities with a header comment that it is for Nav2-using packages only, not included inside marine_nav_utilities, and an #error when on Rolling without nav2_ros_common; the N2 test stores the Nav2 type itself; ben sim acceptance builds marine_simulation over this worktree's install and checks ros2 pkg prefix; an rviz crash headless does not count against lifecycle_manager_navigation active)
+**After**: plan
+**Decision**: proceed
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-04 10:18 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Scope**: PR 1 only (the jazzy merge)
+
+### What was done
+
+- `git fetch origin`; tips as planned: `origin/jazzy` = `849f208`, `origin/rolling` = `46b666f` (already in this branch).
+- `git merge --no-ff origin/jazzy` with `GIT_EDITOR=true`: merge commit **`8fd2d26`** (parents `3b02010`, `849f208`), no conflicts, no edits. Message says "Part of #127" and that the six Nav2 packages still fail on Rolling until PR 2.
+- Check: `git diff 8fd2d26 origin/jazzy -- . ':!.agent'` is empty (code tree identical to jazzy). The only differences are rolling-only records kept as they were (`issue-113/`, `issue-127/`). The jazzy records (issue-23 … issue-117) came along unchanged; jazzy carries no `issue-127/` records.
+
+### Verification on Rolling
+
+Environment sourced by hand: `/opt/ros/rolling/setup.bash`, `~/project11/rolling/underlay/install/setup.bash`, `~/project11/rolling/core/install/setup.bash`; built in the package worktree's own `core_ws/build|install`.
+
+- **Build** (`--packages-select marine_nav_interfaces marine_nav_utilities marine_nav_tasks --allow-overriding <same> --parallel-workers 4`, `MAKEFLAGS=-j4`, `-DBUILD_TESTING=ON`): 3/3 finished. Only stderr: the CMake "< 3.10 compatibility" deprecation warning in `marine_nav_interfaces`.
+- **Tests** (`--ctest-args -LE linter`, the Rolling CI job's selection): **35 tests, 0 errors, 0 failures, 0 skipped**.
+- **Linters** (`-L linter`, run separately; not a CI gate, since the Rolling job excludes them): 964 failures in 1037 tests. These are the existing copyright/cpplint/flake8/pep257/uncrustify/lint_cmake debt in `marine_nav_utilities` and `marine_nav_tasks`; `marine_nav_interfaces` is clean. The merge's one file in these packages, `marine_nav_utilities/include/marine_nav_utilities/avoidance_state_sink.hpp`, adds 2 of those failures (copyright, and cpplint `legal/copyright`). uncrustify passes on it.
+- **The six** (built individually, `--continue-on-error`): all still fail at **configure** as before, with no new failure kind. avoidance_controller (`CMakeLists.txt:45`), behavior_tree (`:41`), behaviors (`:35`), ca_safety (`:51`) and crabbing_path_follower (`:41`) fail on `ament_target_dependencies` (cause 1). bt_task_navigator fails at `find_package(marine_nav_behavior_tree)` (`:14`) because its dependency is unbuilt. I removed the six packages' partial build/install dirs afterwards.
+
+### For PR 2
+
+- The avoidance package's colcon name is `marine_nav_avoidance_controller`; use that name in `--packages-select` / `--allow-overriding` lists.
+- bt_task_navigator's first visible error is the missing behavior_tree config. Its own cause-1/N1 errors appear only after behavior_tree builds.
+- Nav2-using packages must not include the shim header from inside `marine_nav_utilities`. Running utilities' linters on the new shim locally shows only its own lines if they are checked per file: the package-wide linter baseline is already red (above).
+- PR 1 body: "Part of #127", not "Closes". PR 2 goes on `feature/issue-127-fixes` in this same package worktree, branched from `8fd2d26`'s line.
+
+Not pushed.
+
+## Local Review (Pre-Push)
+**Status**: complete
+**When**: 2026-12-04 10:20 -05:00
+**By**: Claude Code Agent (claude-sonnet-5-5)
+**Verdict**: approved
+
+**Branch**: feature/issue-127 at `eb31919` (PR 1, the jazzy merge)
+**Base**: origin/rolling
+**Depth**: Light (reason: merge commit with no edits; the 196 jazzy commits were reviewed, merged and built/tested on Jazzy by their own drives; no outside reviewers, PR 1's cold read waived by the host)
+**Must-fix**: 0 | **Suggestions**: 0
+**Round**: 1 | **Ship**: recommended
+
+Checked: `8fd2d26` is a true merge (parents `3b02010` and `849f208` = `origin/jazzy`); `git diff 8fd2d26 origin/jazzy` is only the four rolling-only record files (issue-113 and issue-127 plan and progress), no code edits. No rolling-only code lost: the 8 code/CI files rolling changed since the merge base `60e4063` (ci.yml, three package.xml/CMakeLists, utilities.h/.cpp, costmap_window.cpp) are identical in the merge to rolling's (and jazzy already carries the same), and the remaining `origin/jazzy` vs `origin/rolling` differences are only jazzy's added work (rolling lacks it). Rolling build/test claim: build dir present; `colcon test-result` here reports 1037 tests, 964 failures, which are the linter-labelled debt the implementation entry reports separately; the Rolling CI selection (`-LE linter`) of 35 tests with 0 failures was not re-run (the entry's numbers are consistent with the preserved results, trusted). Merge message accurate (no edits, six Nav2 packages still fail to configure, fixes in PR 2, "Part of #127").
+
+### Findings
+None.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-04 10:18 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (orchestrator: PR 1 approved, 0/0; it brings no new code (identical to origin/jazzy outside records), so its cold read is waived; host re-ran the non-linter tests: marine_nav_utilities' 3 test executables pass, the other two packages have none)
+**After**: publish
+**Decision**: publish
+
+## Integrated Review
+**Status**: complete
+**When**: 2026-12-04 10:28 -05:00
+**By**: Claude Code Agent (claude-sonnet-5-5)
+**Reviews-read**: none
+
+**PR**: #128 at `e401806`
+**Sources**: 2 (Local Review (Pre-Push) @ `eb31919` covering the head via bookkeeping, approved 0/0; CI rollup)
+**Cross-source confirmations**: 0
+**CI**: all-pass
+
+### Findings
+None. No pull-request reviews or comments; the pre-push review left no open findings. CI: build-and-test (jazzy) and (rolling) both success. Cold read waived by the host (no new code).
+
+### False positives
+None.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-04 10:28 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: owner ("Merge now (Recommended)")
+**After**: merge
+**Decision**: merge

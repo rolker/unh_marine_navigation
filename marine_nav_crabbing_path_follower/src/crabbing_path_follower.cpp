@@ -10,6 +10,7 @@
 #include "marine_nav_crabbing_path_follower/path_geometry.hpp"
 
 #include "geometry_msgs/msg/pose_stamped.hpp"
+#include "nav2_core/controller_exceptions.hpp"
 #include "nav2_util/node_utils.hpp"
 #include "marine_nav_utilities/gz4d/angles.hpp"
 #include "rcl_interfaces/msg/floating_point_range.hpp"
@@ -21,7 +22,7 @@ namespace marine_nav_crabbing_path_follower
 
 namespace
 {
-// Single source of truth for the twelve live operator-tunable parameters exposed
+// Single source of truth for the fourteen live operator-tunable parameters exposed
 // through marine_control (default_speed is handled separately — see
 // declareCrabbingDefaultSpeed). For each: the value default, the built-in
 // fallback range [min, max], panel units, UI group, and help text. Both
@@ -69,6 +70,17 @@ constexpr CrabbingTunable kTunables[] = {
     "and the anticipatory curvature one (turn_speed_curvature_min_radius))."},
   {"turn_speed_curvature_min_radius", 0.0, 0.0, 200.0, "m", "speed",
     "Path radius of curvature below which the boat slows anticipating a turn (m; 0 = disabled)."},
+  // Default 0 (the zero command past the end, no behaviour change) until
+  // unh_marine_navigation#122 (who decides a line is finished) is decided; the
+  // field value is 0.5.
+  {"past_end_speed_factor", 0.0, 0.0, 1.0, "", "speed",
+    "Past the end of the path with the goal not reached, steer back to the final pose at "
+    "this fraction of the path speed when pointing at it (dimensionless; 0, the default, = "
+    "command zero, the behaviour before 2026-10-22; field value 0.5)."},
+  {"past_end_min_speed_factor", 0.25, 0.0, 1.0, "", "speed",
+    "Past the end of the path, the fraction of the path speed with the final pose abeam or "
+    "behind, so the boat slows to turn back (dimensionless, > 0; capped at "
+    "past_end_speed_factor)."},
 };
 
 // default_speed's panel range. Permissive enough that every physically
@@ -78,6 +90,42 @@ constexpr CrabbingTunable kTunables[] = {
 // avoidance sibling's avoid_speed bound (0..20 m/s).
 constexpr double kDefaultSpeedMin = 0.0;
 constexpr double kDefaultSpeedMax = 20.0;
+
+// The stall-monitor tunables (stall_monitor.hpp), declared by
+// declareCrabbingStallParams and validated by configure()'s read_validated and
+// the on-set-parameters callback with the same lower bound (exclusive_lo:
+// "> min" instead of ">= min"). The [min, max] band is the descriptor range.
+// Not bound to the marine_control panel. stall.enabled (bool) is separate.
+struct StallTunable
+{
+  const char * suffix;
+  double default_value;
+  double min;
+  double max;
+  bool exclusive_lo;
+  const char * description;
+};
+
+constexpr StallTunable kStallTunables[] = {
+  {"stall.progress_window_s", 30.0, 0.0, 3600.0, true,
+    "Stall rule 1: the distance to go must drop by stall.min_progress_m within this "
+    "window (s)."},
+  {"stall.min_progress_m", 10.0, 0.0, 1000.0, true,
+    "Stall rule 1: required drop of the distance to go per window (m; half of what is "
+    "left counts when less than twice this remains)."},
+  {"stall.zero_command_timeout_s", 5.0, 0.0, 600.0, true,
+    "Stall rule 2: a zero command with the goal not reached for this long is a stall (s)."},
+  {"stall.min_command_speed", 0.05, 0.0, 5.0, false,
+    "Stall rule 2: a commanded planar speed at or below this counts as zero (m/s)."},
+  {"stall.max_avoid_hold_s", 120.0, 0.0, 3600.0, true,
+    "Stall rule 3: an avoidance hold pauses rules 1 and 2 for at most this long since "
+    "the last progress (s)."},
+  {"stall.at_goal_timeout_s", 30.0, 0.0, 3600.0, true,
+    "Inside the goal checker's xy tolerance the rules pause for at most this long (s)."},
+  {"stall.restart_gap_s", 2.0, 0.0, 600.0, true,
+    "A gap between control cycles longer than this restarts the monitor (a new or "
+    "resumed goal) and clears a latched verdict (s)."},
+};
 }  // namespace
 
 void declareCrabbingDefaultSpeed(
@@ -147,15 +195,30 @@ void declareCrabbingControlParams(
     // Advertising a ceiling above 1.0 there would offer the panel a band the
     // callback rejects wholesale, the same inconsistency the floor guard blocks,
     // so require its override ceiling to stay within default_max (== 1.0).
-    const bool has_callback_hard_max =
-      std::string(t.suffix) == "turn_speed_min_factor";
+    const std::string suffix(t.suffix);
+    const bool has_callback_hard_max = suffix == "turn_speed_min_factor" ||
+      suffix == "past_end_speed_factor" || suffix == "past_end_min_speed_factor";
     const bool ceiling_ok = !has_callback_hard_max || range.size() != 2 ||
       range[1] <= t.default_max;
+    // past_end_speed_factor is an off switch whose default 0 is "off": a floor
+    // above 0 would clamp that default up (steering on without the factor
+    // being set) and make it impossible to switch off live. Its override may
+    // narrow the ceiling, but its floor must stay 0; any other floor is
+    // rejected like a malformed range.
+    const bool floor_pinned_to_zero = suffix == "past_end_speed_factor";
+    const bool floor_ok = !floor_pinned_to_zero || range.size() != 2 ||
+      !(range[0] > t.default_min);
     if (range.size() == 2 && std::isfinite(range[0]) && std::isfinite(range[1]) &&
-      range[0] < range[1] && range[0] >= t.default_min && ceiling_ok)
+      range[0] < range[1] && range[0] >= t.default_min && ceiling_ok && floor_ok)
     {
       rmin = range[0];
       rmax = range[1];
+    } else if (!floor_ok) {
+      RCLCPP_ERROR(
+        node->get_logger(),
+        "%s: '%s_range' floor %g is above 0; the floor must stay 0 so the factor can "
+        "always be set to 0 (past-end steering off, the default). Using default [%g, %g].",
+        name.c_str(), t.suffix, range[0], t.default_min, t.default_max);
     } else {
       RCLCPP_WARN(
         node->get_logger(),
@@ -188,6 +251,38 @@ void bindCrabbingControls(marine_control::ControlServer & server, const std::str
   server.bind_parameter(name + ".default_speed", "m/s", "speed");
   for (const auto & t : kTunables) {
     server.bind_parameter(name + "." + t.suffix, t.units, t.group);
+  }
+}
+
+void declareCrabbingStallParams(
+  const rclcpp_lifecycle::LifecycleNode::SharedPtr & node, const std::string & name)
+{
+  rcl_interfaces::msg::ParameterDescriptor enabled_desc;
+  enabled_desc.description =
+    "Stall detection master switch: throw nav2_core::FailedToMakeProgress when the "
+    "follower stops making progress (rules in stall_monitor.hpp). Off by default until "
+    "the design question of who decides a line is finished "
+    "(unh_marine_navigation#122) is settled; set true to use the stall.* rules.";
+  nav2_util::declare_parameter_if_not_declared(
+    node, name + ".stall.enabled", rclcpp::ParameterValue(false), enabled_desc);
+
+  for (const auto & t : kStallTunables) {
+    rcl_interfaces::msg::FloatingPointRange fp_range;
+    fp_range.from_value = t.min;
+    fp_range.to_value = t.max;
+    fp_range.step = 0.0;  // continuous
+    rcl_interfaces::msg::ParameterDescriptor descriptor;
+    descriptor.description = t.description;
+    descriptor.floating_point_range.push_back(fp_range);
+    // Dynamic typing: `stall.progress_window_s: 30` in YAML parses as an
+    // integer, which a statically double-typed declare would reject with an
+    // InvalidParameterTypeException, failing controller_server bring-up. It is
+    // coerced by read_validated / the callback instead. rclcpp range-checks
+    // only doubles against floating_point_range, so the callback's lower-bound
+    // check is what guards an integer.
+    descriptor.dynamic_typing = true;
+    nav2_util::declare_parameter_if_not_declared(
+      node, name + "." + t.suffix, rclcpp::ParameterValue(t.default_value), descriptor);
   }
 }
 
@@ -330,6 +425,8 @@ void CrabbingPathFollower::configure(
         return true;
       };
       const std::string base = plugin_name_;
+      const std::string past_end_speed_name = base + ".past_end_speed_factor";
+      const std::string past_end_min_speed_name = base + ".past_end_min_speed_factor";
       for (const auto & p : params) {
         const std::string & name = p.get_name();
         if (name == default_speed_name) {
@@ -474,6 +571,57 @@ void CrabbingPathFollower::configure(
           {
             return result;
           }
+        } else if (name == past_end_speed_name || name == past_end_min_speed_name) {
+          // Surge fractions. past_end_speed_factor is in [0, 1] (0 = the zero
+          // command past the end); past_end_min_speed_factor is in (0, 1] (a
+          // zero floor would command zero while the boat turns back, which the
+          // stall monitor's rule 2 reads as a stall). The upper bound is checked
+          // BEFORE update() so a rejected value is never committed.
+          const bool is_min = name == past_end_min_speed_name;
+          const char * pn = is_min ? "past_end_min_speed_factor" : "past_end_speed_factor";
+          double v;
+          if (!as_number(p, v)) {
+            return result;
+          }
+          if (v > 1.0) {
+            result.successful = false;
+            result.reason = std::string(pn) + " must be <= 1.0 (a surge fraction); got " +
+            std::to_string(v);
+            return result;
+          }
+          if (!update(
+              is_min ? past_end_min_speed_factor_ : past_end_speed_factor_, v, 0.0, is_min, pn))
+          {
+            return result;
+          }
+        } else if (name == base + ".stall.enabled") {
+          if (p.get_type() != rclcpp::ParameterType::PARAMETER_BOOL) {
+            result.successful = false;
+            result.reason = "stall.enabled must be a bool; got '" + p.value_to_string() + "'";
+            return result;
+          }
+          const bool prev = stall_enabled_.load();
+          if (p.as_bool() != prev) {
+            stall_enabled_.store(p.as_bool());
+            RCLCPP_INFO(
+              logger_, "CrabbingPathFollower: stall.enabled updated %s -> %s",
+              prev ? "true" : "false", p.as_bool() ? "true" : "false");
+          }
+        } else if (name.rfind(base + ".stall.", 0) == 0) {
+          std::atomic<double> * target = stallTarget(name.substr(base.size() + 1));
+          if (target != nullptr) {
+            const std::string suffix = name.substr(base.size() + 1);
+            bool exclusive_lo = true;
+            for (const auto & t : kStallTunables) {
+              if (suffix == t.suffix) {
+                exclusive_lo = t.exclusive_lo;
+              }
+            }
+            double v;
+            if (!as_number(p, v) || !update(*target, v, 0.0, exclusive_lo, suffix.c_str())) {
+              return result;
+            }
+          }
         }
       }
       return result;
@@ -490,7 +638,7 @@ void CrabbingPathFollower::configure(
   nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".transform_tolerance", rclcpp::ParameterValue(transform_tolerance_));
   node->get_parameter(plugin_name_ + ".transform_tolerance", transform_tolerance_);
 
-  // Declare the twelve live operator-tunables with FloatingPointRange descriptors
+  // Declare the fourteen live operator-tunables with FloatingPointRange descriptors
   // (and their `<name>.<tunable>_range` startup overrides) BEFORE the
   // read_validated block below, so the descriptor attaches at first declaration;
   // read_validated's declare_parameter_if_not_declared then no-ops the
@@ -555,6 +703,35 @@ void CrabbingPathFollower::configure(
   // freely; the FloatingPointRange descriptor advertises a [0, 200] m panel band.
   read_validated(
     ".turn_speed_curvature_min_radius", turn_speed_curvature_min_radius_, 0.0, false);
+  // Past the end of the path. speed_factor >= 0 (0 = the zero command),
+  // min_speed_factor > 0; the [0, 1] upper bounds are enforced by the
+  // FloatingPointRange descriptors (a YAML override > 1 fails loudly at declare)
+  // and by the on-set-parameters callback for live updates.
+  read_validated(".past_end_speed_factor", past_end_speed_factor_, 0.0, false);
+  read_validated(".past_end_min_speed_factor", past_end_min_speed_factor_, 0.0, true);
+
+  // Stall detection (stall_monitor.hpp). Declared with range descriptors, then
+  // read + validated like the tunables above (an invalid value keeps the
+  // default, warned).
+  declareCrabbingStallParams(node, plugin_name_);
+  for (const auto & t : kStallTunables) {
+    std::atomic<double> * target = stallTarget(t.suffix);
+    if (target != nullptr) {
+      read_validated(std::string(".") + t.suffix, *target, 0.0, t.exclusive_lo);
+    }
+  }
+  {
+    const rclcpp::Parameter enabled = node->get_parameter(plugin_name_ + ".stall.enabled");
+    if (enabled.get_type() == rclcpp::ParameterType::PARAMETER_BOOL) {
+      stall_enabled_.store(enabled.as_bool());
+    } else {
+      RCLCPP_WARN(
+        logger_, "CrabbingPathFollower: %s.stall.enabled is not a bool (%s); keeping false",
+        plugin_name_.c_str(), enabled.value_to_string().c_str());
+      stall_enabled_.store(false);
+    }
+  }
+  stall_monitor_.reset();
 
   // marine_control panel namespace for the control topics created in activate().
   // Defaults to plugin_name_, so a standalone controller's topics are
@@ -603,6 +780,9 @@ void CrabbingPathFollower::cleanup()
 
 void CrabbingPathFollower::activate()
 {
+  stall_monitor_.reset();
+  avoiding_ = false;
+  past_end_active_ = false;
   global_pub_->on_activate();
   if (visualize_)
   {
@@ -672,6 +852,8 @@ void CrabbingPathFollower::deactivate()
   // Tear down the control channel so the panel stops advertising for an inactive
   // controller (heartbeat/change sub gone before re-activation).
   control_server_.reset();
+  stall_monitor_.reset();
+  avoiding_ = false;
   RCLCPP_INFO(logger_, "Deactivating controller plugin %s", plugin_name_.c_str());
 }
 
@@ -682,9 +864,119 @@ void CrabbingPathFollower::setSpeedLimit(
   speed_limit_is_percentage_ = percentage;
 }
 
+void CrabbingPathFollower::setAvoiding(bool avoiding)
+{
+  avoiding_ = avoiding;
+}
+
+std::atomic<double> * CrabbingPathFollower::stallTarget(const std::string & suffix)
+{
+  if (suffix == "stall.progress_window_s") {return &stall_progress_window_s_;}
+  if (suffix == "stall.min_progress_m") {return &stall_min_progress_m_;}
+  if (suffix == "stall.zero_command_timeout_s") {return &stall_zero_command_timeout_s_;}
+  if (suffix == "stall.min_command_speed") {return &stall_min_command_speed_;}
+  if (suffix == "stall.max_avoid_hold_s") {return &stall_max_avoid_hold_s_;}
+  if (suffix == "stall.at_goal_timeout_s") {return &stall_at_goal_timeout_s_;}
+  if (suffix == "stall.restart_gap_s") {return &stall_restart_gap_s_;}
+  return nullptr;
+}
+
+StallConfig CrabbingPathFollower::stallConfig() const
+{
+  StallConfig config;
+  config.enabled = stall_enabled_.load();
+  config.progress_window_s = stall_progress_window_s_.load();
+  config.min_progress_m = stall_min_progress_m_.load();
+  config.zero_command_timeout_s = stall_zero_command_timeout_s_.load();
+  config.min_command_speed = stall_min_command_speed_.load();
+  config.max_avoid_hold_s = stall_max_avoid_hold_s_.load();
+  config.at_goal_timeout_s = stall_at_goal_timeout_s_.load();
+  config.restart_gap_s = stall_restart_gap_s_.load();
+  return config;
+}
+
+void CrabbingPathFollower::checkStall(
+  const geometry_msgs::msg::TwistStamped & cmd_vel, nav2_core::GoalChecker * goal_checker)
+{
+  StallConfig config = stallConfig();
+  config.enabled = cycle_stall_enabled_;
+  if (!config.enabled) {
+    // Off: hold the monitor cleared, as StallMonitor::update would, without
+    // querying the goal checker.
+    stall_monitor_.reset();
+    return;
+  }
+
+  // At goal: a geometric test against the final plan pose with the goal
+  // checker's xy tolerance. Deliberately NOT goal_checker->isGoalReached():
+  // nav2_controller::SimpleGoalChecker is stateful (with `stateful: true`, the
+  // default, it stops re-checking xy once xy has been reached), so an extra
+  // call from here would change the controller_server's own goal decision.
+  // getTolerances() is a pure query of the configured tolerance.
+  bool at_goal = false;
+  if (goal_checker != nullptr && cycle_have_pose_ && !global_plan_.poses.empty()) {
+    geometry_msgs::msg::Pose pose_tolerance;
+    geometry_msgs::msg::Twist velocity_tolerance;
+    if (goal_checker->getTolerances(pose_tolerance, velocity_tolerance)) {
+      const double xy = pose_tolerance.position.x;
+      if (std::isfinite(xy) && xy > 0.0) {
+        const auto & g = global_plan_.poses.back().pose.position;
+        at_goal = std::hypot(cycle_position_.x - g.x, cycle_position_.y - g.y) <= xy;
+      }
+    }
+  }
+
+  StallInput input;
+  input.now_s = clock_->now().seconds();
+  input.distance_to_go_m = cycle_distance_to_go_;
+  input.command_speed = std::hypot(cmd_vel.twist.linear.x, cmd_vel.twist.linear.y);
+  input.at_goal = at_goal;
+  input.avoiding = avoiding_;
+
+  const StallVerdict verdict = stall_monitor_.update(input, config);
+  if (!verdict.stalled()) {
+    return;
+  }
+  const std::string message = "CrabbingPathFollower: " + verdict.describe() +
+    "; cursor segment " + std::to_string(current_segment_) + " of " +
+    std::to_string(std::max<int>(0, static_cast<int>(global_plan_.poses.size()) - 1)) +
+    ", " + std::to_string(global_plan_.poses.size()) + " plan poses";
+  if (verdict.first) {
+    // One ERROR per verdict. The verdict stays latched (re-thrown every cycle)
+    // until a new goal or a restart gap. In Nav2 Jazzy the controller_server
+    // applies failure_tolerance to NoValidControl only; a FailedToMakeProgress
+    // ends the goal (FAILED_TO_MAKE_PROGRESS) at the first throw.
+    if (cycle_have_pose_) {
+      RCLCPP_ERROR(
+        logger_, "%s (pose %.1f, %.1f; aborting FollowPath)", message.c_str(),
+        cycle_position_.x, cycle_position_.y);
+    } else {
+      // No good pose this cycle: cycle_position_ is an earlier cycle's.
+      RCLCPP_ERROR(
+        logger_, "%s (no valid pose this cycle; aborting FollowPath)", message.c_str());
+    }
+  }
+  throw nav2_core::FailedToMakeProgress(message);
+}
+
 void CrabbingPathFollower::setPlan(const nav_msgs::msg::Path & path)
 {
   global_pub_->publish(path);
+
+  // Reject a plan with any NaN/Inf x/y position before it touches the cursor
+  // or the stored plan. The scan only checks the poses it reaches; the
+  // look-ahead and curvature regulator read poses ahead of it, and a NaN there
+  // reached cmd_vel. A bad plan does not get better by waiting, so this is
+  // InvalidPath (the controller server aborts the action with INVALID_PATH).
+  // Plan orientations are not checked: the follower never reads them, and a
+  // NaN one can come from adjustPathOrientations (#119) on a line that steers
+  // fine (see firstNonFinitePosition).
+  const int bad_pose = firstNonFinitePosition(path.poses);
+  if (bad_pose >= 0) {
+    throw nav2_core::InvalidPath(
+            "CrabbingPathFollower: non-finite position in plan pose " +
+            std::to_string(bad_pose) + " of " + std::to_string(path.poses.size()));
+  }
 
   // Progress-preserving localization (#99; supersedes the index-preserving
   // 2026-06-04 version). The avoidance decorator
@@ -719,6 +1011,10 @@ void CrabbingPathFollower::setPlan(const nav_msgs::msg::Path & path)
   }
   if (new_line || current_segment_ < 0) {
     current_segment_ = 0;
+    // A genuinely new line starts the stall monitor clean. Same-goal re-issues
+    // (the avoidance decorator, every cycle) deliberately do not.
+    stall_monitor_.reset();
+    past_end_active_ = false;
   } else {
     bool used_global_fallback = false;
     const int mapped = mapCursorToNewPath(
@@ -746,6 +1042,42 @@ geometry_msgs::msg::TwistStamped CrabbingPathFollower::computeVelocityCommands(
   const geometry_msgs::msg::Twist & velocity,
   nav2_core::GoalChecker * goal_checker)
 {
+  // Read stall.enabled once per cycle: computeVelocityCommandsImpl (which skips
+  // the stall-only pose work when it is off) and checkStall use this value.
+  cycle_stall_enabled_ = stall_enabled_.load();
+  geometry_msgs::msg::TwistStamped cmd_vel;
+  try {
+    cmd_vel = computeVelocityCommandsImpl(pose, velocity, goal_checker);
+  } catch (const nav2_core::ControllerException &) {
+    // Thrown on purpose with its own message; the controller server logs it,
+    // so no second ERROR line here. Only NoValidControl may be ridden through
+    // under failure_tolerance; every other class aborts the action at once.
+    throw;
+  } catch (const std::exception & e) {
+    // The controller server aborts the whole follow_path action on an
+    // exception and logs only its what(); name the cursor and the plan so
+    // the next such failure is diagnosable from the log (2026-10-21: a
+    // std::bad_alloc from an out-of-bounds pose read at the end of a line
+    // took every demo boat's survey line down with no context at all).
+    RCLCPP_ERROR(
+      logger_,
+      "CrabbingPathFollower: %s in computeVelocityCommands (current_segment_ %d, "
+      "%zu plan poses, pose %.1f, %.1f in %s)",
+      e.what(), current_segment_, global_plan_.poses.size(),
+      pose.pose.position.x, pose.pose.position.y, pose.header.frame_id.c_str());
+    throw;
+  }
+  // Outside the try: the stall verdict logs its own single ERROR with the
+  // rule and the numbers, and is re-thrown every cycle while latched.
+  checkStall(cmd_vel, goal_checker);
+  return cmd_vel;
+}
+
+geometry_msgs::msg::TwistStamped CrabbingPathFollower::computeVelocityCommandsImpl(
+  const geometry_msgs::msg::PoseStamped & pose,
+  const geometry_msgs::msg::Twist & velocity,
+  nav2_core::GoalChecker * goal_checker)
+{
 
   int segment_count = std::max<int>(0,global_plan_.poses.size()-1);
 
@@ -755,14 +1087,58 @@ geometry_msgs::msg::TwistStamped CrabbingPathFollower::computeVelocityCommands(
   cmd_vel.header.frame_id = pose.header.frame_id;
   cmd_vel.header.stamp = clock_->now();
 
-  if(current_segment_ < 0 || current_segment_ > segment_count)
+  // Every return path below leaves cycle_distance_to_go_ / cycle_position_ for
+  // the stall monitor (checkStall), so a zero command is accounted for too.
+  // The distance starts the cycle as NaN (no information to the monitor), so a
+  // cycle without a good pose feeds no made-up distance: a 0 here would seed
+  // or lower rule 1's reference and could lock it.
+  cycle_have_pose_ = false;
+  cycle_distance_to_go_ = std::numeric_limits<double>::quiet_NaN();
+
+  // With stall detection on, the transform runs before the early return below
+  // so the stall monitor sees the position on a zero-command cycle too. With it
+  // off, the transform runs only after the early return, as before the stall
+  // wiring: the early path then does no TF lookup (no TF ERROR line, no wait of
+  // transform_tolerance). On failure pose_in_plan stays at (0,0), which the
+  // scan below would take for the vehicle's position (a map origin past the
+  // end of the line reads as done), so a failed transform or a non-finite pose
+  // is never handed to the stall monitor or the scan.
+  const bool stall_on = cycle_stall_enabled_;
+  geometry_msgs::msg::PoseStamped pose_in_plan;
+  bool have_transform = false;
+  if (stall_on) {
+    have_transform = nav2_util::transformPoseInTargetFrame(
+      pose, pose_in_plan, *tf_,
+      costmap_ros_->getGlobalFrameID(),
+      transform_tolerance_);
+    if (have_transform && isFinitePose(pose_in_plan.pose)) {
+      cycle_position_ = pose_in_plan.pose.position;
+      cycle_have_pose_ = true;
+    }
+  }
+
+  // No plan yet (cursor -1) or nothing to traverse (fewer than two poses):
+  // zero command. With stall.enabled, the stall monitor's rule 2 ends a goal
+  // that sits here. A bad transform or a non-finite pose also returns the zero
+  // command here, as before the stall wiring: the throws below apply only once
+  // there is a line to follow.
+  if(current_segment_ < 0 || segment_count == 0)
   {
+    if (cycle_have_pose_) {
+      cycle_distance_to_go_ =
+        distanceToGo(global_plan_.poses, segment_count, pose_in_plan.pose.position);
+    }
     return cmd_vel;
   }
 
-  // We're done if we are at the segment past the last one
-  if(current_segment_ == segment_count)
-    return cmd_vel;
+  // The done sentinel (current_segment_ == segment_count, the boat was past
+  // the end of the last segment on an earlier cycle) is NOT a latch: the
+  // re-localisation and the forward scan below start from the last segment
+  // (start_segment, a local) and decide again. A boat that drifted back
+  // alongside the line re-engages instead of sitting on a zero command for
+  // good (2026-10-22 demo: bluefin and beluga, bare follower). If it is still
+  // past the end, the scan reports done again. current_segment_ itself is not
+  // touched until the scan accepts this cycle's input.
 
   // Snapshot the atomic once per cycle so the speed-limit math and the
   // DEBUG log below see the same value, even if a SetParameters update
@@ -781,11 +1157,38 @@ geometry_msgs::msg::TwistStamped CrabbingPathFollower::computeVelocityCommands(
 
   RCLCPP_DEBUG_STREAM(logger_, "CrabbingPathFollower: target_speed: " << target_speed << " desired_speed_: " << desired_speed_snapshot << " speed_limit_: " << speed_limit_ << " speed_limit_is_percentage_: " << speed_limit_is_percentage_);
 
-  geometry_msgs::msg::PoseStamped pose_in_plan;
-  nav2_util::transformPoseInTargetFrame(
-    pose, pose_in_plan, *tf_,
-    costmap_ros_->getGlobalFrameID(),
-    transform_tolerance_);
+  // With stall detection on the transform ran above, before the early return.
+  if (!stall_on) {
+    have_transform = nav2_util::transformPoseInTargetFrame(
+      pose, pose_in_plan, *tf_,
+      costmap_ros_->getGlobalFrameID(),
+      transform_tolerance_);
+  }
+  if (!have_transform) {
+    throw nav2_core::ControllerTFError(
+            "CrabbingPathFollower: could not transform the vehicle pose from " +
+            pose.header.frame_id + " to " + costmap_ros_->getGlobalFrameID());
+  }
+
+  // A NaN/Inf position would make the cursor scan read as "past the end" and
+  // stop the boat with no log, and a NaN/Inf orientation would put a NaN yaw
+  // rate on cmd_vel; reject either with a message instead. A bad vessel
+  // sample can be transient (one bad fix), so this is NoValidControl: with
+  // failure_tolerance > 0 the controller server publishes a zero command and
+  // tries again next cycle; with failure_tolerance 0 it aborts the action.
+  // Nothing in the follower's steering state (cursor, PID, slew limiter) has
+  // changed yet this cycle; only the per-cycle stall bookkeeping was cleared
+  // above, and checkStall does not run on a cycle that throws.
+  if (!isFinitePose(pose_in_plan.pose)) {
+    const auto & q = pose_in_plan.pose.orientation;
+    throw nav2_core::NoValidControl(
+            "CrabbingPathFollower: non-finite vehicle pose: position (" +
+            std::to_string(pose_in_plan.pose.position.x) + ", " +
+            std::to_string(pose_in_plan.pose.position.y) + "), orientation (" +
+            std::to_string(q.x) + ", " + std::to_string(q.y) + ", " +
+            std::to_string(q.z) + ", " + std::to_string(q.w) + ") in " +
+            pose_in_plan.header.frame_id);
+  }
 
   using marine_nav_utilities::gz4d::AngleDegrees;
   using marine_nav_utilities::gz4d::AngleRadians;
@@ -794,7 +1197,6 @@ geometry_msgs::msg::TwistStamped CrabbingPathFollower::computeVelocityCommands(
   double segment_distance = 0.0;
   double vehicle_distance = 0.0;
   double sin_error_azimuth = 0.0;
-  double cos_error_azimuth = 0.0;
   double progress = 0.0;
   geometry_msgs::msg::PoseStamped p1;
   geometry_msgs::msg::PoseStamped p2;
@@ -807,57 +1209,104 @@ geometry_msgs::msg::TwistStamped CrabbingPathFollower::computeVelocityCommands(
   // If the boat now projects behind the current segment's start, step back one
   // segment. The single-step bound is deliberate: it lets a reshape re-localize
   // without a weave/loop snapping the cursor all the way back to the start (the
-  // regression this change fixes). current_segment_ is in [1, segment_count-1]
-  // inside this guard, so indexing current_segment_+1 stays in range.
-  if (current_segment_ > 0) {
+  // regression this change fixes). The step back goes into a local,
+  // start_segment, seeded from the cursor with the done sentinel (or any cursor
+  // above the last segment) stepped back onto the last segment, so
+  // start_segment is in [1, segment_count-1] inside this guard and indexing
+  // start_segment+1 stays in range. current_segment_ is assigned only after
+  // the scan below accepts its input: a bad vessel sample that ends this cycle
+  // in NoValidControl must not leave the cursor stepped back (or off the
+  // sentinel), or every bad sample under failure_tolerance would step it back
+  // one more segment and defeat the one-step bound.
+  int start_segment = std::min(current_segment_, segment_count - 1);
+  if (start_segment > 0) {
     const double proj = alongTrackProjection(
-      global_plan_.poses[current_segment_].pose.position,
-      global_plan_.poses[current_segment_ + 1].pose.position,
+      global_plan_.poses[start_segment].pose.position,
+      global_plan_.poses[start_segment + 1].pose.position,
       pose_in_plan.pose.position);
     if (proj < 0.0) {
-      current_segment_--;
+      start_segment--;
     }
   }
 
-  bool current_segment_is_good = false;
-
-  while(!current_segment_is_good)
+  // Forward scan of the cursor (scanForward, path_geometry.hpp): advance until
+  // the boat projects before the end of a segment, or report done when it is
+  // past the end of the LAST one. The scan used to live in-line here and read
+  // poses[segment_count + 1], one past the plan, after advancing the cursor
+  // onto the done sentinel: std::bad_alloc on every overrun line (2026-10-21).
   {
-
-    p1 = global_plan_.poses[current_segment_];
-    p2 = global_plan_.poses[current_segment_+1];
-
-    auto segment_dx = p2.pose.position.x - p1.pose.position.x;
-    auto segment_dy = p2.pose.position.y - p1.pose.position.y;
-
-    segment_azimuth = AngleRadians(atan2(segment_dy, segment_dx));
-    segment_distance = sqrt(segment_dx*segment_dx+segment_dy*segment_dy);
-
-    // vehicle distance and azimuth relative to the segment's start point
-    double dx = p1.pose.position.x - pose_in_plan.pose.position.x;
-    double dy = p1.pose.position.y - pose_in_plan.pose.position.y;
-    vehicle_distance = sqrt(dx*dx+dy*dy);
-
-    AngleRadians vehicle_azimuth(atan2(-dy, -dx));
-
-    auto error_azimuth = vehicle_azimuth - segment_azimuth;
-
-    sin_error_azimuth = sin(error_azimuth);
-    cos_error_azimuth = cos(error_azimuth);
-
-    // Distance traveled along the line.
-    progress = vehicle_distance*cos_error_azimuth;
-
-    if (progress < segment_distance)
-      current_segment_is_good = true;
-    else
-    {
-      current_segment_++;
-      if(current_segment_ > segment_count)
-      {
-        return cmd_vel;
+    const CursorScan scan =
+      scanForward(global_plan_.poses, start_segment, pose_in_plan.pose.position);
+    if (scan.non_finite_input) {
+      // The vehicle position was checked above and setPlan rejects a plan with
+      // a NaN/Inf position, so this is reached only when finite but huge
+      // coordinates overflow to Inf (or defensively). scan.bad_segment says
+      // which input was bad, from each input's own magnitude. Plan-side, or
+      // when the scan cannot tell: InvalidPath, the action aborts. Vessel-side
+      // only when the segment's end points are provably sane and the vessel's
+      // own coordinates are what is huge (kSaneCoordinateLimit): a bad vessel
+      // sample, treated like the non-finite vessel pose above: NoValidControl,
+      // so failure_tolerance can ride through it. No member state has changed this cycle on either
+      // path: the back-step above is still in the local start_segment, and
+      // current_segment_, last_update_time_, the slew limiter and the PID are
+      // all assigned only after this check.
+      if (scan.bad_segment) {
+        throw nav2_core::InvalidPath(
+                "CrabbingPathFollower: non-finite segment geometry (NaN/Inf, or coordinates "
+                "so large its length or its distance to the vehicle overflows) at segment " +
+                std::to_string(scan.segment) + " of " +
+                std::to_string(global_plan_.poses.size()) + " plan poses, vehicle at (" +
+                std::to_string(pose_in_plan.pose.position.x) + ", " +
+                std::to_string(pose_in_plan.pose.position.y) + ")");
+      }
+      throw nav2_core::NoValidControl(
+              "CrabbingPathFollower: vehicle position (" +
+              std::to_string(pose_in_plan.pose.position.x) + ", " +
+              std::to_string(pose_in_plan.pose.position.y) + ") is so far from segment " +
+              std::to_string(scan.segment) + " of " +
+              std::to_string(global_plan_.poses.size()) +
+              " plan poses that its distance overflows (NaN/Inf)");
+    }
+    current_segment_ = scan.segment;
+    if (stall_on) {
+      cycle_distance_to_go_ =
+        distanceToGo(global_plan_.poses, current_segment_, pose_in_plan.pose.position);
+    }
+    if (scan.done) {
+      // Past the end of the last segment, and the goal checker has not
+      // accepted the boat (the controller_server ends the goal when it does).
+      // pastEndCommand: with past_end_speed_factor 0 the zero command, every
+      // cycle, until the goal checker or a re-plan ends the goal (with
+      // stall.enabled, the stall monitor's rule 2 also ends it after
+      // stall.zero_command_timeout_s, checkStall); above 0, steer back to the
+      // final pose at the reduced past-end speed, and a boat that circles
+      // without closing on the final pose leaves the distance to go where it
+      // was, so (with stall.enabled) rule 1 ends the goal. Not a latch either
+      // way: a boat that comes back alongside the last segment follows the
+      // path again on the next cycle. pastEndCommand logs one INFO line per
+      // 10 s per follower instance while the boat is past the end.
+      return pastEndCommand(pose_in_plan, target_speed, cmd_vel);
+    }
+    if (past_end_active_) {
+      past_end_active_ = false;
+      // Per follower instance, at most once per 5 s (RCLCPP_INFO_THROTTLE's
+      // state is per call site, shared by every instance in the process).
+      const double now_s = clock_->now().seconds();
+      if (!(now_s - last_back_alongside_log_s_ < 5.0) || now_s < last_back_alongside_log_s_) {
+        last_back_alongside_log_s_ = now_s;
+        RCLCPP_INFO(
+          logger_,
+          "CrabbingPathFollower: back alongside segment %d of %d; following the path",
+          current_segment_, segment_count);
       }
     }
+    p1 = global_plan_.poses[current_segment_];
+    p2 = global_plan_.poses[current_segment_ + 1];
+    segment_azimuth = AngleRadians(scan.segment_azimuth);
+    segment_distance = scan.segment_distance;
+    vehicle_distance = scan.vehicle_distance;
+    sin_error_azimuth = scan.sin_error_azimuth;
+    progress = scan.progress;
   }
 
   rclcpp::Time timestamp(pose.header.stamp);
@@ -888,7 +1337,23 @@ geometry_msgs::msg::TwistStamped CrabbingPathFollower::computeVelocityCommands(
   const double pid_cross_track_error = slewLimitError(
     slewed_cross_track_error_, slew_initialized_, cross_track_error,
     cross_track_error_slew_rate_.load(), dt.seconds());
-  auto crab_angle = AngleDegrees(pid_->compute_command(pid_cross_track_error, dt));
+  const double pid_output = pid_->compute_command(pid_cross_track_error, dt);
+  // clampPostScheduleCrab below turns a non-finite angle into 0, so a NaN/Inf
+  // PID output would otherwise never reach the final isFiniteTwist check and
+  // its PID reset. Reject it here with the same reset and NoValidControl.
+  // The scan check keeps the error finite, so this is defensive. As at the
+  // final check, current_segment_, last_update_time_ and the slewed error
+  // have already advanced this cycle; the PID and the slew limiter are reset.
+  if (!std::isfinite(pid_output)) {
+    pid_->reset(false);
+    slew_initialized_ = false;
+    throw nav2_core::NoValidControl(
+            "CrabbingPathFollower: non-finite PID output (" + std::to_string(pid_output) +
+            ") for cross-track error " + std::to_string(pid_cross_track_error) +
+            " at segment " + std::to_string(current_segment_) + " of " +
+            std::to_string(global_plan_.poses.size()) + " plan poses");
+  }
+  auto crab_angle = AngleDegrees(pid_output);
 
   // Speed-normalize the cross-track gain (#76). The outer loop's effective gain
   // is proportional to commanded speed v (ė ≈ v·sin(crab)), so fixed PID gains
@@ -1067,6 +1532,32 @@ geometry_msgs::msg::TwistStamped CrabbingPathFollower::computeVelocityCommands(
 
   RCLCPP_DEBUG_STREAM(logger_, "CrabbingPathFollower: regulated target_speed: " << regulated_target_speed << " adjusted for crab angle: " << cmd_vel.twist.linear.x);
 
+  // Last line of defence: the plan and the vessel pose are checked above, and
+  // a non-finite PID output is rejected where it is computed, so a NaN/Inf
+  // here is an internal fault (a non-finite regulator or speed term). Never
+  // put it on cmd_vel. Reset the PID and the slew limiter so a poisoned
+  // integral does not make every later cycle fail too, and throw NoValidControl
+  // so the controller server's failure_tolerance can ride through one cycle.
+  // Unlike the bad-input rejections above, this cycle has already advanced
+  // state: current_segment_ (the scan's accepted cursor), last_update_time_,
+  // the slewed cross-track error and the PID's own state. The cursor and the
+  // time stay advanced (they describe where the boat is and when it was last
+  // seen); the PID and the slew limiter are reset here.
+  // reset(false), not reset(): the no-argument PidROS::reset() reads the ROS
+  // parameter <plugin>.pid.save_i_term and keeps the integral when it is true.
+  // reset(bool) exists in every control_toolbox 4.x release (4.0 on); the
+  // AntiWindupStrategy initialize_from_args above already needs 4.5 or later.
+  if (!isFiniteTwist(cmd_vel.twist)) {
+    pid_->reset(false);
+    slew_initialized_ = false;
+    throw nav2_core::NoValidControl(
+            "CrabbingPathFollower: non-finite command (linear.x " +
+            std::to_string(cmd_vel.twist.linear.x) + ", angular.z " +
+            std::to_string(cmd_vel.twist.angular.z) + ") at segment " +
+            std::to_string(current_segment_) + " of " +
+            std::to_string(global_plan_.poses.size()) + " plan poses");
+  }
+
   if(visualize_)
   {
     publish_visualization(cmd_vel);
@@ -1074,6 +1565,120 @@ geometry_msgs::msg::TwistStamped CrabbingPathFollower::computeVelocityCommands(
 
   return cmd_vel;
 
+}
+
+geometry_msgs::msg::TwistStamped CrabbingPathFollower::pastEndCommand(
+  const geometry_msgs::msg::PoseStamped & pose_in_plan, double commanded_speed,
+  geometry_msgs::msg::TwistStamped cmd_vel)
+{
+  // Only reached from computeVelocityCommandsImpl's scan.done branch, which
+  // needs at least two poses (the no-plan / single-pose case returned before).
+  const auto & poses = global_plan_.poses;
+  const auto & p1 = poses[poses.size() - 2];
+  const auto & p2 = poses.back();
+
+  // Snapshot the live tunables once (tear-free, as elsewhere).
+  const double speed_factor = past_end_speed_factor_.load();
+  const double min_speed_factor = past_end_min_speed_factor_.load();
+  const PastEndSteering steer = pastEndSteering(
+    pose_in_plan.pose.position, tf2::getYaw(pose_in_plan.pose.orientation),
+    p1.pose.position, p2.pose.position, speed_factor, min_speed_factor);
+
+  // One past-the-end INFO line, steering or not, at most once per 10 s per
+  // follower instance (not per goal; RCLCPP_INFO_THROTTLE's state is per call
+  // site, shared by every instance in the process). It used to be silent, so a
+  // boat sitting here looked stuck with nothing in the log; it can print once
+  // on a normal arrival. past_end_active_ marks the spell for the "back
+  // alongside" line.
+  past_end_active_ = true;
+  const double now_s = clock_->now().seconds();
+  const bool log_now =
+    !(now_s - last_past_end_log_s_ < 10.0) || now_s < last_past_end_log_s_;
+  if (log_now) {
+    last_past_end_log_s_ = now_s;
+  }
+  const int segment_count = static_cast<int>(poses.size()) - 1;
+
+  if (!(speed_factor > 0.0)) {
+    // Switched off (the default): the zero command, as before 2026-10-22.
+    // With stall.enabled, the stall monitor's rule 2 ends a goal that sits
+    // here.
+    if (log_now) {
+      RCLCPP_INFO(
+        logger_,
+        "CrabbingPathFollower: past the end of the path (segment cursor %d of %d, "
+        "vessel at %.1f, %.1f in %s, %.1f m from the final pose), commanding zero "
+        "until the goal checker, a re-plan or (with stall.enabled) the stall monitor "
+        "ends the goal",
+        current_segment_, segment_count, pose_in_plan.pose.position.x,
+        pose_in_plan.pose.position.y, pose_in_plan.header.frame_id.c_str(), steer.distance);
+    }
+    return cmd_vel;
+  }
+
+  // The path speed on the last segment, by the same rule as on the path: the
+  // commanded speed, unless the last segment's pose stamps give a trajectory
+  // speed (distance / time), which then wins. Read only with steering on: the
+  // rclcpp::Time conversion throws on a negative stamp, and the switched-off
+  // branch above must return the zero command whatever the plan's stamps are.
+  double path_speed = commanded_speed;
+  {
+    const rclcpp::Time start_time = p1.header.stamp;
+    const rclcpp::Time end_time = p2.header.stamp;
+    if (start_time.nanoseconds() != 0 && end_time.nanoseconds() != 0 && end_time > start_time) {
+      const double length = std::hypot(
+        p2.pose.position.x - p1.pose.position.x, p2.pose.position.y - p1.pose.position.y);
+      path_speed = length / (end_time - start_time).seconds();
+    }
+  }
+
+  // The bearing to the final pose through the same heading loop as on the
+  // path. No crab angle: the cross-track PID corrects the offset from a
+  // segment, and on the line of sight to the final pose that offset is zero by
+  // construction; a current is absorbed by re-aiming at the final pose every
+  // cycle. The PID is not run here, so its state is kept for the path; a
+  // past-end spell longer than pid.reset_threshold_seconds restarts it when
+  // the boat is back alongside, like any other pause.
+  const double heading_rate_gain = heading_rate_gain_.load();
+  const double max_yaw_rate = max_yaw_rate_.load();
+  cmd_vel.twist.angular.z =
+    std::clamp(heading_rate_gain * steer.heading_error, -max_yaw_rate, max_yaw_rate);
+  cmd_vel.twist.linear.x = std::max(path_speed, 0.0) * steer.speed_fraction;
+
+  if (log_now) {
+    RCLCPP_INFO(
+      logger_,
+      "CrabbingPathFollower: past the end of the path (segment cursor %d of %d, "
+      "vessel at %.1f, %.1f in %s, %.1f m from the final pose, heading error %.0f deg); "
+      "steering back to it at %.2f m/s (path speed %.2f m/s)",
+      current_segment_, segment_count, pose_in_plan.pose.position.x,
+      pose_in_plan.pose.position.y, pose_in_plan.header.frame_id.c_str(), steer.distance,
+      steer.heading_error * 180.0 / M_PI, cmd_vel.twist.linear.x, path_speed);
+  }
+  RCLCPP_DEBUG_STREAM(
+    logger_, "CrabbingPathFollower: past end: distance " << steer.distance << " bearing " <<
+      steer.bearing << " heading_error " << steer.heading_error << " speed_fraction " <<
+      steer.speed_fraction << " linear.x " << cmd_vel.twist.linear.x << " angular.z " <<
+      cmd_vel.twist.angular.z);
+
+  // The same last-line check as the path branch's: no non-finite path is
+  // known (the vessel pose and the plan are checked before this), so this is
+  // insurance.
+  if (!isFiniteTwist(cmd_vel.twist)) {
+    pid_->reset(false);
+    slew_initialized_ = false;
+    throw nav2_core::NoValidControl(
+            "CrabbingPathFollower: non-finite past-the-end command (linear.x " +
+            std::to_string(cmd_vel.twist.linear.x) + ", angular.z " +
+            std::to_string(cmd_vel.twist.angular.z) + ") at segment " +
+            std::to_string(current_segment_) + " of " +
+            std::to_string(global_plan_.poses.size()) + " plan poses");
+  }
+
+  if (visualize_) {
+    publish_visualization(cmd_vel);
+  }
+  return cmd_vel;
 }
 
 void CrabbingPathFollower::publish_visualization(
