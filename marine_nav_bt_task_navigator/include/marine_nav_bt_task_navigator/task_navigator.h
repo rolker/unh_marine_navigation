@@ -29,7 +29,8 @@ public:
 
   bool activate() override;
 
-  std::string getDefaultBTFilepath(marine_nav_utilities::nav2_compat::PluginNode::WeakPtr node) override;
+  std::string getDefaultBTFilepath(
+    marine_nav_utilities::nav2_compat::PluginNode::WeakPtr node) override;
 
   std::string getName() override {return std::string("run_tasks");}
 
