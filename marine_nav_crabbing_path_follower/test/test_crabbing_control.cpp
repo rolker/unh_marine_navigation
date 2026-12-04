@@ -540,6 +540,27 @@ public:
     const PluginNode::WeakPtr &, const std::string &,
     const std::shared_ptr<nav2_costmap_2d::Costmap2DROS>) override {}
   void reset() override {}
+#if MARINE_NAV_NAV2_AFTER_JAZZY
+  bool isGoalReached(
+    const geometry_msgs::msg::Pose &, const geometry_msgs::msg::Pose &,
+    const geometry_msgs::msg::Twist &, const nav_msgs::msg::Path &) override
+  {
+    ++reached_calls;
+    return false;
+  }
+  bool isGoalXYReached(
+    const geometry_msgs::msg::Pose &, const geometry_msgs::msg::Pose &,
+    const geometry_msgs::msg::Twist &, const nav_msgs::msg::Path &) override
+  {
+    ++reached_calls;
+    return false;
+  }
+  bool getTolerances(
+    geometry_msgs::msg::Pose & pose, geometry_msgs::msg::Twist &,
+    double & path_length_tolerance) override
+  {
+    path_length_tolerance = std::numeric_limits<double>::lowest();
+#else
   bool isGoalReached(
     const geometry_msgs::msg::Pose &, const geometry_msgs::msg::Pose &,
     const geometry_msgs::msg::Twist &) override
@@ -549,6 +570,7 @@ public:
   }
   bool getTolerances(geometry_msgs::msg::Pose & pose, geometry_msgs::msg::Twist &) override
   {
+#endif
     ++tolerance_calls;
     pose.position.x = 10.0;
     pose.position.y = 10.0;

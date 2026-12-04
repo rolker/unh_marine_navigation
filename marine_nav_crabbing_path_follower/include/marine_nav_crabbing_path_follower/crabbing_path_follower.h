@@ -81,12 +81,38 @@ public:
   void activate() override;
   void deactivate() override;
 
+#if MARINE_NAV_NAV2_AFTER_JAZZY
+  // Nav2 after Jazzy: the controller server's path handler transforms and
+  // prunes the plan, and hands the controller the raw plan on arrival
+  // (newPathReceived) and the handler's local plan every cycle. The follower
+  // keeps its own cursor on the raw plan (per-pose stamps set segment speed),
+  // as on Jazzy: newPathReceived is setPlan, and the five-argument
+  // computeVelocityCommands ignores the transformed plan and goal.
+  void newPathReceived(const nav_msgs::msg::Path & raw_global_path) override;
+
+  geometry_msgs::msg::TwistStamped computeVelocityCommands(
+    const geometry_msgs::msg::PoseStamped & pose,
+    const geometry_msgs::msg::Twist & velocity,
+    nav2_core::GoalChecker * goal_checker,
+    const nav_msgs::msg::Path & transformed_global_plan,
+    const geometry_msgs::msg::PoseStamped & global_goal) override;
+
+  // Jazzy's entry points, kept (not virtual here) for the avoidance decorator
+  // and the tests.
+  void setPlan(const nav_msgs::msg::Path & path);
+
+  geometry_msgs::msg::TwistStamped computeVelocityCommands(
+    const geometry_msgs::msg::PoseStamped & pose,
+    const geometry_msgs::msg::Twist & velocity,
+    nav2_core::GoalChecker * goal_checker);
+#else
   void setPlan(const nav_msgs::msg::Path & path) override;
 
   geometry_msgs::msg::TwistStamped computeVelocityCommands(
     const geometry_msgs::msg::PoseStamped & pose,
     const geometry_msgs::msg::Twist & velocity,
     nav2_core::GoalChecker * goal_checker) override;
+#endif
 
   void setSpeedLimit(const double & speed_limit, const bool & percentage) override;
 

@@ -11,6 +11,14 @@
 //     nav2_behavior_tree);
 //   - Jazzy: nav2_util and rclcpp_lifecycle (nav2_behavior_tree for BtNode).
 //
+// Also defines MARINE_NAV_NAV2_AFTER_JAZZY (1 on the Rolling branch, 0 on
+// Jazzy) for the API changes that are not a type or a name: the controller
+// server's path handler (nav2_core::Controller::newPathReceived and the
+// five-argument computeVelocityCommands; GoalChecker methods taking the
+// transformed plan), BehaviorTreeNavigator::goalCompleted's status argument.
+// Tested against Jazzy and Rolling (Nav2 9113449e) only; Kilted has
+// nav2_ros_common but the Jazzy controller API, so it is not supported.
+//
 // The branch is chosen by whether nav2_ros_common's headers are on the include
 // path (Nav2 after Jazzy moved the lifecycle node and node_utils there). A
 // Rolling build that lacks nav2_ros_common on its include path also lacks
@@ -22,6 +30,8 @@
 
 #include "nav2_ros_common/lifecycle_node.hpp"
 #include "nav2_ros_common/node_utils.hpp"
+
+#define MARINE_NAV_NAV2_AFTER_JAZZY 1
 
 namespace marine_nav_utilities
 {
@@ -45,6 +55,8 @@ using nav2::declare_parameter_if_not_declared;
 #include "nav2_util/node_utils.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "rclcpp_lifecycle/lifecycle_node.hpp"
+
+#define MARINE_NAV_NAV2_AFTER_JAZZY 0
 
 namespace marine_nav_utilities
 {
