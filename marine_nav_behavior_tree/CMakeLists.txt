@@ -271,6 +271,22 @@ if(BUILD_TESTING)
     )
   endif()
 
+  ament_add_gtest(test_path_to_pose_vector
+    test/test_path_to_pose_vector.cpp
+  )
+  if(TARGET test_path_to_pose_vector)
+    target_include_directories(test_path_to_pose_vector PRIVATE
+      "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
+    )
+    target_link_libraries(test_path_to_pose_vector
+      ${PROJECT_NAME}_bt_plugins
+      ${behaviortree_cpp_TARGETS}
+      ${geometry_msgs_TARGETS}
+      ${marine_nav_utilities_TARGETS}
+      ${nav_msgs_TARGETS}
+    )
+  endif()
+
   ament_add_gtest(test_get_sub_path
     test/test_get_sub_path.cpp
   )
