@@ -2133,3 +2133,25 @@ S2: fix the README end-gate bullet's undefined "heading". The PR-body controls l
 **Reviews-read**: Integrated Review 7e3b185
 
 Addressed S2: the end-gate README bullet now defines the angle `a` as the angle between the line and the map's x axis (east), so `corridor_half_width / |sin(a)|` is exactly `corridor_half_width` on a line parallel to y. Added that `xy_goal_tolerance` above zero and larger than that distance ends the goal earlier (checked against `evaluateEndGate`: the radius test runs first). Docs only, no build. Commit `a520428`. The PR-body fix was done by the host.
+
+## Local Review (PR)
+**Status**: complete
+**When**: 2026-12-04 09:58 -05:00
+**By**: Claude Code Agent (claude-sonnet-5-5)
+**Verdict**: approved
+
+**PR**: #126
+**Branch**: feature/issue-117 at `a520428`
+**Base**: jazzy
+**Depth**: Narrow (reason: one docs-only commit since triage at 7e3b185, two sentences; no cross-model reviewers per host)
+**Must-fix**: 0 | **Suggestions**: 0
+**Round**: 1 (PR mode) | **Ship**: recommended
+
+Checked a520428 (README end-gate bullet, `marine_nav_crabbing_path_follower/README.md:344-351`) against `evaluateEndGate` (`end_gate.hpp:33-60`) and `EndGateGoalChecker::isGoalReached` (`end_gate_goal_checker.cpp:158`). With an identity orientation, gate_yaw is 0, so along = dx and cross = dy. The gate fires when dx >= 0 and |dy| <= corridor_half_width. On a line at angle `a` from the x axis, |dy| reaches the half width at corridor_half_width / |sin(a)| from the end, so the new wording "angle between the line and the map's x axis" is correct and closes triage finding S2. On a line parallel to y, |sin a| = 1, so the distance is exactly corridor_half_width, and the "at or east of the line" qualifier follows from along >= 0. The new xy_goal_tolerance sentence is also correct: the radius test `hypot(dx, dy) <= xy_goal_tolerance` runs first, only when the tolerance is finite and above zero, and returns kWithinTolerance, which `isGoalReached` treats as reached. When the tolerance is larger than the gate distance, the goal ends as soon as the boat is within that radius. Docs only; nothing built or run.
+
+Record note: the Implementation entry at e2b880b lacks a **PR**/**Branch** correlation line (records nit only, no action).
+
+### Findings
+None.
+
+### False positives
