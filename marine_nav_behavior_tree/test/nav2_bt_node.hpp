@@ -9,6 +9,11 @@
 // Spelled out here rather than taken from nav2_compat::BtNode, so a wrong
 // alias in the shim fails these tests (at the static_assert below, and at
 // tick, where BT.CPP's blackboard any-cast throws on a type mismatch).
+//
+// The end-to-end check is in marine_nav_bt_task_navigator:
+// test_task_navigator_params (and test_task_navigator_preempt) run a real
+// BtActionServer, which sets "node" itself, and TaskNavigator::configure
+// reads it back as the shim's BtNode.
 
 #include <type_traits>
 
