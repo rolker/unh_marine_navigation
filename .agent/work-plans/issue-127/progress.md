@@ -128,3 +128,11 @@ Fold in the optional item: run marine_autonomy_integration_tests after the rebui
 
 ### False positives
 - none
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-04 13:37 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: owner ("Merge (Recommended)")
+**After**: merge
+**Decision**: merge
