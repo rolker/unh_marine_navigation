@@ -1813,3 +1813,53 @@ PR #125 (part 4) merged; the issue stays open because part 5 is still to come (p
 **Plan**: `.agent/work-plans/issue-117/plan.md` at `d3c2531`
 
 Part 5: merge field `32d6aff` (with `c90b552`, `6a7a5c9`; 3 commits, 11 files, +1457/-42) with `--no-ff` under the guards of parts 3 and 4. The field remote was added here as `field` (`git@gitcloud:field/unh_marine_navigation.git`), reachable, tip `32d6aff`. Trial merge against `1649876`: one conflicted file, the follower README, four hunks (End of the path, What a boat sees, the end gate's "not done" paragraph, Tests); resolved keeping part 4's corrections and adding the field's past-end text. Steering back changes what a boat commands past the end (zero before), so by part 3's rule a follow-up commit defaults `past_end_speed_factor` to 0 (`kTunables` and the header's atomic; `pastEndCommand` returns the untouched zero twist at 0), with the field tests that assumed 0.5 setting it explicitly (part 4 plan review finding 8) and a test that pins the zero default; field values 0.5 and 0.25 documented as the way to turn it on. README follow-ups from part 4 ride in: the identity-orientation note also covers north-south lines, two lines over 80 columns re-wrapped. This machine is Jazzy with Nav2, so the plan builds and runs the follower, decorator and navigator tests here (job counts named) and compares with the baseline `991cfe4`.
+
+## Plan Review
+**Status**: complete
+**When**: 2026-12-04 09:10 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: needs-work
+
+**Issue**: #117 — Field import: unh_marine_navigation (2026-10-22), crabbing follower end-of-line work from the Ocean Discovery Day demo
+**Plan**: `.agent/work-plans/issue-117/plan.md` at `d3c2531` (part 5 of 5)
+**Branch**: `feature/issue-117`
+**Serves**: none (the project keeps no goals or design document).
+
+### Evaluation
+
+| Dimension | Verdict | Notes |
+|---|---|---|
+| Scope | Good | One PR: merge of 3 field commits, a default-off code commit, a README commit. |
+| Issue alignment | Good | Part 5 is the field tail `570a3c1..32d6aff` (verified: linear, 3 commits, tip `32d6aff`, `570a3c1` the merge base). Serves: "none (the project keeps no goals or design document)". |
+| File targeting | Needs work | The merge conflicts in three files, not one (finding 1); `marine_nav_avoidance_controller/README.md` is not in the default-off README commit (finding 6). |
+| Consequences | Needs work | HEAD's stall-off gating of `cycle_distance_to_go_` (d26288b) breaks the field's `test_past_end` harness, unplanned (finding 2). |
+| Principle alignment | Good | Default-off rule and the default-is-zero test follow part 3's precedent; README checks against code planned. |
+| ADR compliance | Good | ADR-0013 only. |
+| ROS conventions | Good | Parameters declared with descriptors, live via the existing callback; no topic or QoS change. |
+
+### Findings
+
+1. **[File targeting] Must-fix: the trial merge has three conflicted files, not one.** `git merge-tree --write-tree HEAD 32d6aff` (same at `1649876`) reports conflicts in `marine_nav_crabbing_path_follower/README.md` (the four hunks the plan names), `src/crabbing_path_follower.cpp` and `test/test_crabbing_control.cpp`.
+   - `.cpp`: the `scan.done` branch. HEAD has part 3/4's past-end log (`last_past_end_log_s_`, once per 10 s per instance, "commanding zero until the goal checker, a re-plan or (with stall.enabled) the stall monitor ends the goal") then `return cmd_vel;`. The field has `return pastEndCommand(...)` plus the `past_end_active_` "back alongside" log. The plan must say how this is resolved: which past-end log survives at factor 0 (HEAD's per-instance timer was a deliberate fix for `RCLCPP_INFO_THROTTLE`'s per-call-site state, which the field's two new logs use again), and whether `last_past_end_log_s_` is removed. The plan's "remaining differences at the default" (one INFO line) also has to be restated: the field adds a second INFO line ("back alongside segment ... following the path") that fires at factor 0 as well.
+   - test: HEAD split the fixtures into `FollowerDoneTest` (stall off) and `FollowerStallTest : FollowerDoneTest` (stall on) and moved the drifting-back tests to `FollowerDoneTest`; the field keeps them under `FollowerStallTest` and expects the 0.25 floor. The conflict is at `DriftingBackAlongsideTheLineReEngages` (HEAD's `StallIsOffByDefaultAndNeverThrows` / `EnablingStallLiveMakesItThrow` sit in the same hunk and must be kept). `DriftingBackOnAMultiSegment...` auto-merged into `FollowerDoneTest` with the field's 0.25 body. Step 3 names these as `FollowerStallTest` cases; at HEAD they are `FollowerDoneTest`.
+2. **[Consequences] Must-fix: `test_past_end` stops testing what the field meant once merged.** Its harness feeds its own sim-time `StallMonitor` from `follower_.distanceToGoThisCycle()` (`cycle_distance_to_go_`) with `FollowPath.stall.enabled` false in both profiles. On HEAD, d26288b computes `cycle_distance_to_go_` only when `stall_on`, otherwise it is NaN every cycle. Effects: the four closed-loop "converges, no verdict" tests (`EXPECT_LT(r.verdict_time_s, 0.0)`, lines ~579-630) pass vacuously, because a NaN distance never sets a rule-1 reference (`stall_monitor.cpp:83,144`); `AnOrbitAroundTheEndTripsStallRule1` and `ClosedLoopNotConvergingTripsStallRule1` fail (no verdict); the `distanceToGoThisCycle()` checks at ~455, 661, 717 and 723 fail. The plan needs a step for this. Fix directions, for the owner: turn `stall.enabled` on in the profiles (the follower's own wall-clock monitor then runs alongside); compute the distance to go in the test from `distanceToGo(...)` and the cursor; or expose the value some other way. Step 6's "run as the field wrote them, to see the field's claims hold" should expect these failures and not read them as the field being wrong.
+3. **[Principle alignment] Confirmed: factor 0 reproduces the zero command.** In `pastEndCommand`, `!(speed_factor > 0.0)` returns the `cmd_vel` it was handed (header set, twist untouched) before any twist field is written or visualization is published. `pastEndSteering` is pure, and the validation keeps the factor finite. The only side effects are `past_end_active_` and the logs (finding 1). This holds only if the `.cpp` conflict is resolved to the field's `return pastEndCommand(...)` path, or to an equivalent.
+4. **[Principle alignment] Suggestion: extend the existing test.** HEAD's `FollowerDoneTest.StallIsOffByDefaultAndNeverThrows` already asserts an exact zero twist past the end with stall off and the default factor. Adding `EXPECT_DOUBLE_EQ(past_end_speed_factor default, 0.0)` there gives the default-off guarantee test that fails at 0.5, so a near-duplicate new test is not needed.
+5. **[Verification] Suggestion: make step 6 concrete.**
+   - Build: `cd /home/roland/project11/worktrees/issue-project11-rolker-unh_marine_navigation-117 && MAKEFLAGS=-j4 ./build.sh --parallel-workers 2 --packages-up-to marine_nav_crabbing_path_follower marine_nav_avoidance_controller marine_nav_bt_task_navigator`.
+   - Test: `./test.sh --packages-select <the three> --parallel-workers 2` (optionally with `--ctest-args -R <test>`).
+   - Watch out: `test.sh` runs an uncounted `colcon build` when `core_ws/install` is missing, so always build with `build.sh` first.
+   - Say how the `991cfe4` baseline build and warning count are obtained (for example, build and test at `991cfe4` first and keep the log in the session scratchpad).
+6. **[File targeting] Suggestion: restate the decorator test's README text.** Field `6a7a5c9`'s `marine_nav_avoidance_controller/README.md` text says "the follower keeps steering back to the final pose"; after the default-off commit that holds only with the factor set in the test. Add that README to step 4.
+7. **[Consequences] Suggestion: two more README claims to check.** The merged follower README keeps the field's "Rule 2 normally does not fire past the end any more" and "ended by stall rule 1" in the new section. Both are true only with `stall.enabled` and steering on; step 4's restatement should cover them. Also check the claim that the progress checker never ends an orbit: it holds for an orbit radius above about 0.25 m with ben's 0.5 m `SimpleProgressChecker`, and a sub-0.5 m echoboat circle is close to that.
+
+### Summary
+
+The approach is right: merge the field tip, then switch steering off by default. Factor 0 does give the exact zero command. But the plan's merge picture is wrong: the code and the test file conflict too, and HEAD's stall-off gating silently turns the field's closed-loop stall assertions into no-ops or failures. Both need planned resolutions before implementing.
+
+### Recommended Actions
+
+- [ ] Re-run the trial merge and plan the `.cpp` conflict: which past-end log survives, and the fate of `last_past_end_log_s_`. Restate the default-state differences (two INFO lines).
+- [ ] Plan the `test_crabbing_control.cpp` conflict: keep HEAD's `FollowerDoneTest`/`FollowerStallTest` split and its two stall-default tests; set factor 0.5 where 0.25 is expected; fix the fixture names in step 3.
+- [ ] Add a step that gives `test_past_end` a real distance to go with HEAD's stall-off gating (owner picks the direction), and note the expected failures in the "as the field wrote them" run.
+- [ ] Optional: extend `StallIsOffByDefaultAndNeverThrows` rather than add a new test; concrete build/test/baseline commands; avoidance README in step 4.
