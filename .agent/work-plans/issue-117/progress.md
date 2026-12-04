@@ -1785,3 +1785,13 @@ Round 3 of part 4: only the seven README commits since round 2 (`fb40da3`, `1f44
 **Decision**: publish
 
 Round 3 (`a0a05da`, README text only) approved. Its one suggestion (an identity orientation also ends north-south lines early, not only westward ones) and two over-long README lines are listed in the pull request for the Jazzy agent, not fixed here. After the push the branch is handed to the agent on the owner's Jazzy machine; this host does not push to it again.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-04 09:05 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: owner
+**After**: merge
+**Decision**: merge
+
+Recorded after the fact (run-issue step 13, a merge made with no `merge` answer on the timeline): the owner merged PR #125 (part 4 of 5) into jazzy on 2026-12-03 at 20:23 UTC, merge commit 991cfe4, after the Jazzy build and test on deadpool. His words at that merge are not on this timeline. This entry draws the part boundary so part 5's reviews do not count with part 4's.
