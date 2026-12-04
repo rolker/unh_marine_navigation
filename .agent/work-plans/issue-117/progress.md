@@ -1795,3 +1795,13 @@ Round 3 (`a0a05da`, README text only) approved. Its one suggestion (an identity 
 **Decision**: merge
 
 Recorded after the fact (run-issue step 13, a merge made with no `merge` answer on the timeline): the owner merged PR #125 (part 4 of 5) into jazzy on 2026-12-03 at 20:23 UTC, merge commit 991cfe4, after the Jazzy build and test on deadpool. His words at that merge are not on this timeline. This entry draws the part boundary so part 5's reviews do not count with part 4's.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-04 09:05 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (post-merge plan checkpoint: plan.md's Approach, Steps and Files sections describe part 4 only; part 5 is named in Parts but has no reviewed approach, so proceed is not offered)
+**After**: plan
+**Decision**: revise
+
+PR #125 (part 4) merged; the issue stays open because part 5 is still to come (plan.md Parts, item 5: field commits c90b552, 6a7a5c9, 32d6aff, steering back to the final pose past the end; past_end_speed_factor defaulting to 0 in a follow-up commit by part 3's rule; expected README conflict with part 4's corrections). The owner asked for part 5 on 2026-12-04 ("Can you orchestrate P1 while doing the garmin work?"). Plan-task writes part 5's approach; review-plan follows. Open from part 4's last review round, for part 5's README commit if it touches the same text: the identity-orientation note should also cover north-south lines (crabbing_path_follower README ~194-201), and two README lines exceed 80 columns.
