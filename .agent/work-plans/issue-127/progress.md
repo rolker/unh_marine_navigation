@@ -163,3 +163,20 @@ Environment sourced by hand: `/opt/ros/rolling/setup.bash`, `~/project11/rolling
 - PR 1 body: "Part of #127", not "Closes". PR 2 goes on `feature/issue-127-fixes` in this same package worktree, branched from `8fd2d26`'s line.
 
 Not pushed.
+
+## Local Review (Pre-Push)
+**Status**: complete
+**When**: 2026-12-04 10:20 -05:00
+**By**: Claude Code Agent (claude-sonnet-5-5)
+**Verdict**: approved
+
+**Branch**: feature/issue-127 at `eb31919` (PR 1, the jazzy merge)
+**Base**: origin/rolling
+**Depth**: Light (reason: merge commit with no edits; the 196 jazzy commits were reviewed, merged and built/tested on Jazzy by their own drives; no outside reviewers, PR 1's cold read waived by the host)
+**Must-fix**: 0 | **Suggestions**: 0
+**Round**: 1 | **Ship**: recommended
+
+Checked: `8fd2d26` is a true merge (parents `3b02010` and `849f208` = `origin/jazzy`); `git diff 8fd2d26 origin/jazzy` is only the four rolling-only record files (issue-113 and issue-127 plan and progress), no code edits. No rolling-only code lost: the 8 code/CI files rolling changed since the merge base `60e4063` (ci.yml, three package.xml/CMakeLists, utilities.h/.cpp, costmap_window.cpp) are identical in the merge to rolling's (and jazzy already carries the same), and the remaining `origin/jazzy` vs `origin/rolling` differences are only jazzy's added work (rolling lacks it). Rolling build/test claim: build dir present; `colcon test-result` here reports 1037 tests, 964 failures, which are the linter-labelled debt the implementation entry reports separately; the Rolling CI selection (`-LE linter`) of 35 tests with 0 failures was not re-run (the entry's numbers are consistent with the preserved results, trusted). Merge message accurate (no edits, six Nav2 packages still fail to configure, fixes in PR 2, "Part of #127").
+
+### Findings
+None.
