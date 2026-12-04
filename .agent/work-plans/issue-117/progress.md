@@ -1935,3 +1935,72 @@ Owner's answer: "Proceed (Recommended)" — implement now, with the second plan 
 - At factor 0 a vessel sees one past-end line; every past-end log (the field's two pastEndCommand entry logs and the "back alongside" log, plus HEAD's line) goes on a per-instance timer, none on RCLCPP_INFO_THROTTLE; "commanding zero" wording only where the command is zero; README log text and the PR's INFO-line count match.
 - The merge commit alone fails HEAD's default-zero tests (factor still 0.5 until the default-off commit); expected, not a regression.
 - test_past_end: rewrite the fixture comment (~273-274) for stall on (the follower's own monitor runs on the wall clock and cannot reach its 30 s window in the sim); the NaN guard checks every cycle in simulate() and the orbit loop.
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-04 09:34 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Branch**: feature/issue-117 at `f43c087`
+
+Part 5 of #117: field `c90b552`, `6a7a5c9`, `32d6aff` merged (`--no-ff`, field hashes kept), past-end steering switched off by default, READMEs restated. Plan `6a5afed` with the owner's directions from the cfc06f1 review applied.
+
+### Commits
+
+| Commit | What |
+|---|---|
+| `0acfa33` | Merge of field `32d6aff` (with `c90b552`, `6a7a5c9`). Three conflicts resolved by hand: `src/crabbing_path_follower.cpp`, `test/test_crabbing_control.cpp`, follower `README.md` |
+| `a199395` | test(crabbing_path_follower): `test_past_end` runs with `stall.enabled` so its distance to go is real; per-cycle NaN guard; fixture comment rewritten |
+| `d0b50b4` | fix(crabbing_path_follower): `past_end_speed_factor` defaults to 0 (kTunables and header); tests that assume steering set 0.5 |
+| `f43c087` | docs: past-end steering is off by default; three READMEs match the merged code |
+
+Merge guards: `HEAD^1` of `0acfa33` = `be1d0cf` (the branch head before the merge), `HEAD^2` = `32d6affbf76b452ba419b09c6ddd28e3a95c4d16`; `c90b552`, `6a7a5c9` ancestors; `git grep` finds no conflict markers. No `refs/field-import/*` was created (the `field` remote was already fetched).
+
+### The owner's directions, as done
+
+- **One past-end line at factor 0, every past-end log on a per-instance timer.** The field's two `pastEndCommand` entry logs and HEAD's line are now one call site in `pastEndCommand`, on HEAD's `last_past_end_log_s_` (10 s per follower instance): "past the end of the path (segment cursor, vessel position, distance to the final pose), commanding zero until the goal checker, a re-plan or (with stall.enabled) the stall monitor ends the goal" at factor 0; with steering on, the heading error and "steering back to it at X m/s (path speed Y m/s)". The "back alongside" log has its own `last_back_alongside_log_s_` (5 s per instance). No `RCLCPP_INFO_THROTTLE` left in the package. At the default a vessel past the end sees that one line every 10 s, plus "back alongside" when it drifts back alongside (new with this import). README Logs section says exactly that.
+- **Red merge commit.** At `0acfa33` alone (factor still 0.5) `test_crabbing_control` failed 2 of 30: `FollowerDoneTest.StallIsOffByDefaultAndNeverThrows` and `FollowerDoneTest.NonFinitePoseOnTheSentinelLeavesTheCursorThere` (both expect the exact zero past the end). Expected; green from `d0b50b4` on.
+- **`test_past_end`.** Both profiles `stall.enabled` true; the fixture comment says the follower's own monitor runs on the node's wall clock and cannot reach its 30 s window or 5 s timeout in a sub-second sim. `simulate()` and the orbit loop count non-finite `distanceToGoThisCycle()` cycles and assert 0. Mutation check: profiles set back to false gave 8 failures (the guard caught the 5 `simulate()` cases and the orbit; 2 single-cycle cases failed on their own distance checks); restored, 18/18.
+
+### Checked here (deadpool, Jazzy with Nav2)
+
+Build: `MAKEFLAGS=-j4 ./build.sh --parallel-workers 2 --packages-up-to marine_nav_crabbing_path_follower marine_nav_avoidance_controller marine_nav_bt_task_navigator`, then a full `--parallel-workers 2` build of all 9 packages; tests with `./test.sh --parallel-workers 2` (`--packages-select` for the targeted runs, all packages for the full set). Baseline: a throwaway worktree of `991cfe4` built and tested the same way (code at `be1d0cf` is identical to `991cfe4`).
+
+- Warnings: 14 at the baseline, the same 14 at the head (line numbers shifted only); the new test files compile clean.
+- Field state (after `a199395`, factor 0.5): `test_past_end` 18/18 passed, `test_wraps_crabbing_follower` 3/3 passed: the field's claims hold (closed loops at 10 m/s and 2 m/s converge, the orbit and the not-converging boat trip rule 1).
+- Head (`f43c087`), each with its result line:
+  - `test_past_end`: 18 tests, 0 failures
+  - `test_crabbing_control`: 30 tests, 0 failures (baseline 28)
+  - `test_wraps_crabbing_follower`: 3 tests, 0 failures
+  - `test_stall_monitor`: 24, 0 failures
+  - `test_end_gate`: 11, 0 failures
+  - `test_cursor_scan`: 24, 0 failures
+  - `test_path_geometry`: 23, 0 failures
+  - `test_plan_cursor`: 10, 0 failures
+  - `test_avoidance_control`: 8, 0 failures
+  - navigator `test_run_tasks_goal_checker_ports` (pytest): 5, 0 failures; `test_task_navigator_params` (gtest): 3, 0 failures
+  - also `test_gain_schedule` 17, `test_turn_speed_factor` 7, `test_curvature_speed_factor` 15, all 0 failures
+- Whole project set: baseline "2218 tests, 1 error, 1651 failures, 124 skipped", head "2251 tests, 1 error, 1655 failures, 126 skipped". Every failure at both is a lint case. The 4 new ones are `copyright` and `cpplint legal/copyright` for the two new field test files (`test_past_end.cpp`, `test_wraps_crabbing_follower.cpp`); uncrustify passes on both.
+- **Steering off and stall off equal `jazzy`, shown by running both.** A scratch driver (session scratchpad `equiv/driver.cpp`) configures the real follower on a bare lifecycle node with an injected ROS clock and prints every command in hex float, every exception and the cursor. Built against `991cfe4`'s follower and the head's (`ldd` confirmed each loaded its own library). Three runs (defaults; the demo profile; `stall.enabled` with short timeouts): single and three-pose lines, on the path with a cross-track, past the end, sitting far to the side, drifting back, past again, and a same-goal re-issue every cycle. 813 lines, 145 of them stall exceptions, byte-identical. WARN/ERROR logs identical apart from timestamps. INFO differs only as intended: the past-end line now carries the distance to the final pose, and "back alongside segment 0 of 1; following the path" appears where the boat came back.
+- Defaults pinned: `StallIsOffByDefaultAndNeverThrows` now asserts the declared `past_end_speed_factor` is 0.0.
+
+### README statements checked against the code (step 5)
+
+Kept: the cos law with the floor `min(min_factor, factor)`, no crab angle, PID not run past the end; 2.5 / 0.52 = 4.8 m; floor above `stall.min_command_speed` for path speeds above 0.2 m/s; 15 controls (default_speed plus 14 kTunables); a startup double above 1 fails at declare (test `AnOutOfRangeStartupValueFailsLoudly`). Corrected, evidence in `f43c087`'s message:
+- **The plan's "an integer above 1 is accepted, the same known gap" is false for these two parameters.** The tunables are declared without dynamic typing: integer `0`, `1` or `2` at startup fails configure with "has invalid type ... setting it to {integer} is not allowed" (checked with the driver against the head). The README says an integer fails configure.
+- Rule 1 past the end and "rule 2 does not fire past the end" hold only with `stall.enabled` and steering on.
+- Steering on with stall off: the progress checker never ends an orbit of radius above 0.25 m (`SimpleProgressChecker` restarts on 0.5 m of displacement; ben 0.5 m / 10 s). The echoboat's floor-speed circle is 0.3-0.45 m (1.0 and 1.5 rad/s yaw limits in echoboat_project11 `nav2_params.240.yaml` / `.160.yaml`), near that limit.
+- The owner's two part 4 follow-ups: due north and due south lines also end early with an identity orientation; "longer" means a start more than `corridor_half_width` north or south of the end. Long lines re-wrapped (navigator README and the follower's matching line).
+
+### Behaviour
+
+- **No vessel changes its command.** At the default (`past_end_speed_factor` 0, `stall.enabled` false) the commands past the end and on the path are byte-identical to `jazzy` (above).
+- What a vessel can see at the default: two more marine_control controls (13 to 15) and two more declared parameters; past the end, one INFO line per 10 s per instance (now with the distance to the final pose); "back alongside ..." when the boat comes back alongside the line (new).
+- To turn steering on: `FollowPath: {past_end_speed_factor: 0.5}` under `controller_server.ros__parameters`, or `ros2 param set /controller_server FollowPath.past_end_speed_factor 0.5`; write it as a float. With steering on and stall off, a boat that keeps moving without closing on the final pose runs until the goal checker or a re-plan ends the goal (README says so).
+
+### Left open
+
+- Proposed (owner approves): comment on #122 listing past-end steering as an option, off unless `past_end_speed_factor` is set (plan's open question).
+- Proposed addition to the pending parameter-callback issue draft: the crabbing tunables (all 14, not only the two new ones) are declared without dynamic typing, so an integer YAML value fails configure, while `read_validated` carries integer-to-double coercion that can then never run for them (`crabbing_path_follower.cpp` declare at `declareCrabbingControlParams`, coercion in `read_validated`). Existing behaviour, not changed here.
+- The marine_control panel set grows from 13 to 15; a platform that lists controls explicitly is outside this repository (PR body).
+- Pre-commit: no hook is installed in this clone, so the commits ran none. The untracked `log/` at the repo root was there before this pass and is not committed.
+- Scratch kept in the session scratchpad: baseline and head build/test logs and the equivalence driver source; the baseline worktree and the driver builds were removed.
