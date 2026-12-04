@@ -20,6 +20,7 @@ find_package(nav2_util REQUIRED)
 find_package(pluginlib REQUIRED)
 find_package(rcl_interfaces REQUIRED)
 find_package(rclcpp REQUIRED)
+find_package(rclcpp_lifecycle REQUIRED)
 find_package(tf2 REQUIRED)
 find_package(visualization_msgs REQUIRED)
 
@@ -38,19 +39,27 @@ target_include_directories(
 
 target_compile_definitions(${PROJECT_NAME} PUBLIC "PLUGINLIB__DISABLE_BOOST_FUNCTIONS")
 
-ament_target_dependencies(${PROJECT_NAME}
-  control_toolbox
-  geometry_msgs
-  marine_control
-  marine_nav_utilities
-  nav2_core
-  nav2_costmap_2d
-  nav2_util
-  pluginlib
-  rcl_interfaces
-  rclcpp
-  tf2
-  visualization_msgs
+# nav2_core exports no CMake target on Nav2 Jazzy (header-only, include dirs
+# and its dependencies' libraries only) and only its target after Jazzy, so
+# both the target and the classic variables are used, as
+# ament_target_dependencies did.
+target_include_directories(${PROJECT_NAME} PUBLIC ${nav2_core_INCLUDE_DIRS})
+
+target_link_libraries(${PROJECT_NAME}
+  ${control_toolbox_TARGETS}
+  ${geometry_msgs_TARGETS}
+  ${marine_control_TARGETS}
+  ${marine_nav_utilities_TARGETS}
+  ${nav2_core_TARGETS}
+  ${nav2_core_LIBRARIES}
+  ${nav2_costmap_2d_TARGETS}
+  ${nav2_util_TARGETS}
+  ${pluginlib_TARGETS}
+  ${rcl_interfaces_TARGETS}
+  ${rclcpp_TARGETS}
+  ${rclcpp_lifecycle_TARGETS}
+  ${tf2_TARGETS}
+  ${visualization_msgs_TARGETS}
 )
 
 pluginlib_export_plugin_description_file(nav2_core plugin.xml)
@@ -74,14 +83,14 @@ if(BUILD_TESTING)
   if(TARGET test_path_geometry)
     target_include_directories(test_path_geometry PRIVATE
       "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>")
-    ament_target_dependencies(test_path_geometry geometry_msgs)
+    target_link_libraries(test_path_geometry ${geometry_msgs_TARGETS})
   endif()
 
   ament_add_gtest(test_cursor_scan test/test_cursor_scan.cpp)
   if(TARGET test_cursor_scan)
     target_include_directories(test_cursor_scan PRIVATE
       "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>")
-    ament_target_dependencies(test_cursor_scan geometry_msgs)
+    target_link_libraries(test_cursor_scan ${geometry_msgs_TARGETS})
     # libstdc++ bounds checks: an out-of-range poses[] read aborts the test.
     target_compile_definitions(test_cursor_scan PRIVATE _GLIBCXX_ASSERTIONS)
   endif()
@@ -90,21 +99,21 @@ if(BUILD_TESTING)
   if(TARGET test_plan_cursor)
     target_include_directories(test_plan_cursor PRIVATE
       "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>")
-    ament_target_dependencies(test_plan_cursor geometry_msgs)
+    target_link_libraries(test_plan_cursor ${geometry_msgs_TARGETS})
   endif()
 
   ament_add_gtest(test_gain_schedule test/test_gain_schedule.cpp)
   if(TARGET test_gain_schedule)
     target_include_directories(test_gain_schedule PRIVATE
       "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>")
-    ament_target_dependencies(test_gain_schedule geometry_msgs)
+    target_link_libraries(test_gain_schedule ${geometry_msgs_TARGETS})
   endif()
 
   ament_add_gtest(test_turn_speed_factor test/test_turn_speed_factor.cpp)
   if(TARGET test_turn_speed_factor)
     target_include_directories(test_turn_speed_factor PRIVATE
       "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>")
-    ament_target_dependencies(test_turn_speed_factor geometry_msgs)
+    target_link_libraries(test_turn_speed_factor ${geometry_msgs_TARGETS})
   endif()
 
   # StallMonitor is ROS-free: compile it straight into its test.
@@ -119,14 +128,14 @@ if(BUILD_TESTING)
   ament_add_gtest(test_end_gate test/test_end_gate.cpp)
   if(TARGET test_end_gate)
     target_link_libraries(test_end_gate ${PROJECT_NAME})
-    ament_target_dependencies(test_end_gate rclcpp rclcpp_lifecycle)
+    target_link_libraries(test_end_gate ${rclcpp_TARGETS} ${rclcpp_lifecycle_TARGETS})
   endif()
 
   ament_add_gtest(test_curvature_speed_factor test/test_curvature_speed_factor.cpp)
   if(TARGET test_curvature_speed_factor)
     target_include_directories(test_curvature_speed_factor PRIVATE
       "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>")
-    ament_target_dependencies(test_curvature_speed_factor geometry_msgs)
+    target_link_libraries(test_curvature_speed_factor ${geometry_msgs_TARGETS})
   endif()
 
   # marine_control device-control wiring (unh_marine_autonomy#140 / ADR-0003 —
@@ -138,15 +147,17 @@ if(BUILD_TESTING)
   # out-of-range change is rejected by the FloatingPointRange over the channel.
   ament_add_gtest(test_crabbing_control test/test_crabbing_control.cpp)
   target_link_libraries(test_crabbing_control ${PROJECT_NAME})
+  target_include_directories(test_crabbing_control PRIVATE ${nav2_core_INCLUDE_DIRS})
   find_package(tf2_ros REQUIRED)
-  ament_target_dependencies(test_crabbing_control
-    marine_control
-    marine_control_interfaces
-    nav2_core
-    nav2_costmap_2d
-    rclcpp
-    rclcpp_lifecycle
-    tf2_ros
+  target_link_libraries(test_crabbing_control
+    ${marine_control_TARGETS}
+    ${marine_control_interfaces_TARGETS}
+    ${nav2_core_TARGETS}
+    ${nav2_core_LIBRARIES}
+    ${nav2_costmap_2d_TARGETS}
+    ${rclcpp_TARGETS}
+    ${rclcpp_lifecycle_TARGETS}
+    ${tf2_ros_TARGETS}
   )
 
   # Past the end of the path: the pure steering law, and the real follower on a
@@ -156,14 +167,16 @@ if(BUILD_TESTING)
   ament_add_gtest(test_past_end test/test_past_end.cpp)
   if(TARGET test_past_end)
     target_link_libraries(test_past_end ${PROJECT_NAME})
-    ament_target_dependencies(test_past_end
-      geometry_msgs
-      nav2_core
-      nav2_costmap_2d
-      rclcpp
-      rclcpp_lifecycle
-      tf2
-      tf2_ros
+    target_include_directories(test_past_end PRIVATE ${nav2_core_INCLUDE_DIRS})
+    target_link_libraries(test_past_end
+      ${geometry_msgs_TARGETS}
+      ${nav2_core_TARGETS}
+      ${nav2_core_LIBRARIES}
+      ${nav2_costmap_2d_TARGETS}
+      ${rclcpp_TARGETS}
+      ${rclcpp_lifecycle_TARGETS}
+      ${tf2_TARGETS}
+      ${tf2_ros_TARGETS}
     )
   endif()
 endif()

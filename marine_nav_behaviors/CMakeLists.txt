@@ -11,8 +11,10 @@ endif()
 
 find_package(ament_cmake REQUIRED)
 find_package(nav2_behaviors REQUIRED)
+find_package(nav2_util REQUIRED)
 find_package(pluginlib REQUIRED)
 find_package(marine_nav_interfaces REQUIRED)
+find_package(marine_nav_utilities REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(rclcpp_lifecycle REQUIRED)
 find_package(visualization_msgs REQUIRED)
@@ -32,16 +34,26 @@ target_include_directories(marine_nav_hover_behavior
 
 target_compile_definitions(marine_nav_hover_behavior PUBLIC "PLUGINLIB__DISABLE_BOOST_FUNCTIONS")
 
-ament_target_dependencies(marine_nav_hover_behavior
-  nav2_behaviors
-  pluginlib
-  marine_nav_interfaces
-  rclcpp
-  rclcpp_lifecycle
-  visualization_msgs
-  tf2
-  tf2_geometry_msgs
-  tf2_ros
+# nav2_behaviors exports no CMake target on Nav2 Jazzy (include dirs and
+# libraries only) and its targets after Jazzy, so both the targets and the
+# classic variables are used, as ament_target_dependencies did. Hover calls
+# nav2_util::getCurrentPose and includes nav2_compat.hpp, which needs
+# nav2_util on Jazzy, so nav2_util is linked directly.
+target_include_directories(marine_nav_hover_behavior PUBLIC ${nav2_behaviors_INCLUDE_DIRS})
+
+target_link_libraries(marine_nav_hover_behavior
+  ${nav2_behaviors_TARGETS}
+  ${nav2_behaviors_LIBRARIES}
+  ${nav2_util_TARGETS}
+  ${pluginlib_TARGETS}
+  ${marine_nav_interfaces_TARGETS}
+  ${marine_nav_utilities_TARGETS}
+  ${rclcpp_TARGETS}
+  ${rclcpp_lifecycle_TARGETS}
+  ${visualization_msgs_TARGETS}
+  ${tf2_TARGETS}
+  ${tf2_geometry_msgs_TARGETS}
+  ${tf2_ros_TARGETS}
 )
 
 pluginlib_export_plugin_description_file(nav2_core behavior_plugin.xml)
@@ -89,10 +101,11 @@ if(BUILD_TESTING)
     target_link_libraries(test_hover_visualization
       marine_nav_hover_behavior
     )
-    ament_target_dependencies(test_hover_visualization
-      rclcpp
-      rclcpp_lifecycle
-      nav2_behaviors
+    target_link_libraries(test_hover_visualization
+      ${rclcpp_TARGETS}
+      ${rclcpp_lifecycle_TARGETS}
+      ${nav2_behaviors_TARGETS}
+      ${nav2_behaviors_LIBRARIES}
     )
   endif()
 endif()

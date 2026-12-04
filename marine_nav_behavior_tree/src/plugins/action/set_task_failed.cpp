@@ -1,7 +1,10 @@
 #include <marine_nav_behavior_tree/plugins/action/set_task_failed.h>
 #include <marine_nav_tasks/task.h>
 #include <yaml-cpp/yaml.h>
+#include "marine_nav_utilities/nav2_compat.hpp"
 
+
+namespace nav2_compat = marine_nav_utilities::nav2_compat;
 
 namespace marine_nav_behavior_tree
 {
@@ -54,7 +57,7 @@ BT::NodeStatus SetTaskFailed::tick()
   task.value()->setDone();
 
   auto blackboard = config().blackboard;
-  auto node = blackboard->get<rclcpp::Node::SharedPtr>("node");
+  auto node = blackboard->get<nav2_compat::BtNode::SharedPtr>("node");
   RCLCPP_ERROR_STREAM(node->get_logger(),
     "SetTaskFailed: task " << task.value()->message().id << " recorded failed"
     << (reason.empty() ? "" : (" (reason: " + reason + ")"))

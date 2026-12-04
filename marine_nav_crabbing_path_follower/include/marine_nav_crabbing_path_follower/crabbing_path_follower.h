@@ -20,6 +20,7 @@
 
 #include "marine_control/control_server.hpp"
 #include "marine_nav_crabbing_path_follower/stall_monitor.hpp"
+#include "marine_nav_utilities/nav2_compat.hpp"
 #include "marine_nav_utilities/avoidance_state_sink.hpp"
 
 namespace marine_nav_crabbing_path_follower
@@ -71,7 +72,7 @@ public:
   ~CrabbingPathFollower() override = default;
 
   void configure(
-    const rclcpp_lifecycle::LifecycleNode::WeakPtr & parent,
+    const marine_nav_utilities::nav2_compat::PluginNode::WeakPtr & parent,
     std::string name,
     const std::shared_ptr<tf2_ros::Buffer> tf_buffer,
     const std::shared_ptr<nav2_costmap_2d::Costmap2DROS> costmap_ros) override;
@@ -80,12 +81,38 @@ public:
   void activate() override;
   void deactivate() override;
 
+#if MARINE_NAV_NAV2_AFTER_JAZZY
+  // Nav2 after Jazzy: the controller server's path handler transforms and
+  // prunes the plan, and hands the controller the raw plan on arrival
+  // (newPathReceived) and the handler's local plan every cycle. The follower
+  // keeps its own cursor on the raw plan (per-pose stamps set segment speed),
+  // as on Jazzy: newPathReceived is setPlan, and the five-argument
+  // computeVelocityCommands ignores the transformed plan and goal.
+  void newPathReceived(const nav_msgs::msg::Path & raw_global_path) override;
+
+  geometry_msgs::msg::TwistStamped computeVelocityCommands(
+    const geometry_msgs::msg::PoseStamped & pose,
+    const geometry_msgs::msg::Twist & velocity,
+    nav2_core::GoalChecker * goal_checker,
+    const nav_msgs::msg::Path & transformed_global_plan,
+    const geometry_msgs::msg::PoseStamped & global_goal) override;
+
+  // Jazzy's entry points, kept (not virtual here) for the avoidance decorator
+  // and the tests.
+  void setPlan(const nav_msgs::msg::Path & path);
+
+  geometry_msgs::msg::TwistStamped computeVelocityCommands(
+    const geometry_msgs::msg::PoseStamped & pose,
+    const geometry_msgs::msg::Twist & velocity,
+    nav2_core::GoalChecker * goal_checker);
+#else
   void setPlan(const nav_msgs::msg::Path & path) override;
 
   geometry_msgs::msg::TwistStamped computeVelocityCommands(
     const geometry_msgs::msg::PoseStamped & pose,
     const geometry_msgs::msg::Twist & velocity,
     nav2_core::GoalChecker * goal_checker) override;
+#endif
 
   void setSpeedLimit(const double & speed_limit, const bool & percentage) override;
 
@@ -127,7 +154,7 @@ protected:
   /// or nullptr for an unknown suffix.
   std::atomic<double> * stallTarget(const std::string & suffix);
 
-  rclcpp_lifecycle::LifecycleNode::WeakPtr node_;
+  marine_nav_utilities::nav2_compat::PluginNode::WeakPtr node_;
   std::shared_ptr<tf2_ros::Buffer> tf_;
   std::string plugin_name_;
   std::shared_ptr<nav2_costmap_2d::Costmap2DROS> costmap_ros_;

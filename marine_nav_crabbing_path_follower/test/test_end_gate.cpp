@@ -6,18 +6,22 @@
 
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <string>
 #include <vector>
 
 #include "geometry_msgs/msg/pose.hpp"
 #include "geometry_msgs/msg/twist.hpp"
+#include "nav_msgs/msg/path.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "rclcpp_lifecycle/lifecycle_node.hpp"
+#include "marine_nav_utilities/nav2_compat.hpp"
 
 #include "marine_nav_crabbing_path_follower/end_gate.hpp"
 #include "marine_nav_crabbing_path_follower/end_gate_goal_checker.hpp"
 
+using marine_nav_utilities::nav2_compat::PluginNode;
 using marine_nav_crabbing_path_follower::EndGateGoalChecker;
 using marine_nav_crabbing_path_follower::EndGateResult;
 using marine_nav_crabbing_path_follower::evaluateEndGate;
@@ -131,13 +135,13 @@ protected:
   {
     rclcpp::NodeOptions options;
     options.parameter_overrides(overrides);
-    node_ = std::make_shared<rclcpp_lifecycle::LifecycleNode>("end_gate_test", options);
+    node_ = std::make_shared<PluginNode>("end_gate_test", options);
     auto checker = std::make_shared<EndGateGoalChecker>();
     checker->initialize(node_, "end_gate_goal_checker", nullptr);
     return checker;
   }
 
-  rclcpp_lifecycle::LifecycleNode::SharedPtr node_;
+  PluginNode::SharedPtr node_;
   geometry_msgs::msg::Twist still_;
 };
 
@@ -178,6 +182,34 @@ TEST_F(EndGateCheckerTest, IntegerYamlValuesAreAccepted)
   EXPECT_DOUBLE_EQ(tolerance.position.x, 10.0);
 }
 
+// The entry points the controller_server calls, through nav2_core::GoalChecker
+// on the distribution's interface. After Jazzy they take the path handler's
+// transformed plan (unused by the gate), isGoalXYReached is the same test, and
+// getTolerances reports the path length tolerance as not measured.
+TEST_F(EndGateCheckerTest, ServerInterfaceRunsTheGate)
+{
+  auto checker = make({rclcpp::Parameter("end_gate_goal_checker.xy_goal_tolerance", 7.0)});
+  nav2_core::GoalChecker & server_view = *checker;
+  const auto goal = poseAt(100.0, 0.0, 0.0);
+  geometry_msgs::msg::Pose tolerance;
+  geometry_msgs::msg::Twist velocity_tolerance;
+#if MARINE_NAV_NAV2_AFTER_JAZZY
+  const nav_msgs::msg::Path plan;
+  EXPECT_FALSE(server_view.isGoalReached(poseAt(90.0, 0.0, 0.0), goal, still_, plan));
+  EXPECT_TRUE(server_view.isGoalReached(poseAt(120.0, 10.0, 0.0), goal, still_, plan));
+  EXPECT_FALSE(server_view.isGoalXYReached(poseAt(90.0, 0.0, 0.0), goal, still_, plan));
+  EXPECT_TRUE(server_view.isGoalXYReached(poseAt(120.0, 10.0, 0.0), goal, still_, plan));
+  double path_length_tolerance = 0.0;
+  ASSERT_TRUE(server_view.getTolerances(tolerance, velocity_tolerance, path_length_tolerance));
+  EXPECT_EQ(path_length_tolerance, std::numeric_limits<double>::lowest());
+#else
+  EXPECT_FALSE(server_view.isGoalReached(poseAt(90.0, 0.0, 0.0), goal, still_));
+  EXPECT_TRUE(server_view.isGoalReached(poseAt(120.0, 10.0, 0.0), goal, still_));
+  ASSERT_TRUE(server_view.getTolerances(tolerance, velocity_tolerance));
+#endif
+  EXPECT_DOUBLE_EQ(tolerance.position.x, 7.0);
+}
+
 TEST_F(EndGateCheckerTest, InvalidStartupValueFallsBackToTheDefault)
 {
   // A non-numeric value is warned and replaced by the default. (A numeric
@@ -203,4 +235,21 @@ TEST_F(EndGateCheckerTest, LiveUpdatesAreValidated)
     rclcpp::Parameter("end_gate_goal_checker.xy_goal_tolerance", std::string("far")));
   EXPECT_FALSE(wrong_type.successful);
   EXPECT_DOUBLE_EQ(checker->xyGoalTolerance(), 5.0);
+  // Above the [0, 1000] band, as an integer and as a double: refused by the
+  // checker's callback (rclcpp checks neither an integer nor, after Jazzy, a
+  // double here).
+  EXPECT_FALSE(
+    node_->set_parameter(
+      rclcpp::Parameter("end_gate_goal_checker.corridor_half_width", int64_t{1001})).successful);
+  EXPECT_FALSE(
+    node_->set_parameter(
+      rclcpp::Parameter("end_gate_goal_checker.corridor_half_width", 1000.5)).successful);
+  EXPECT_DOUBLE_EQ(checker->corridorHalfWidth(), 35.0);
+}
+
+TEST_F(EndGateCheckerTest, StartupIntegerAboveTheBandFallsBackToTheDefault)
+{
+  auto checker = make(
+    {rclcpp::Parameter("end_gate_goal_checker.corridor_half_width", int64_t{2000})});
+  EXPECT_DOUBLE_EQ(checker->corridorHalfWidth(), 20.0);
 }

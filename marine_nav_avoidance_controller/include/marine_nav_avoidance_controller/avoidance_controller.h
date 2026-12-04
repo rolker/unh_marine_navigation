@@ -21,6 +21,7 @@
 #include "marine_control/control_server.hpp"
 #include "marine_nav_utilities/avoidance_state_sink.hpp"
 #include "marine_nav_utilities/corridor_solver.h"
+#include "marine_nav_utilities/nav2_compat.hpp"
 
 namespace marine_nav_avoidance_controller
 {
@@ -68,7 +69,7 @@ public:
   ~AvoidanceController() override = default;
 
   void configure(
-    const rclcpp_lifecycle::LifecycleNode::WeakPtr & parent,
+    const marine_nav_utilities::nav2_compat::PluginNode::WeakPtr & parent,
     std::string name,
     std::shared_ptr<tf2_ros::Buffer> tf,
     std::shared_ptr<nav2_costmap_2d::Costmap2DROS> costmap_ros) override;
@@ -77,12 +78,39 @@ public:
   void activate() override;
   void deactivate() override;
 
+#if MARINE_NAV_NAV2_AFTER_JAZZY
+  // Nav2 after Jazzy: newPathReceived is setPlan. The five-argument
+  // computeVelocityCommands keeps this cycle's transformed plan and goal and
+  // runs the three-argument one, which hands the primary the reshaped path
+  // through newPathReceived (as setPlan on Jazzy) and passes the server's
+  // transformed plan and goal through unchanged. A primary that steers by the
+  // transformed plan instead of its own copy of the path therefore does not
+  // see the reshape on Rolling; CrabbingPathFollower (the primary in use)
+  // steers by its own copy.
+  void newPathReceived(const nav_msgs::msg::Path & raw_global_path) override;
+
+  geometry_msgs::msg::TwistStamped computeVelocityCommands(
+    const geometry_msgs::msg::PoseStamped & pose,
+    const geometry_msgs::msg::Twist & velocity,
+    nav2_core::GoalChecker * goal_checker,
+    const nav_msgs::msg::Path & transformed_global_plan,
+    const geometry_msgs::msg::PoseStamped & global_goal) override;
+
+  // Jazzy's entry points, kept (not virtual here) for the tests.
+  void setPlan(const nav_msgs::msg::Path & path);
+
+  geometry_msgs::msg::TwistStamped computeVelocityCommands(
+    const geometry_msgs::msg::PoseStamped & pose,
+    const geometry_msgs::msg::Twist & velocity,
+    nav2_core::GoalChecker * goal_checker);
+#else
   void setPlan(const nav_msgs::msg::Path & path) override;
 
   geometry_msgs::msg::TwistStamped computeVelocityCommands(
     const geometry_msgs::msg::PoseStamped & pose,
     const geometry_msgs::msg::Twist & velocity,
     nav2_core::GoalChecker * goal_checker) override;
+#endif
 
   void setSpeedLimit(const double & speed_limit, const bool & percentage) override;
 
@@ -103,7 +131,7 @@ protected:
   // Find primary_'s optional AvoidanceStateSink side (avoidance_sink_).
   void attachAvoidanceSink();
 
-  rclcpp_lifecycle::LifecycleNode::WeakPtr node_;
+  marine_nav_utilities::nav2_compat::PluginNode::WeakPtr node_;
   std::shared_ptr<tf2_ros::Buffer> tf_;
   std::shared_ptr<nav2_costmap_2d::Costmap2DROS> costmap_ros_;
   std::string name_;
@@ -123,6 +151,16 @@ protected:
   marine_nav_utilities::AvoidanceStateSink * avoidance_sink_{nullptr};
 
   nav_msgs::msg::Path nominal_plan_;
+#if MARINE_NAV_NAV2_AFTER_JAZZY
+  // This cycle's path-handler plan and goal from the controller server, passed
+  // to the primary unchanged (empty when the three-argument form is called
+  // directly, as the tests do).
+  nav_msgs::msg::Path cycle_transformed_plan_;
+  geometry_msgs::msg::PoseStamped cycle_global_goal_;
+#endif
+
+  // Give primary_ a plan: setPlan on Jazzy, newPathReceived after.
+  void setPrimaryPlan(const nav_msgs::msg::Path & path);
 
   marine_nav_utilities::CorridorParams params_;
   double station_step_{2.0};

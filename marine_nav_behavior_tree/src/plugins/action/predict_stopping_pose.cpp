@@ -5,12 +5,15 @@
 #include <string>
 
 #include <rclcpp/rclcpp.hpp>
-#include <tf2/LinearMath/Quaternion.h>  // NOLINT(build/include_order)
-#include <tf2/LinearMath/Vector3.h>  // NOLINT(build/include_order)
+#include <tf2/LinearMath/Quaternion.hpp>  // NOLINT(build/include_order)
+#include <tf2/LinearMath/Vector3.hpp>  // NOLINT(build/include_order)
 #include "tf2_geometry_msgs/tf2_geometry_msgs.hpp"
 #include "tf2_ros/buffer.h"
 #include "nav2_util/odometry_utils.hpp"
 #include "nav2_util/robot_utils.hpp"
+#include "marine_nav_utilities/nav2_compat.hpp"
+
+namespace nav2_compat = marine_nav_utilities::nav2_compat;
 
 namespace marine_nav_behavior_tree
 {
@@ -83,7 +86,7 @@ BT::NodeStatus PredictStoppingPose::tick()
       name(), " missing required input [deceleration]: ", deceleration.error());
   }
 
-  auto node = config().blackboard->get<rclcpp::Node::SharedPtr>("node");
+  auto node = config().blackboard->get<nav2_compat::BtNode::SharedPtr>("node");
   auto tf_buffer =
     config().blackboard->get<std::shared_ptr<tf2_ros::Buffer>>("tf_buffer");
   auto odom_smoother =

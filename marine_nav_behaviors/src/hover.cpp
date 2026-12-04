@@ -1,8 +1,10 @@
 #include "marine_nav_behaviors/hover.h"
 #include "marine_nav_behaviors/hover_heading.h"
 #include "marine_nav_behaviors/hover_speed.h"
-#include "nav2_util/node_utils.hpp"
+#include "marine_nav_utilities/nav2_compat.hpp"
 #include "tf2_geometry_msgs/tf2_geometry_msgs.hpp"
+
+namespace nav2_compat = marine_nav_utilities::nav2_compat;
 
 namespace marine_nav_behaviors
 {
@@ -15,20 +17,28 @@ void Hover::onConfigure()
 {
   auto node = node_.lock();
 
-  nav2_util::declare_parameter_if_not_declared(
+  nav2_compat::declare_parameter_if_not_declared(
     node, behavior_name_+".minimum_radius", rclcpp::ParameterValue(minimum_radius_));
-  nav2_util::declare_parameter_if_not_declared(
+  nav2_compat::declare_parameter_if_not_declared(
     node, behavior_name_+".maximum_radius", rclcpp::ParameterValue(maximum_radius_));
-  nav2_util::declare_parameter_if_not_declared(
+  nav2_compat::declare_parameter_if_not_declared(
     node, behavior_name_+".minimum_speed", rclcpp::ParameterValue(minimum_speed_));
-  nav2_util::declare_parameter_if_not_declared(
+  nav2_compat::declare_parameter_if_not_declared(
     node, behavior_name_+".maximum_speed", rclcpp::ParameterValue(maximum_speed_));
-  nav2_util::declare_parameter_if_not_declared(
+  nav2_compat::declare_parameter_if_not_declared(
     node, behavior_name_+".maximum_rotation_speed", rclcpp::ParameterValue(maximum_rotation_speed_));
-  nav2_util::declare_parameter_if_not_declared(
+  nav2_compat::declare_parameter_if_not_declared(
     node, behavior_name_+".point_at_target", rclcpp::ParameterValue(point_at_target_));
-  nav2_util::declare_parameter_if_not_declared(
+  nav2_compat::declare_parameter_if_not_declared(
     node, behavior_name_+".generate_visualization", rclcpp::ParameterValue(generate_visualization_));
+
+  // The behavior_server's transform_tolerance (seconds; default 0.1). Jazzy's
+  // TimedBehavior read it into a member; Nav2 after Jazzy dropped that member
+  // (its own pose lookups use a staleness threshold), so Hover reads the same
+  // parameter itself. Declared if absent so a bare node (the tests) works.
+  nav2_compat::declare_parameter_if_not_declared(
+    node, "transform_tolerance", rclcpp::ParameterValue(transform_tolerance_s_));
+  node->get_parameter("transform_tolerance", transform_tolerance_s_);
 
   // Create the visualization publisher eagerly here, at lifecycle configure —
   // NOT lazily on the first hover. The behavior_server is configured early in
@@ -110,7 +120,7 @@ nav2_behaviors::ResultStatus Hover::onRun(const std::shared_ptr<const HoverActio
   }
   else if (!nav2_util::getCurrentPose(
     target_pose_, *this->tf_, this->local_frame_, this->robot_base_frame_,
-    this->transform_tolerance_))
+    transform_tolerance_s_))
   {
     RCLCPP_ERROR(this->logger_, "Initial robot pose is not available.");
     return nav2_behaviors::ResultStatus{nav2_behaviors::Status::FAILED, HoverAction::Result::TF_ERROR};
@@ -124,7 +134,7 @@ nav2_behaviors::ResultStatus Hover::onCycleUpdate()
   geometry_msgs::msg::PoseStamped current_pose;
   if (!nav2_util::getCurrentPose(
       current_pose, *tf_, local_frame_, robot_base_frame_,
-      transform_tolerance_))
+      transform_tolerance_s_))
   {
     RCLCPP_ERROR(logger_, "Current robot pose is not available.");
     return nav2_behaviors::ResultStatus{nav2_behaviors::Status::FAILED, HoverAction::Result::TF_ERROR};
@@ -149,7 +159,7 @@ nav2_behaviors::ResultStatus Hover::onCycleUpdate()
     try
     {
       target_local = tf_->transform(
-        target_query, local_frame_, tf2::durationFromSec(transform_tolerance_));
+        target_query, local_frame_, tf2::durationFromSec(transform_tolerance_s_));
     }
     catch (const tf2::TransformException & ex)
     {
@@ -165,12 +175,11 @@ nav2_behaviors::ResultStatus Hover::onCycleUpdate()
   double current_range = hypot(diff_x, diff_y);
   double current_bearing = atan2(diff_y, diff_x);
 
-  geometry_msgs::msg::Pose2D pose2d;
-  pose2d.x = current_pose.pose.position.x;
-  pose2d.y = current_pose.pose.position.y;
-  pose2d.theta = tf2::getYaw(current_pose.pose.orientation);
+  // (Was a geometry_msgs Pose2D, of which only theta was read; Rolling's
+  // geometry_msgs removed Pose2D.)
+  const double current_yaw = tf2::getYaw(current_pose.pose.orientation);
 
-  auto steering_angle = current_bearing - pose2d.theta;
+  auto steering_angle = current_bearing - current_yaw;
   if (steering_angle > M_PI)
     steering_angle -= 2.0 * M_PI;
   else if (steering_angle < -M_PI)

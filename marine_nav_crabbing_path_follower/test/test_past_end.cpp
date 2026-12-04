@@ -35,6 +35,7 @@
 
 #include "rclcpp/rclcpp.hpp"
 #include "rclcpp_lifecycle/lifecycle_node.hpp"
+#include "marine_nav_utilities/nav2_compat.hpp"
 
 #include "geometry_msgs/msg/point.hpp"
 #include "geometry_msgs/msg/pose_stamped.hpp"
@@ -44,13 +45,14 @@
 #include "nav2_core/goal_checker.hpp"
 #include "nav2_costmap_2d/costmap_2d_ros.hpp"
 #include "nav_msgs/msg/path.hpp"
-#include "tf2/LinearMath/Quaternion.h"
+#include "tf2/LinearMath/Quaternion.hpp"
 #include "tf2_ros/buffer.h"
 
 #include "marine_nav_crabbing_path_follower/crabbing_path_follower.h"
 #include "marine_nav_crabbing_path_follower/path_geometry.hpp"
 #include "marine_nav_crabbing_path_follower/stall_monitor.hpp"
 
+using marine_nav_utilities::nav2_compat::PluginNode;
 using marine_nav_crabbing_path_follower::distanceToGo;
 using marine_nav_crabbing_path_follower::pastEndSpeedFraction;
 using marine_nav_crabbing_path_follower::pastEndSteering;
@@ -324,7 +326,7 @@ protected:
   {
     rclcpp::NodeOptions options;
     options.parameter_overrides(overrides);
-    node_ = std::make_shared<rclcpp_lifecycle::LifecycleNode>("ctrl_srv", options);
+    node_ = std::make_shared<PluginNode>("ctrl_srv", options);
     tf_ = std::make_shared<tf2_ros::Buffer>(node_->get_clock());
     geometry_msgs::msg::TransformStamped anchor;
     anchor.header.frame_id = "map";
@@ -437,7 +439,7 @@ protected:
     follower_.setPlan(path);
   }
 
-  rclcpp_lifecycle::LifecycleNode::SharedPtr node_;
+  PluginNode::SharedPtr node_;
   std::shared_ptr<tf2_ros::Buffer> tf_;
   std::shared_ptr<FrameOnlyCostmap> costmap_;
   TestFollower follower_;
@@ -446,6 +448,37 @@ protected:
 };
 
 }  // namespace
+
+// The entry points the controller_server calls, through nav2_core::Controller
+// on the distribution's interface. After Jazzy that is newPathReceived and the
+// five-argument computeVelocityCommands, whose transformed plan and goal the
+// follower ignores (it steers by its own cursor on the raw plan): the command
+// is the one the direct calls give in the lead-in test below.
+TEST_F(PastEndFollowerTest, ServerInterfaceRunsTheSameControlLaw)
+{
+  bringUp(demoProfile());
+  const auto path = line({{0.0, 0.0}, {0.0, 60.0}});
+  plan_size_ = path.poses.size();
+  nav2_core::Controller & server_view = follower_;
+  Boat boat;
+  boat.x = 25.0;
+  boat.y = 61.0;
+  boat.yaw = M_PI;
+#if MARINE_NAV_NAV2_AFTER_JAZZY
+  server_view.newPathReceived(path);
+  const auto cmd = server_view.computeVelocityCommands(
+    poseOf(boat, 0.0), geometry_msgs::msg::Twist(), nullptr, nav_msgs::msg::Path(),
+    geometry_msgs::msg::PoseStamped());
+#else
+  server_view.setPlan(path);
+  const auto cmd = server_view.computeVelocityCommands(
+    poseOf(boat, 0.0), geometry_msgs::msg::Twist(), nullptr);
+#endif
+  EXPECT_EQ(follower_.cursor(), 1);
+  const double error = wrap(std::atan2(60.0 - 61.0, 0.0 - 25.0) - boat.yaw);
+  EXPECT_NEAR(cmd.twist.angular.z, error, 1e-6);
+  EXPECT_NEAR(cmd.twist.linear.x, 10.0 * 0.5 * std::cos(error), 1e-6);
+}
 
 // Today's lead-in geometry: a 2-pose transit north from the end of one survey
 // line to the start of the next, 60 m over; the boat came out of the U-turn

@@ -15,7 +15,10 @@
 #include "marine_nav_bt_task_navigator/task_navigator.h"
 #include "rclcpp/rclcpp.hpp"
 #include "rclcpp_lifecycle/lifecycle_node.hpp"
+#include "marine_nav_utilities/nav2_compat.hpp"
 #include "tf2_ros/buffer.h"
+
+using marine_nav_utilities::nav2_compat::PluginNode;
 
 namespace
 {
@@ -34,7 +37,7 @@ protected:
   {
     rclcpp::NodeOptions options;
     options.parameter_overrides(overrides);
-    node_ = std::make_shared<rclcpp_lifecycle::LifecycleNode>(node_name, options);
+    node_ = std::make_shared<PluginNode>(node_name, options);
     // The tree file is only read at activate. Declaring the parameter here
     // (an override alone is not a declared parameter) makes
     // getDefaultBTFilepath skip its ament index lookup, so the test does not
@@ -68,7 +71,7 @@ protected:
     node_.reset();
   }
 
-  rclcpp_lifecycle::LifecycleNode::SharedPtr node_;
+  PluginNode::SharedPtr node_;
   nav2_core::NavigatorMuxer muxer_;
   std::unique_ptr<TestableTaskNavigator> navigator_;
 };

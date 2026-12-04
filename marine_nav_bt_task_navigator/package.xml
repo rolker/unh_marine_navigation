@@ -9,18 +9,25 @@
   <license>BSD</license>
 
   <buildtool_depend>ament_cmake_ros</buildtool_depend>
+  <depend>ament_index_cpp</depend>
   <depend>marine_nav_behavior_tree</depend>
   <depend>marine_nav_interfaces</depend>
   <depend>marine_nav_tasks</depend>
+  <depend>marine_nav_utilities</depend>
   <depend>nav2_core</depend>
+  <depend>nav2_util</depend>
   <depend>rclcpp</depend>
+  <depend>rclcpp_lifecycle</depend>
 
   <test_depend>ament_cmake_gtest</test_depend>
+  <test_depend>behaviortree_cpp</test_depend>
   <test_depend>ament_cmake_pytest</test_depend>
   <test_depend>ament_lint_auto</test_depend>
   <test_depend>ament_lint_common</test_depend>
-  <test_depend>rclcpp_lifecycle</test_depend>
+  <test_depend>nav2_behavior_tree</test_depend>
+  <test_depend>rclcpp_action</test_depend>
   <test_depend>tf2_ros</test_depend>
+  <test_depend>tinyxml2</test_depend>
 
   <export>
     <build_type>ament_cmake</build_type>

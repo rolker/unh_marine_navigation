@@ -38,25 +38,32 @@ target_include_directories(
 
 target_compile_definitions(${PROJECT_NAME} PUBLIC "PLUGINLIB__DISABLE_BOOST_FUNCTIONS")
 
+# nav2_core exports no CMake target on Nav2 Jazzy (header-only, include dirs
+# and its dependencies' libraries only) and only its target after Jazzy, so
+# both the target and the classic variables are used, as
+# ament_target_dependencies did.
+target_include_directories(${PROJECT_NAME} PUBLIC ${nav2_core_INCLUDE_DIRS})
+
 target_link_libraries(${PROJECT_NAME}
   marine_nav_utilities::marine_nav_utilities
 )
 
-ament_target_dependencies(${PROJECT_NAME}
-  geometry_msgs
-  marine_control
-  marine_nav_utilities
-  nav2_core
-  nav2_costmap_2d
-  nav2_util
-  nav_msgs
-  pluginlib
-  rclcpp
-  rclcpp_lifecycle
-  tf2
-  tf2_geometry_msgs
-  tf2_ros
-  visualization_msgs
+target_link_libraries(${PROJECT_NAME}
+  ${geometry_msgs_TARGETS}
+  ${marine_control_TARGETS}
+  ${marine_nav_utilities_TARGETS}
+  ${nav2_core_TARGETS}
+  ${nav2_core_LIBRARIES}
+  ${nav2_costmap_2d_TARGETS}
+  ${nav2_util_TARGETS}
+  ${nav_msgs_TARGETS}
+  ${pluginlib_TARGETS}
+  ${rclcpp_TARGETS}
+  ${rclcpp_lifecycle_TARGETS}
+  ${tf2_TARGETS}
+  ${tf2_geometry_msgs_TARGETS}
+  ${tf2_ros_TARGETS}
+  ${visualization_msgs_TARGETS}
 )
 
 pluginlib_export_plugin_description_file(nav2_core plugin.xml)
@@ -93,11 +100,11 @@ if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
   ament_add_gtest(test_avoidance_control test/test_avoidance_control.cpp)
   target_link_libraries(test_avoidance_control ${PROJECT_NAME})
-  ament_target_dependencies(test_avoidance_control
-    marine_control
-    marine_control_interfaces
-    rclcpp
-    rclcpp_lifecycle
+  target_link_libraries(test_avoidance_control
+    ${marine_control_TARGETS}
+    ${marine_control_interfaces_TARGETS}
+    ${rclcpp_TARGETS}
+    ${rclcpp_lifecycle_TARGETS}
   )
 
   # The decorator wrapping the real CrabbingPathFollower (loaded by pluginlib
@@ -108,15 +115,15 @@ if(BUILD_TESTING)
   ament_add_gtest(test_wraps_crabbing_follower test/test_wraps_crabbing_follower.cpp)
   if(TARGET test_wraps_crabbing_follower)
     target_link_libraries(test_wraps_crabbing_follower ${PROJECT_NAME})
-    ament_target_dependencies(test_wraps_crabbing_follower
-      geometry_msgs
-      marine_nav_utilities
-      nav2_costmap_2d
-      nav_msgs
-      rclcpp
-      rclcpp_lifecycle
-      tf2
-      tf2_ros
+    target_link_libraries(test_wraps_crabbing_follower
+      ${geometry_msgs_TARGETS}
+      ${marine_nav_utilities_TARGETS}
+      ${nav2_costmap_2d_TARGETS}
+      ${nav_msgs_TARGETS}
+      ${rclcpp_TARGETS}
+      ${rclcpp_lifecycle_TARGETS}
+      ${tf2_TARGETS}
+      ${tf2_ros_TARGETS}
     )
   endif()
 endif()
