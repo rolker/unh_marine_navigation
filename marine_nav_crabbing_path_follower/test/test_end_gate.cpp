@@ -235,4 +235,21 @@ TEST_F(EndGateCheckerTest, LiveUpdatesAreValidated)
     rclcpp::Parameter("end_gate_goal_checker.xy_goal_tolerance", std::string("far")));
   EXPECT_FALSE(wrong_type.successful);
   EXPECT_DOUBLE_EQ(checker->xyGoalTolerance(), 5.0);
+  // Above the [0, 1000] band, as an integer and as a double: refused by the
+  // checker's callback (rclcpp checks neither an integer nor, after Jazzy, a
+  // double here).
+  EXPECT_FALSE(
+    node_->set_parameter(
+      rclcpp::Parameter("end_gate_goal_checker.corridor_half_width", int64_t{1001})).successful);
+  EXPECT_FALSE(
+    node_->set_parameter(
+      rclcpp::Parameter("end_gate_goal_checker.corridor_half_width", 1000.5)).successful);
+  EXPECT_DOUBLE_EQ(checker->corridorHalfWidth(), 35.0);
+}
+
+TEST_F(EndGateCheckerTest, StartupIntegerAboveTheBandFallsBackToTheDefault)
+{
+  auto checker = make(
+    {rclcpp::Parameter("end_gate_goal_checker.corridor_half_width", int64_t{2000})});
+  EXPECT_DOUBLE_EQ(checker->corridorHalfWidth(), 20.0);
 }

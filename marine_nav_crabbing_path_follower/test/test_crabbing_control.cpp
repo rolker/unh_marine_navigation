@@ -1038,8 +1038,14 @@ TEST_F(CrabbingControlTest, StallParamsAreDeclaredWithRangesAndAcceptIntegers)
   EXPECT_DOUBLE_EQ(node->get_parameter("FollowPath.stall.at_goal_timeout_s").as_double(), 30.0);
   EXPECT_DOUBLE_EQ(node->get_parameter("FollowPath.stall.restart_gap_s").as_double(), 2.0);
   const auto desc = node->describe_parameter("FollowPath.stall.max_avoid_hold_s");
+#if MARINE_NAV_NAV2_AFTER_JAZZY
+  // rclcpp after Jazzy refuses a non-double value of a parameter with a
+  // floating-point range, so there is none; the follower checks the band.
+  EXPECT_TRUE(desc.floating_point_range.empty());
+#else
   ASSERT_EQ(desc.floating_point_range.size(), 1u);
   EXPECT_DOUBLE_EQ(desc.floating_point_range[0].to_value, 3600.0);
+#endif
 }
 
 TEST_F(FollowerStallTest, StallParamsAreLiveAndValidated)
@@ -1060,6 +1066,15 @@ TEST_F(FollowerStallTest, StallParamsAreLiveAndValidated)
     node_->set_parameter(rclcpp::Parameter("FollowPath.stall.enabled", 1)).successful);
   EXPECT_TRUE(
     node_->set_parameter(rclcpp::Parameter("FollowPath.stall.progress_window_s", 10.0))
+    .successful);
+  // Above the band ([0, 600] s), as an integer and as a double: refused by
+  // the follower's callback (rclcpp checks neither an integer nor, after
+  // Jazzy, a double here), and the 3 s timeout stays.
+  EXPECT_FALSE(
+    node_->set_parameter(rclcpp::Parameter("FollowPath.stall.zero_command_timeout_s", 601))
+    .successful);
+  EXPECT_FALSE(
+    node_->set_parameter(rclcpp::Parameter("FollowPath.stall.zero_command_timeout_s", 601.0))
     .successful);
   // The 3 s zero-command timeout (and 10 s window) are in force: no verdict
   // within 1.5 s.
