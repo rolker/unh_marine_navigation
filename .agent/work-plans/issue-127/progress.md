@@ -524,3 +524,11 @@ Rolling at 19502ff (4 workers): 9/9 built. `colcon test --ctest-args -LE linter`
 
 ### False positives
 - (note, not a finding) Pre-push suggestions at `19502ff` (always_reload_bt_xml/behavior_tree handling in `task_navigator.cpp:131`; upper-bound checks in `crabbing_path_follower.cpp:641`) are owner decisions listed in the PR body; carried, not reopened.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-04 12:16 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (orchestrator: one must-fix, the Jazzy CI build break (ament_index_cpp include in the shim's Jazzy branch); triage's fix (b), the include only in task_navigator.cpp with the dependency on bt_task_navigator alone)
+**After**: findings
+**Decision**: address
