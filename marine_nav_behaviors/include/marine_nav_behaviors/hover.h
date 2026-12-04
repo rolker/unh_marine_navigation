@@ -38,6 +38,9 @@ protected:
   // (ArduPilot LOIT_TYPE=0). Read live in onCycleUpdate so it can be toggled on
   // the water via `ros2 param set`.
   bool point_at_target_ = true;
+  // transform_tolerance (s) for the pose and target lookups, read in
+  // onConfigure from the behavior_server's parameter of that name.
+  double transform_tolerance_s_ = 0.1;
   geometry_msgs::msg::PoseStamped target_pose_;
 
   bool generate_visualization_ = false;
