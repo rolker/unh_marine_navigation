@@ -133,3 +133,33 @@ Plan is sound and its N2, TransformBuffer and ben-plugin claims check out. Both 
 **Decided-by**: host (orchestrator: plan review found it ready with four small actions; the implementer folds them in. Decisions, owner may veto: two PRs (merge alone, "Part of #127"; then fixes on feature/issue-127-fixes in this same package worktree, records continuing in this progress.md); shim nav2_compat.hpp in marine_nav_utilities with a header comment that it is for Nav2-using packages only, not included inside marine_nav_utilities, and an #error when on Rolling without nav2_ros_common; the N2 test stores the Nav2 type itself; ben sim acceptance builds marine_simulation over this worktree's install and checks ros2 pkg prefix; an rviz crash headless does not count against lifecycle_manager_navigation active)
 **After**: plan
 **Decision**: proceed
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-04 10:18 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Scope**: PR 1 only (the jazzy merge)
+
+### What was done
+
+- `git fetch origin`; tips as planned: `origin/jazzy` = `849f208`, `origin/rolling` = `46b666f` (already in this branch).
+- `git merge --no-ff origin/jazzy` with `GIT_EDITOR=true`: merge commit **`8fd2d26`** (parents `3b02010`, `849f208`), no conflicts, no edits. Message says "Part of #127" and that the six Nav2 packages still fail on Rolling until PR 2.
+- Check: `git diff 8fd2d26 origin/jazzy -- . ':!.agent'` is empty (code tree identical to jazzy). The only differences are rolling-only records kept as they were (`issue-113/`, `issue-127/`). The jazzy records (issue-23 … issue-117) came along unchanged; jazzy carries no `issue-127/` records.
+
+### Verification on Rolling
+
+Environment sourced by hand: `/opt/ros/rolling/setup.bash`, `~/project11/rolling/underlay/install/setup.bash`, `~/project11/rolling/core/install/setup.bash`; built in the package worktree's own `core_ws/build|install`.
+
+- **Build** (`--packages-select marine_nav_interfaces marine_nav_utilities marine_nav_tasks --allow-overriding <same> --parallel-workers 4`, `MAKEFLAGS=-j4`, `-DBUILD_TESTING=ON`): 3/3 finished. Only stderr: the CMake "< 3.10 compatibility" deprecation warning in `marine_nav_interfaces`.
+- **Tests** (`--ctest-args -LE linter`, the Rolling CI job's selection): **35 tests, 0 errors, 0 failures, 0 skipped**.
+- **Linters** (`-L linter`, run separately; not a CI gate, since the Rolling job excludes them): 964 failures in 1037 tests. These are the existing copyright/cpplint/flake8/pep257/uncrustify/lint_cmake debt in `marine_nav_utilities` and `marine_nav_tasks`; `marine_nav_interfaces` is clean. The merge's one file in these packages, `marine_nav_utilities/include/marine_nav_utilities/avoidance_state_sink.hpp`, adds 2 of those failures (copyright, and cpplint `legal/copyright`). uncrustify passes on it.
+- **The six** (built individually, `--continue-on-error`): all still fail at **configure** as before, with no new failure kind. avoidance_controller (`CMakeLists.txt:45`), behavior_tree (`:41`), behaviors (`:35`), ca_safety (`:51`) and crabbing_path_follower (`:41`) fail on `ament_target_dependencies` (cause 1). bt_task_navigator fails at `find_package(marine_nav_behavior_tree)` (`:14`) because its dependency is unbuilt. I removed the six packages' partial build/install dirs afterwards.
+
+### For PR 2
+
+- The avoidance package's colcon name is `marine_nav_avoidance_controller`; use that name in `--packages-select` / `--allow-overriding` lists.
+- bt_task_navigator's first visible error is the missing behavior_tree config. Its own cause-1/N1 errors appear only after behavior_tree builds.
+- Nav2-using packages must not include the shim header from inside `marine_nav_utilities`. Running utilities' linters on the new shim locally shows only its own lines if they are checked per file: the package-wide linter baseline is already red (above).
+- PR 1 body: "Part of #127", not "Closes". PR 2 goes on `feature/issue-127-fixes` in this same package worktree, branched from `8fd2d26`'s line.
+
+Not pushed.
