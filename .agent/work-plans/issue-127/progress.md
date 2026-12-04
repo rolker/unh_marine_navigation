@@ -205,3 +205,11 @@ None. No pull-request reviews or comments; the pre-push review left no open find
 
 ### False positives
 None.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-04 10:28 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: owner ("Merge now (Recommended)")
+**After**: merge
+**Decision**: merge
