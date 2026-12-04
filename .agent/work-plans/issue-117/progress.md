@@ -2155,3 +2155,25 @@ Record note: the Implementation entry at e2b880b lacks a **PR**/**Branch** corre
 None.
 
 ### False positives
+
+## Integrated Review
+**Status**: complete
+**When**: 2026-12-04 10:03 -05:00
+**By**: Claude Code Agent (claude-sonnet-5-5)
+**Reviews-read**: none
+
+**PR**: #126 at `a3d0542`
+**Sources**: 3 (Integrated Review 7e3b185, Local Review (PR) a3d0542, CI rollup)
+**Cross-source confirmations**: 0
+**CI**: pass
+
+No GitHub reviews or conversation comments on the PR. CI: `build-and-test (jazzy)` passed (6m52s); `build-and-test (rolling)` skipped. The PR body Decision summary now reads "adding `past_end_speed_factor` and `past_end_min_speed_factor`" and notes the range override is a parameter, not a control, so the earlier body inaccuracy is closed. The README end-gate fix (a520428) was independently confirmed against `evaluateEndGate` by the PR-mode review (approved, 0 findings).
+
+### Findings
+- [x] (suggestion, S2, README end-gate "heading" undefined) fixed in a520428; confirmed by Local Review (PR) a3d0542.
+- [x] (minor, PR-body controls line) corrected by the host on GitHub; confirmed here.
+- [x] (suggestion, S1, negative plan stamp with steering on) parked for the owner with the #122/parameter-handling items; listed in the PR body's parked items.
+
+No open must-fix or suggestion items. Ready for owner review/merge.
+
+### False positives
