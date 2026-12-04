@@ -1884,3 +1884,41 @@ Take in from the Plan Review at b080d79:
 **Plan**: `.agent/work-plans/issue-117/plan.md` at `6a5afed` (revision of `d3c2531`)
 
 Part 5 plan revised after the plan review (needs-work) and the host checkpoint. Re-checked `git merge-tree --write-tree HEAD 32d6aff`: three conflicted files (follower README, `src/crabbing_path_follower.cpp` past-the-end branch, `test/test_crabbing_control.cpp`). Resolutions: field's `pastEndCommand` path; per-instance log timers for both past-end logs (HEAD's `last_past_end_log_s_` kept, a new one for the "back alongside" log; no `RCLCPP_INFO_THROTTLE`); HEAD's `FollowerDoneTest`/`FollowerStallTest` split kept, drifting-back cases stay in `FollowerDoneTest` with the factor set explicitly. Host decision (owner may veto): `test_past_end` profiles run with `stall.enabled` true plus a NaN guard on `distanceToGoThisCycle()`. Default state shows two INFO lines, not one. All four suggestions taken: default check folded into `StallIsOffByDefaultAndNeverThrows`; named packages, job counts, build before test, `991cfe4` baseline method; avoidance_controller README restated; stall-and-steering-on qualifiers (including the progress-checker orbit claim). Rest of the plan unchanged.
+
+## Plan Review
+**Status**: complete
+**When**: 2026-12-04 09:14 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: ready
+
+**Issue**: #117 — Field import: unh_marine_navigation (2026-10-22), crabbing follower end-of-line work from the Ocean Discovery Day demo
+**Plan**: `.agent/work-plans/issue-117/plan.md` at `6a5afed` (part 5, revision of `d3c2531`; second review)
+**Branch**: `feature/issue-117`
+**Serves**: none (the project keeps no goals or design document).
+
+### Evaluation
+
+| Dimension | Verdict | Notes |
+|---|---|---|
+| Scope | Good | Unchanged: one PR, merge plus default-off code commit plus README commit. |
+| Issue alignment | Good | All items of the b080d79 review and the 5d1a66f checkpoint are taken in. Serves: "none (the project keeps no goals or design document)". |
+| File targeting | Good | Three conflicts named and planned; re-ran `git merge-tree --write-tree HEAD 32d6aff` here: exactly `marine_nav_crabbing_path_follower/README.md`, `src/crabbing_path_follower.cpp`, `test/test_crabbing_control.cpp`, merge base `570a3c1`. Avoidance README now in step 4. |
+| Consequences | Good | `test_past_end` stall-on profiles plus NaN guard planned (host decision, owner veto noted, undo path stated). One log-count detail left (finding 1). |
+| Principle alignment | Good | Default-off check folded into `StallIsOffByDefaultAndNeverThrows`; concrete build/test commands with job counts; baseline method stated. |
+| ADR compliance | Good | ADR-0013 only. |
+| ROS conventions | Good | No change from the first review. |
+
+### Findings
+
+1. **[Consequences] Direction for implement: the field adds three `RCLCPP_INFO_THROTTLE` past-end logs, not two.** Besides the conflicted "back alongside segment" log, `pastEndCommand` (auto-merged, outside the conflict) has two latched entry logs on `RCLCPP_INFO_THROTTLE`: the factor-0 one ("past_end_speed_factor is 0, commanding zero") and the steering one. The plan moves only "back alongside" to a per-instance timer, and keeps HEAD's "commanding zero until ..." line in the done branch. At the default that gives a vessel two near-duplicate "past the end, commanding zero" lines on entry plus "back alongside" (three, not the two the plan states), and two call sites still on the shared throttle the checkpoint ruled out. Resolve in the merge commit: one past-end line at factor 0 (HEAD's per-instance 10 s line, or the field's entry line, not both); every remaining past-end log on a per-instance timer; HEAD's "commanding zero" wording only where the command is zero. Restate the README log text and the PR's "INFO lines at the default" to match. (Root of this: the first review said "the field's two new logs"; there are three.) Minor wording: `past_end_active_` is set inside each branch of `pastEndCommand`, not "before the factor test"; the effect the plan draws (back-alongside fires at factor 0) is right.
+2. **[Consequences] Direction for implement: the merge commit is not green with HEAD's own stall-off tests.** At the merge commit the factor is still the field's 0.5, so HEAD's `StallIsOffByDefaultAndNeverThrows` (exact zero past the end) and any other HEAD case that expects zero past the end at the default fail until the default-off commit. Step 6's "as the field wrote them" run should expect this, as it now does for `test_past_end`, and not read it as a regression.
+3. **[Principle alignment] Direction for implement: update `test_past_end`'s fixture comment.** Lines ~273-274 ("Stall detection is off in the follower (it runs on the wall clock); the tests feed their own StallMonitor with the simulated time") become false with `stall.enabled` true. Say that the follower's own monitor runs on the wall clock and cannot reach its 30 s window in a sim that finishes in well under a second, so only the sim-time monitor gives verdicts. Make the NaN guard per cycle in `simulate()` and the orbit loop (for example, a count of non-finite `distanceToGoThisCycle()` cycles asserted 0), so a single NaN cycle cannot hide.
+4. **[Scope] Cosmetic:** step 2's README sub-bullets sit at the same level as "README conflict (four hunks)"; "The PR says so. Say so in the PR." repeats.
+
+### Summary
+
+Every item of the first part-5 review is closed as the 5d1a66f checkpoint directed: the three-file conflict is re-verified and each file has a stated resolution, `test_past_end` runs with `stall.enabled` true plus a NaN guard, and all four suggestions are in. The revision adds nothing wrong except an undercount of the field's past-end logs, inherited from the first review. All remaining items are mechanical and can go to the implement handoff as directions; no third plan round is needed.
+
+### Recommended Actions
+
+- [ ] Implement handoff carries findings 1 to 3 as directions (log dedup and per-instance timers with the INFO-line count restated; expected red at the merge commit; `test_past_end` comment and per-cycle NaN guard).
