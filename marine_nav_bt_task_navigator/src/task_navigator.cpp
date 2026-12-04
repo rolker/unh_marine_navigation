@@ -97,6 +97,12 @@ bool TaskNavigator::configure(
 bool TaskNavigator::activate()
 {
   RCLCPP_INFO_STREAM(logger_, "Activating TaskNavigator");
+#if MARINE_NAV_NAV2_AFTER_JAZZY
+  // BtActionServer::on_activate has just loaded the default tree, and no goal
+  // is executing.
+  started_goal_.reset();
+  attachToTree();
+#endif
   return true;
 }
 
@@ -125,11 +131,30 @@ bool TaskNavigator::goalReceived(ActionT::Goal::ConstSharedPtr goal)
 {
   RCLCPP_INFO_STREAM(logger_, "TaskNavigator: Received goal: " << goal->tasks.size() << " tasks");
 
+#if MARINE_NAV_NAV2_AFTER_JAZZY
+  // Called at goal admission (SimpleActionServer::handle_goal), from the
+  // executor thread, also for a goal that preempts the one the tree is
+  // ticking. Validate only, and touch neither the tree, the loggers nor the
+  // blackboard: BtActionServer loads the tree (on_activate, and
+  // executeCallback for the goal's behavior_tree), activate() attached the
+  // loggers, and the task list is initialized where the goal starts
+  // executing (startGoalIfNew, or onPreempt for a preempting goal).
+  return true;
+#else
+  // Jazzy calls this from executeCallback, where the goal starts executing.
   if(!bt_action_server_->loadBehaviorTree())
   {
     RCLCPP_ERROR(logger_, "Failed to load behavior tree");
     return false;
   }
+  buildLoggers();
+
+  return initializeTaskList(goal);
+#endif
+}
+
+void TaskNavigator::buildLoggers()
+{
   groot_.reset();
   groot_ = std::make_shared<BT::Groot2Publisher>(bt_action_server_->getTree());
 
@@ -145,12 +170,57 @@ bool TaskNavigator::goalReceived(ActionT::Goal::ConstSharedPtr goal)
     RCLCPP_INFO(logger_, "Logging to console");
     console_logger_ = std::make_shared<BT::StdCoutLogger>(bt_action_server_->getTree());
   }
-
-  return initializeTaskList(goal);
 }
+
+#if MARINE_NAV_NAV2_AFTER_JAZZY
+void TaskNavigator::attachToTree()
+{
+  const BT::Tree & tree = bt_action_server_->getTree();
+  buildLoggers();
+  attached_subtree_.reset();
+  if (tree.subtrees.empty() || !tree.rootNode()) {
+    return;
+  }
+  attached_subtree_ = tree.subtrees.front();
+  // Runs in the execution thread before every tick of the root that is not
+  // already complete, so before the first tick of each goal. IDLE lets the
+  // tick proceed. (A Groot2 breakpoint set on the root replaces this hook;
+  // onLoop then initializes the goal's tasks after its first tick.)
+  tree.rootNode()->setPreTickFunction(
+    [this](BT::TreeNode &) {
+      startGoalIfNew();
+      return BT::NodeStatus::IDLE;
+    });
+}
+
+void TaskNavigator::startGoalIfNew()
+{
+  auto goal = bt_action_server_->getCurrentGoal();
+  if (goal && goal != started_goal_) {
+    initializeTaskList(goal);
+    started_goal_ = goal;
+  }
+}
+#endif
 
 void TaskNavigator::onLoop()
 {
+#if MARINE_NAV_NAV2_AFTER_JAZZY
+  {
+    // BtActionServer::executeCallback reloads the tree before the first tick
+    // when always_reload_bt_xml is set or the goal names another tree. That
+    // tree has neither the loggers nor the pre-tick hook, so its first tick
+    // ran without them: attach them now, between ticks.
+    const BT::Tree & tree = bt_action_server_->getTree();
+    if (!tree.subtrees.empty() && attached_subtree_.lock() != tree.subtrees.front()) {
+      RCLCPP_WARN(
+        logger_, "TaskNavigator: the behavior tree was reloaded for this goal; its loggers and "
+        "task list are set up after its first tick");
+      attachToTree();
+      startGoalIfNew();
+    }
+  }
+#endif
   auto feedback_msg = std::make_shared<ActionT::Feedback>();
   auto blackboard = bt_action_server_->getBlackboard();
 
@@ -182,6 +252,10 @@ void TaskNavigator::onPreempt(typename ActionT::Goal::ConstSharedPtr goal)
     bt_action_server_->terminatePendingGoal();
   }
   bt_action_server_->acceptPendingGoal();
+#if MARINE_NAV_NAV2_AFTER_JAZZY
+  // Its tasks are on the blackboard: the pre-tick hook leaves it.
+  started_goal_ = goal;
+#endif
 }
 
 #if MARINE_NAV_NAV2_AFTER_JAZZY
