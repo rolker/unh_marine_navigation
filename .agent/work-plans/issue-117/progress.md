@@ -2067,3 +2067,21 @@ Checked and holding: the merge 0acfa33's three conflict resolutions (remerge-dif
 
 ### Next
 `/review-code --branch` (pre-push re-review of the fixes).
+
+## Local Review (Pre-Push)
+**Status**: complete
+**When**: 2026-12-04 09:51 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**Branch**: feature/issue-117 at `5a469d2`
+**Base**: origin/jazzy
+**Depth**: Deep (reason: whole-diff classification at round 2, 2079+/134- over 14 files, vessel-control code; round scope per handoff = the fix commits d340ec7..bf2a431)
+**Must-fix**: 0 | **Suggestions**: 2
+**Round**: 2 | **Ship**: recommended — no must-fix findings; remaining suggestions can be applied or tracked
+
+Round 1's M1-M3 are closed. M1 (d340ec7): `pastEndCommand` reads the last segment's stamps only after the switched-off return; the only other stamp reads are the path branch (after `scan.done` returns) and the vessel pose's own stamp, so nothing on the default past-end path converts a plan stamp. M2 (dcf02b6, host decision, owner may veto): a `past_end_speed_factor_range` floor above 0 (incl. +inf) logs an ERROR and uses [0, 1]; NaN/negative floors still take the WARN branch; a narrowed ceiling with floor 0 is honoured; README parameters paragraph matches the code. M3 (032f47d): checked against `evaluateEndGate` (gate_yaw 0: along = dx >= 0, |cross| = s|sin h|), so the gate fires at `corridor_half_width / |sin h|` >= `corridor_half_width` short; correct. Taken suggestions 2f7667a, 6c66832, 38e460f, bf2a431 are correct and introduce nothing new; the three deferrals are recorded in the Implementation entry (parked for the owner). Ran: `test_past_end` 19 passed and `test_crabbing_control` 32 passed (worktree build, binaries newer than the sources), incl. the three new tests; cppcheck on the three changed files (only pre-existing `passedByValue` on untouched lines); Claude adversarial (fresh subagent, fix diff only); Codex narrow on 1657ed2..HEAD (complete). Gemini skipped per handoff. Dismissed: Codex's README note that a stamped speed wins only with nonzero increasing stamps and that avoidance pauses rule 2 (the README already says "when its poses are stamped"; low value).
+
+### Findings
+- [ ] (suggestion) With steering on, a negative plan stamp still makes `rclcpp::Time` throw `std::runtime_error` (abort, not `NoValidControl`); same as the pre-existing path branch at :1465, so not a regression of this fix. Guard both sites or record with the parked parameter/#122 items (Claude adversarial, Codex) — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:1626`
+- [ ] (suggestion) End-gate bullet: "heading" is undefined and reads as compass heading (|sin| of 0 for north contradicts "exactly on due north"); say "direction of travel, angle from east", and note `xy_goal_tolerance` can end the goal sooner than the stated distance (Claude adversarial, Codex) — `marine_nav_crabbing_path_follower/README.md:345`
