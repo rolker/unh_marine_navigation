@@ -8,9 +8,9 @@
 #include <string>
 #include <vector>
 
-#include <tf2/LinearMath/Quaternion.h>  // NOLINT(build/include_order)
-#include <tf2/LinearMath/Transform.h>  // NOLINT(build/include_order)
-#include <tf2/LinearMath/Vector3.h>  // NOLINT(build/include_order)
+#include <tf2/LinearMath/Quaternion.hpp>  // NOLINT(build/include_order)
+#include <tf2/LinearMath/Transform.hpp>  // NOLINT(build/include_order)
+#include <tf2/LinearMath/Vector3.hpp>  // NOLINT(build/include_order)
 #include "tf2_geometry_msgs/tf2_geometry_msgs.hpp"
 
 #include "builtin_interfaces/msg/time.hpp"

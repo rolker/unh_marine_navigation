@@ -7,7 +7,7 @@
 
 #include <cmath>
 
-#include <tf2/LinearMath/Quaternion.h>  // NOLINT(build/include_order)
+#include <tf2/LinearMath/Quaternion.hpp>  // NOLINT(build/include_order)
 #include "tf2_geometry_msgs/tf2_geometry_msgs.hpp"
 
 #include "marine_nav_behavior_tree/plugins/action/predict_stopping_pose.h"

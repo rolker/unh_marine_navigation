@@ -5,8 +5,8 @@
 #include <string>
 
 #include <rclcpp/rclcpp.hpp>
-#include <tf2/LinearMath/Quaternion.h>  // NOLINT(build/include_order)
-#include <tf2/LinearMath/Vector3.h>  // NOLINT(build/include_order)
+#include <tf2/LinearMath/Quaternion.hpp>  // NOLINT(build/include_order)
+#include <tf2/LinearMath/Vector3.hpp>  // NOLINT(build/include_order)
 #include "tf2_geometry_msgs/tf2_geometry_msgs.hpp"
 #include "tf2_ros/buffer.h"
 #include "nav2_util/odometry_utils.hpp"
