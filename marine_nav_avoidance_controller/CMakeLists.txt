@@ -99,6 +99,26 @@ if(BUILD_TESTING)
     rclcpp
     rclcpp_lifecycle
   )
+
+  # The decorator wrapping the real CrabbingPathFollower (loaded by pluginlib
+  # from <name>.primary_controller, as the controller_server does), past the
+  # end of the path, under the nominal and the dense-reshape re-issue. The
+  # follower is a test-only dependency: found at run time through the ament
+  # index, so it is not linked.
+  ament_add_gtest(test_wraps_crabbing_follower test/test_wraps_crabbing_follower.cpp)
+  if(TARGET test_wraps_crabbing_follower)
+    target_link_libraries(test_wraps_crabbing_follower ${PROJECT_NAME})
+    ament_target_dependencies(test_wraps_crabbing_follower
+      geometry_msgs
+      marine_nav_utilities
+      nav2_costmap_2d
+      nav_msgs
+      rclcpp
+      rclcpp_lifecycle
+      tf2
+      tf2_ros
+    )
+  endif()
 endif()
 
 ament_package()
