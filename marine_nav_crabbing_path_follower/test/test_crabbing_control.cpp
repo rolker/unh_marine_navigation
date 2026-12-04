@@ -209,8 +209,8 @@ TEST_F(CrabbingControlTest, PastEndFactorRangeCeilingClampedToDefault)
   declareAll(node, kName);
   marine_control::ControlServer server(node.get());
   marine_nav_crabbing_path_follower::bindCrabbingControls(server, kName);
-  const auto * item =
-    findItem(server.build_control_set(), "FollowPath.past_end_speed_factor");
+  const ControlSet set = server.build_control_set();  // findItem points into it
+  const auto * item = findItem(set, "FollowPath.past_end_speed_factor");
   ASSERT_NE(item, nullptr);
   EXPECT_DOUBLE_EQ(item->max_value, 1.0);
 }
