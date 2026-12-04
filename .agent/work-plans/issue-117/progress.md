@@ -2115,3 +2115,13 @@ No GitHub reviews or conversation comments on the PR (no Copilot request; not a 
 - [x] (suggestion, Local Review @ 5a469d2 S1, deferred) With steering on, a negative plan stamp makes `rclcpp::Time` throw, as the pre-existing path branch already does — parked by the host for the owner with the #122/parameter-handling items (Checkpoint at 8b851ef); listed in the PR body's parked items — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:1626`
 
 ### False positives
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-04 09:55 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (one docs-only open item)
+**After**: findings
+**Decision**: address
+
+S2: fix the README end-gate bullet's undefined "heading". The PR-body controls line was corrected by the host on GitHub (names past_end_speed_factor and past_end_min_speed_factor); no code change.
