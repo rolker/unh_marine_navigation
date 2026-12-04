@@ -2095,3 +2095,23 @@ Round 1's M1-M3 are closed. M1 (d340ec7): `pastEndCommand` reads the last segmen
 **Decision**: publish
 
 Round 2's S2 (README end-gate bullet never defines "heading") goes to triage as a docs fix. S1 (negative plan stamp with steering ON throws, as the path branch already does) is parked with the #122/parameter-handling items. The untracked log/ stays out.
+
+## Integrated Review
+**Status**: complete
+**When**: 2026-12-04 09:54 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Reviews-read**: none
+
+**PR**: #126 at `8b851ef`
+**Sources**: 2 (Local Review (Pre-Push) round 2 @ `5a469d2` (covers 8b851ef via bookkeeping), CI rollup)
+**Cross-source confirmations**: 0
+**CI**: pending
+
+No GitHub reviews or conversation comments on the PR (no Copilot request; not a gap). CI: `build-and-test (jazzy)` in progress, `build-and-test (rolling)` skipped. PR body checked against the code at 8b851ef: `past_end_speed_factor` defaults to 0.0 (kTunables and the header atomic); a `past_end_speed_factor_range` floor above 0 (incl. +inf) logs an ERROR and declares [0, 1], NaN/negative floors take the WARN path; stamps are read only after the switched-off return; no `RCLCPP_INFO_THROTTLE` left on the past-end paths; the finiteness check is present; CMake change is test-only with one new `test_depend`; every listed test count matches the TEST/TEST_F count in its file (32, 19, 3, 8, 24, 11, 24, 23, 10, 17, 7, 15, 3; navigator pytest 5). The 813-cycle byte-identical comparison was a host scratch run and is not checkable from the tree. One body inaccuracy, below.
+
+### Findings
+- [ ] (suggestion, Local Review @ 5a469d2 S2) README end-gate bullet never defines "heading": read as a compass heading, |sin| is 0 for due north, contradicting "exactly `corridor_half_width` on a due north or due south line". Say direction of travel measured from east (or restate without an angle), and optionally note that `xy_goal_tolerance` can end the goal earlier than the stated distance — `marine_nav_crabbing_path_follower/README.md:345`
+- [ ] (minor, triage PR-body check) The Decision summary says the panel goes from 13 to 15 controls "adding `past_end_speed_factor` and its range"; the two added controls are `past_end_speed_factor` and `past_end_min_speed_factor` (kTunables 12 -> 14 plus `default_speed`; the range is a declare-time override, not a control), and `past_end_min_speed_factor` is not named anywhere in the body. Correct the bullet in the PR body (no code change) — PR #126 body
+- [x] (suggestion, Local Review @ 5a469d2 S1, deferred) With steering on, a negative plan stamp makes `rclcpp::Time` throw, as the pre-existing path branch already does — parked by the host for the owner with the #122/parameter-handling items (Checkpoint at 8b851ef); listed in the PR body's parked items — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:1626`
+
+### False positives
