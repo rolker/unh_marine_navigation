@@ -54,7 +54,38 @@ install(
   LIBRARY DESTINATION lib
   RUNTIME DESTINATION bin)
 
-install(DIRECTORY behavior_trees DESTINATION share/${PROJECT_NAME})
+# run_tasks.xml is written for Nav2 Jazzy. Nav2 after Jazzy (the one with
+# nav2_ros_common, the same switch as marine_nav_utilities/nav2_compat.hpp)
+# replaced the IsPathValid condition with the ValidatePath action (Nav2 #5991:
+# same IsPathValid service, and the path and server_timeout ports used here),
+# so there the installed copy is generated with ValidatePath. Loading the tree
+# with IsPathValid fails at activation ("Unknown node type: IsPathValid").
+set(run_tasks_xml_src "${CMAKE_CURRENT_SOURCE_DIR}/behavior_trees/run_tasks.xml")
+find_package(nav2_ros_common QUIET)
+if(nav2_ros_common_FOUND)
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${run_tasks_xml_src}")
+  file(READ "${run_tasks_xml_src}" run_tasks_xml)
+  string(REPLACE "<IsPathValid " "<ValidatePath " run_tasks_xml "${run_tasks_xml}")
+  # The TreeNodesModel entry (for Groot).
+  string(REPLACE
+    "    <Condition ID=\"IsPathValid\">\n      <input_port name=\"path\"> Path to validate </input_port>\n      <input_port name=\"server_timeout\"> Server timeout </input_port>\n    </Condition>"
+    "    <Action ID=\"ValidatePath\">\n      <input_port name=\"path\"> Path to validate </input_port>\n      <input_port name=\"server_timeout\"> Server timeout </input_port>\n    </Action>"
+    run_tasks_xml "${run_tasks_xml}")
+  if(run_tasks_xml MATCHES "IsPathValid")
+    message(FATAL_ERROR
+      "behavior_trees/run_tasks.xml: an IsPathValid use this CMakeLists.txt does not "
+      "rewrite to ValidatePath for Nav2 after Jazzy; extend the replacements above")
+  endif()
+  set(run_tasks_xml_installed "${CMAKE_CURRENT_BINARY_DIR}/behavior_trees/run_tasks.xml")
+  file(WRITE "${run_tasks_xml_installed}" "${run_tasks_xml}")
+  install(DIRECTORY behavior_trees DESTINATION share/${PROJECT_NAME}
+    PATTERN run_tasks.xml EXCLUDE)
+  install(FILES "${run_tasks_xml_installed}"
+    DESTINATION share/${PROJECT_NAME}/behavior_trees)
+else()
+  set(run_tasks_xml_installed "${run_tasks_xml_src}")
+  install(DIRECTORY behavior_trees DESTINATION share/${PROJECT_NAME})
+endif()
 
 if(BUILD_TESTING)
   find_package(ament_lint_auto REQUIRED)
