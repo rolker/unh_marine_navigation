@@ -97,7 +97,10 @@ With past-end steering on the command is not zero, and:
   past_end_speed_factor)`. The path speed is what the last segment would get:
   `default_speed` under the controller_server's speed limit (or the avoidance
   decorator's `avoid_speed`), or the last segment's trajectory speed when its
-  poses are stamped. Pointing at the final pose the boat runs at
+  poses are stamped. As on the path, a stamped last segment's trajectory
+  speed overrides both the speed limit and `avoid_speed`, and a zero-length
+  stamped last segment gives 0 m/s (with `stall.enabled`, rule 2 then ends the
+  goal). Pointing at the final pose the boat runs at
   `past_end_speed_factor` of it; with the final pose abeam or behind it slows
   to the floor, which shrinks its turning circle (speed / yaw rate) so it can
   turn back onto a point it has overshot. The turn-speed regulators,
