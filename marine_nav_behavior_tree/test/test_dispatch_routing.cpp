@@ -18,6 +18,7 @@
 #include "marine_nav_behavior_tree/plugins/action/set_task_failed.h"
 #include "marine_nav_behavior_tree/plugins/action/set_task_done.h"
 #include "marine_nav_tasks/task.h"
+#include "nav2_bt_node.hpp"
 
 using marine_nav_behavior_tree::SetTaskDone;
 using marine_nav_behavior_tree::SetTaskFailed;
@@ -31,7 +32,9 @@ protected:
     if (!rclcpp::ok()) {
       rclcpp::init(0, nullptr);
     }
-    node_ = std::make_shared<rclcpp::Node>("dispatch_routing_test");
+    // The type Nav2 puts under "node" (nav2_bt_node.hpp), so the ticked
+    // nodes read it as they do in the navigator.
+    node_ = std::make_shared<Nav2BtNode>("dispatch_routing_test");
     factory_.registerNodeType<SetTaskFailed>("SetTaskFailed");
     factory_.registerNodeType<SetTaskDone>("SetTaskDone");
     // Stub leaves whose outcome we control, standing in for a task subtree's execution.
@@ -109,7 +112,7 @@ protected:
     return tree.tickWhileRunning();
   }
 
-  rclcpp::Node::SharedPtr node_;
+  Nav2BtNode::SharedPtr node_;
   BT::BehaviorTreeFactory factory_;
 };
 
