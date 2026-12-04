@@ -47,11 +47,16 @@ using BtNode = nav2::LifecycleNode;
 
 using nav2::declare_parameter_if_not_declared;
 
+// ament_index_cpp::get_package_share_directory is gone after Jazzy
+// (get_package_share_path); nav2's wrapper picks whichever rclcpp has.
+using nav2::get_package_share_directory;
+
 }  // namespace nav2_compat
 }  // namespace marine_nav_utilities
 
 #elif __has_include("nav2_util/node_utils.hpp")
 
+#include "ament_index_cpp/get_package_share_directory.hpp"
 #include "nav2_util/node_utils.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "rclcpp_lifecycle/lifecycle_node.hpp"
@@ -68,6 +73,8 @@ using PluginNode = rclcpp_lifecycle::LifecycleNode;
 using BtNode = rclcpp::Node;
 
 using nav2_util::declare_parameter_if_not_declared;
+
+using ament_index_cpp::get_package_share_directory;
 
 }  // namespace nav2_compat
 }  // namespace marine_nav_utilities
