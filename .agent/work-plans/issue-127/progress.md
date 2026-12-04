@@ -604,4 +604,21 @@ Checked:
 - **Not checked here.** Jazzy itself: CI is running separately.
 
 ### Findings
-- [ ] (suggestion) Declare rclcpp_lifecycle in crabbing (`<depend>` and find_package), since its public header includes it directly; a one-line follow-up, not needed for Jazzy — `marine_nav_crabbing_path_follower/package.xml:12`
+- [x] (suggestion) Declare rclcpp_lifecycle in crabbing (`<depend>` and find_package), since its public header includes it directly; a one-line follow-up, not needed for Jazzy — `marine_nav_crabbing_path_follower/package.xml:12`
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-04 12:28 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**PR**: #129 at `b33c665`
+**Addressed**: Local Review at `cfb4d57` (2026-12-04 12:28 -05:00)
+**Commits**: `b33c665`
+
+### Actions
+- [x] (suggestion) crabbing declares rclcpp_lifecycle (`<depend>`, find_package, linked to the library); the three tests that include it (test_end_gate, test_crabbing_control, test_past_end) already linked `${rclcpp_lifecycle_TARGETS}` — `b33c665`
+
+### Verification (Rolling)
+- marine_nav_crabbing_path_follower rebuilt (cache cleaned), `--parallel-workers 4`, MAKEFLAGS=-j4: finished.
+- `colcon test --ctest-args -LE linter` for the package: 195 tests, 0 errors, 0 failures, 0 skipped.
+- lint_cmake and xmllint on the changed files: no problems. Not pushed.
