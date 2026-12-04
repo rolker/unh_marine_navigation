@@ -381,3 +381,26 @@ All sim processes stopped (none left in the scratch overlay). The scratch overla
 **Decided-by**: owner ("Review it; sim separately (Recommended)": the ben-sim acceptance criterion is dropped from this PR; the startup stall (2 of 3 runs, varying server, >5 s, unproven discovery-timing guess) goes to its own issue, drafted for his approval; sim results recorded in the PR body)
 **After**: phase-failed
 **Decision**: proceed
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-04 11:44 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Scope**: resume 2 of 3. Closes the two partial entries `634c413` and `58fe937` against the revised criterion. No code changed.
+
+**Revised criterion**: the owner answered "Review it; sim separately (Recommended)" (checkpoint `8733f20`). The ben-sim acceptance criterion is out of this PR, and the startup stall goes to its own issue, drafted by the host.
+
+### State at HEAD (`8733f20`)
+- `git status` is clean.
+- No code has changed since `2356071`. The commits after it are records only (`git diff --stat 2356071 HEAD -- . ':!.agent'` is empty), so the last run at that code stands:
+  - clean rebuild: **9/9 packages built**;
+  - `colcon test --ctest-args -LE linter`: **390 tests, 0 errors, 0 failures, 0 skipped**.
+- The linter results per file and the list of Rolling-only constructs are in `634c413`.
+- Not pushed.
+
+### Sim results for the PR body
+- Three in-repo Rolling breaks found by the sim are fixed and tested: IsPathValid→ValidatePath, RemovePassedGoals `global_frame`, and the `nav_msgs/Goals` goals type.
+- The remaining bt_task_navigator startup stall is out of scope:
+  - With `wait_for_service_timeout` at 5000 ms, 1 of 3 runs passed.
+  - Each failed run stalled on one server: run 3 on `follow_path` (more than 5 s). Run 1 never reached the navigator; it failed earlier on the `ben/base_link`→`ben/map_tide` transform. In the earlier 1000 ms runs, the stall was on `hover`.
+  - Activating `bt_task_navigator` by hand later creates the tree and the navigator becomes active.
