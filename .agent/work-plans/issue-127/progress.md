@@ -125,3 +125,11 @@ Plan is sound and its N2, TransformBuffer and ben-plugin claims check out. Both 
 - [ ] N2 test: set `nav2::LifecycleNode` (Rolling) on the blackboard, or `static_assert` the alias, so a wrong `BtNode` fails.
 - [ ] PR 1 body: "Part of #127"; name PR 2's worktree.
 - [ ] Ben sim step: build `marine_simulation` in an overlay over this worktree's install; note rviz needs a display; confirm `ros2 pkg prefix marine_nav_behavior_tree` points at the worktree.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-04 10:15 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (orchestrator: plan review found it ready with four small actions; the implementer folds them in. Decisions, owner may veto: two PRs (merge alone, "Part of #127"; then fixes on feature/issue-127-fixes in this same package worktree, records continuing in this progress.md); shim nav2_compat.hpp in marine_nav_utilities with a header comment that it is for Nav2-using packages only, not included inside marine_nav_utilities, and an #error when on Rolling without nav2_ros_common; the N2 test stores the Nav2 type itself; ben sim acceptance builds marine_simulation over this worktree's install and checks ros2 pkg prefix; an rviz crash headless does not count against lifecycle_manager_navigation active)
+**After**: plan
+**Decision**: proceed
