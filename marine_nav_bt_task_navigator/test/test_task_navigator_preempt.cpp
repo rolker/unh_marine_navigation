@@ -20,6 +20,8 @@
 
 #if MARINE_NAV_NAV2_AFTER_JAZZY
 
+#include <unistd.h>
+
 #include <chrono>
 #include <condition_variable>
 #include <filesystem>
@@ -30,8 +32,6 @@
 #include <string>
 #include <thread>
 #include <vector>
-
-#include <unistd.h>
 
 #include "marine_nav_bt_task_navigator/task_navigator.h"
 #include "marine_nav_interfaces/action/run_tasks.hpp"
@@ -49,7 +49,8 @@ namespace
 
 // A tree that keeps running until the goal is preempted, canceled or the
 // server deactivated: BT.CPP built-in nodes only, so no plugin library.
-constexpr char kTreeXml[] = R"(<root BTCPP_format="4" main_tree_to_execute="Main">
+constexpr char kTreeXml[] =
+  R"(<root BTCPP_format="4" main_tree_to_execute="Main">
   <BehaviorTree ID="Main">
     <KeepRunningUntilFailure>
       <AlwaysSuccess/>
