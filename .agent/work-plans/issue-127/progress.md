@@ -41,3 +41,20 @@ Short plan: cherry-pick the 36 commits in order, build and test the six Nav2 pac
 
 ### Open questions
 - [ ] No open questions.
+
+## Plan Review
+**Status**: complete
+**When**: 2026-12-04 12:42 -05:00
+**By**: Claude Code Agent (Claude Sonnet)
+
+**Verdict**: approve, no must-fix.
+
+### Checks
+- Package set: all six Nav2 packages are in the build and test lists. In-repo dependents are only bt_task_navigator (on behavior_tree) and avoidance_controller (on crabbing_path_follower), both in the set; behaviors, bt_task_navigator, ca_safety have no in-repo dependents. `--packages-up-to` also covers the upstream interfaces/tasks/utilities.
+- Job count named: `MAKEFLAGS=-j4` with `--parallel-workers 2`.
+- Test counts: step 3 says record them; it also expects the rolling-only paths to skip on Jazzy.
+- RunTasks rebuild (mission_manager, marine_autonomy_integration_tests, layer core): step 4, and again in the PR summary.
+- ament_target_dependencies to target_link_libraries risk: covered only by the Jazzy build in step 2; nothing else is needed.
+
+### Action items
+- [ ] Optional: in step 4, run the integration tests after the rebuild, not only build them.
