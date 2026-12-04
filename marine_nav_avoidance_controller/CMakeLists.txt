@@ -38,6 +38,12 @@ target_include_directories(
 
 target_compile_definitions(${PROJECT_NAME} PUBLIC "PLUGINLIB__DISABLE_BOOST_FUNCTIONS")
 
+# nav2_core exports no CMake target on Nav2 Jazzy (header-only, include dirs
+# and its dependencies' libraries only) and only its target after Jazzy, so
+# both the target and the classic variables are used, as
+# ament_target_dependencies did.
+target_include_directories(${PROJECT_NAME} PUBLIC ${nav2_core_INCLUDE_DIRS})
+
 target_link_libraries(${PROJECT_NAME}
   marine_nav_utilities::marine_nav_utilities
 )
@@ -47,6 +53,7 @@ target_link_libraries(${PROJECT_NAME}
   ${marine_control_TARGETS}
   ${marine_nav_utilities_TARGETS}
   ${nav2_core_TARGETS}
+  ${nav2_core_LIBRARIES}
   ${nav2_costmap_2d_TARGETS}
   ${nav2_util_TARGETS}
   ${nav_msgs_TARGETS}

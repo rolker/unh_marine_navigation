@@ -32,9 +32,10 @@ target_include_directories(${PROJECT_NAME}
   ${nav2_core_INCLUDE_DIRS}
 )
 
-# nav2_core_TARGETS: Rolling's nav2_core exports only its target (the
-# _INCLUDE_DIRS / _LIBRARIES variables are empty there); the variables are
-# kept for Jazzy.
+# nav2_core exports no CMake target on Nav2 Jazzy (header-only, include dirs
+# and its dependencies' libraries only) and only its target after Jazzy, so
+# both the target and the classic variables are used, as
+# ament_target_dependencies did.
 target_link_libraries(${PROJECT_NAME} PUBLIC
   ${nav2_core_TARGETS}
   ${nav2_core_LIBRARIES}
@@ -115,9 +116,12 @@ if(BUILD_TESTING)
   if(TARGET test_run_tasks_loads)
     target_compile_definitions(test_run_tasks_loads PRIVATE
       RUN_TASKS_XML="${run_tasks_xml_installed}")
+    # nav2_behavior_tree has no CMake target on Nav2 Jazzy: its variables too.
+    target_include_directories(test_run_tasks_loads PRIVATE ${nav2_behavior_tree_INCLUDE_DIRS})
     target_link_libraries(test_run_tasks_loads
       ${behaviortree_cpp_TARGETS}
       ${nav2_behavior_tree_TARGETS}
+      ${nav2_behavior_tree_LIBRARIES}
       ${nav2_util_TARGETS}
       tinyxml2::tinyxml2
     )

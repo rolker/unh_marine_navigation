@@ -111,12 +111,18 @@ target_link_libraries(${PROJECT_NAME}_bt_plugins
   marine_nav_tasks::marine_nav_tasks
 )
 
+# nav2_behavior_tree exports no CMake target on Nav2 Jazzy (include dirs and
+# libraries only) and its targets after Jazzy, so both the targets and the
+# classic variables are used, as ament_target_dependencies did.
+target_include_directories(${PROJECT_NAME}_bt_plugins PUBLIC ${nav2_behavior_tree_INCLUDE_DIRS})
+
 target_link_libraries(${PROJECT_NAME}_bt_plugins
   ${behaviortree_cpp_TARGETS}
   ${geometry_msgs_TARGETS}
   ${marine_nav_interfaces_TARGETS}
   ${marine_nav_utilities_TARGETS}
   ${nav2_behavior_tree_TARGETS}
+  ${nav2_behavior_tree_LIBRARIES}
   ${nav2_msgs_TARGETS}
   ${nav2_util_TARGETS}
   ${nav_msgs_TARGETS}

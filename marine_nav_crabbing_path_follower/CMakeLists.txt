@@ -38,12 +38,19 @@ target_include_directories(
 
 target_compile_definitions(${PROJECT_NAME} PUBLIC "PLUGINLIB__DISABLE_BOOST_FUNCTIONS")
 
+# nav2_core exports no CMake target on Nav2 Jazzy (header-only, include dirs
+# and its dependencies' libraries only) and only its target after Jazzy, so
+# both the target and the classic variables are used, as
+# ament_target_dependencies did.
+target_include_directories(${PROJECT_NAME} PUBLIC ${nav2_core_INCLUDE_DIRS})
+
 target_link_libraries(${PROJECT_NAME}
   ${control_toolbox_TARGETS}
   ${geometry_msgs_TARGETS}
   ${marine_control_TARGETS}
   ${marine_nav_utilities_TARGETS}
   ${nav2_core_TARGETS}
+  ${nav2_core_LIBRARIES}
   ${nav2_costmap_2d_TARGETS}
   ${nav2_util_TARGETS}
   ${pluginlib_TARGETS}
@@ -138,11 +145,13 @@ if(BUILD_TESTING)
   # out-of-range change is rejected by the FloatingPointRange over the channel.
   ament_add_gtest(test_crabbing_control test/test_crabbing_control.cpp)
   target_link_libraries(test_crabbing_control ${PROJECT_NAME})
+  target_include_directories(test_crabbing_control PRIVATE ${nav2_core_INCLUDE_DIRS})
   find_package(tf2_ros REQUIRED)
   target_link_libraries(test_crabbing_control
     ${marine_control_TARGETS}
     ${marine_control_interfaces_TARGETS}
     ${nav2_core_TARGETS}
+    ${nav2_core_LIBRARIES}
     ${nav2_costmap_2d_TARGETS}
     ${rclcpp_TARGETS}
     ${rclcpp_lifecycle_TARGETS}
@@ -156,9 +165,11 @@ if(BUILD_TESTING)
   ament_add_gtest(test_past_end test/test_past_end.cpp)
   if(TARGET test_past_end)
     target_link_libraries(test_past_end ${PROJECT_NAME})
+    target_include_directories(test_past_end PRIVATE ${nav2_core_INCLUDE_DIRS})
     target_link_libraries(test_past_end
       ${geometry_msgs_TARGETS}
       ${nav2_core_TARGETS}
+      ${nav2_core_LIBRARIES}
       ${nav2_costmap_2d_TARGETS}
       ${rclcpp_TARGETS}
       ${rclcpp_lifecycle_TARGETS}
