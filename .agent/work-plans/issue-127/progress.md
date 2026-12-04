@@ -188,3 +188,20 @@ None.
 **Decided-by**: host (orchestrator: PR 1 approved, 0/0; it brings no new code (identical to origin/jazzy outside records), so its cold read is waived; host re-ran the non-linter tests: marine_nav_utilities' 3 test executables pass, the other two packages have none)
 **After**: publish
 **Decision**: publish
+
+## Integrated Review
+**Status**: complete
+**When**: 2026-12-04 10:28 -05:00
+**By**: Claude Code Agent (claude-sonnet-5-5)
+**Reviews-read**: none
+
+**PR**: #128 at `e401806`
+**Sources**: 2 (Local Review (Pre-Push) @ `eb31919` covering the head via bookkeeping, approved 0/0; CI rollup)
+**Cross-source confirmations**: 0
+**CI**: all-pass
+
+### Findings
+None. No pull-request reviews or comments; the pre-push review left no open findings. CI: build-and-test (jazzy) and (rolling) both success. Cold read waived by the host (no new code).
+
+### False positives
+None.
