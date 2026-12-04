@@ -520,7 +520,7 @@ Rolling at 19502ff (4 workers): 9/9 built. `colcon test --ctest-args -LE linter`
 **CI**: failures-noted
 
 ### Findings
-- [ ] (must-fix, CI) Jazzy build fails in marine_nav_behavior_tree: `nav2_compat.hpp:59` includes `ament_index_cpp/get_package_share_directory.hpp` on the Jazzy branch, but no package that includes the shim gets ament_index_cpp's include path (none declares it in package.xml or CMake). The shim is included by marine_nav_behavior_tree, marine_nav_behaviors, marine_nav_avoidance_controller, marine_nav_crabbing_path_follower and marine_nav_bt_task_navigator, so all five would hit it; marine_nav_tasks does not include it. Only `marine_nav_bt_task_navigator/src/task_navigator.cpp:116` calls get_package_share_directory. Fix (b): drop the ament_index_cpp include and using-declaration from the shim's Jazzy branch; the one caller selects the function itself (`#if MARINE_NAV_NAV2_AFTER_JAZZY` use nav2::get_package_share_directory, else include ament_index_cpp and use it), and only marine_nav_bt_task_navigator adds ament_index_cpp to package.xml and find_package/target_link_libraries. Rejected (a): five packages would take a dependency four never use. — `marine_nav_utilities/include/marine_nav_utilities/nav2_compat.hpp`
+- [x] (must-fix, CI) Jazzy build fails in marine_nav_behavior_tree: `nav2_compat.hpp:59` includes `ament_index_cpp/get_package_share_directory.hpp` on the Jazzy branch, but no package that includes the shim gets ament_index_cpp's include path (none declares it in package.xml or CMake). The shim is included by marine_nav_behavior_tree, marine_nav_behaviors, marine_nav_avoidance_controller, marine_nav_crabbing_path_follower and marine_nav_bt_task_navigator, so all five would hit it; marine_nav_tasks does not include it. Only `marine_nav_bt_task_navigator/src/task_navigator.cpp:116` calls get_package_share_directory. Fix (b): drop the ament_index_cpp include and using-declaration from the shim's Jazzy branch; the one caller selects the function itself (`#if MARINE_NAV_NAV2_AFTER_JAZZY` use nav2::get_package_share_directory, else include ament_index_cpp and use it), and only marine_nav_bt_task_navigator adds ament_index_cpp to package.xml and find_package/target_link_libraries. Rejected (a): five packages would take a dependency four never use. — `marine_nav_utilities/include/marine_nav_utilities/nav2_compat.hpp`
 
 ### False positives
 - (note, not a finding) Pre-push suggestions at `19502ff` (always_reload_bt_xml/behavior_tree handling in `task_navigator.cpp:131`; upper-bound checks in `crabbing_path_follower.cpp:641`) are owner decisions listed in the PR body; carried, not reopened.
@@ -532,3 +532,56 @@ Rolling at 19502ff (4 workers): 9/9 built. `colcon test --ctest-args -LE linter`
 **Decided-by**: host (orchestrator: one must-fix, the Jazzy CI build break (ament_index_cpp include in the shim's Jazzy branch); triage's fix (b), the include only in task_navigator.cpp with the dependency on bt_task_navigator alone)
 **After**: findings
 **Decision**: address
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-04 12:27 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**PR**: #129 at `4ba1d29`
+**Addressed**: Integrated Review at `ee9e05a` (2026-12-04 12:16 -05:00)
+**Commits**: `d29c045` `4ba1d29`
+
+### Actions
+- [x] (must-fix, CI) Jazzy build: the shim's Jazzy branch included ament_index_cpp — `d29c045`. Fix (b), as the host chose:
+  - Removed the include and the `get_package_share_directory` using-declarations from `nav2_compat.hpp`, on both branches. The header comment now says that every header in the Jazzy branch is a dependency of each package that includes the shim.
+  - `task_navigator.cpp` now finds its share directory itself: `nav2::get_package_share_directory` after Jazzy, and `ament_index_cpp::get_package_share_directory` on Jazzy (the include is under `#if !MARINE_NAV_NAV2_AFTER_JAZZY`).
+  - Only marine_nav_bt_task_navigator gains ament_index_cpp: `<depend>`, `find_package`, and a PRIVATE link.
+
+### Other Jazzy breaks looked for
+The shim's Jazzy branch includes `nav2_util/node_utils.hpp`, `rclcpp/rclcpp.hpp` and `rclcpp_lifecycle/lifecycle_node.hpp`. I checked each of the five packages that include it against its package.xml and Nav2 jazzy c7046550:
+- **behaviors and avoidance**: already declare all three.
+- **crabbing**: declares nav2_util and rclcpp. rclcpp_lifecycle reaches it through `nav2_util::nav2_util_core`, which links it PUBLIC on Jazzy. Its headers already included rclcpp_lifecycle before this PR, so I left it as it was.
+- **behavior_tree**: did not declare rclcpp_lifecycle. Now declared, found and linked to the BT plugins — `4ba1d29`.
+- **bt_task_navigator**: nav2_util and rclcpp_lifecycle were only test_depends; the library got them through nav2_core. Now declared and linked — `d29c045`.
+
+The other Jazzy-only includes:
+- `nav2_bt_node.hpp` (rclcpp): declared.
+- `buildLoggers()` and the Jazzy goalReceived of c1e6184: no new headers. Jazzy's BtActionServer `loadBehaviorTree(const std::string & = "")` matches the call.
+- 5c06d65's `_INCLUDE_DIRS`/`_LIBRARIES`: correct for Jazzy, as round 1 recorded.
+
+### Forced-Jazzy check (an emulation, not a Jazzy build)
+Method:
+- Each of the 63 translation units of the five packages was compiled with its own Rolling flags, taken from `compile_commands.json`.
+- nav2_ros_common's include dir was removed, so `__has_include` takes the Jazzy branch.
+- The Rolling include dirs of nav2_util, nav2_core, nav2_behavior_tree, nav2_behaviors and nav2_costmap_2d were replaced with those packages' headers from `git archive origin/jazzy` (c7046550).
+- Small stand-ins covered headers that Rolling removed but Jazzy Nav2 still includes: the tf2 `.h` headers, `ament_index_cpp/get_package_share_directory.hpp`, `geometry_msgs/msg/pose2_d.hpp` and `nav2_msgs/srv/get_cost.hpp`. Each stand-in is reachable only through its own package's include dir.
+
+Results:
+- **Preprocessing:** all 63 translation units pass.
+- **`-fsyntax-only`:** all 63 pass. This covers every `MARINE_NAV_NAV2_AFTER_JAZZY == 0` path, including TaskNavigator's Jazzy goalReceived and goalCompleted, and the old controller and goal-checker APIs.
+- **Limit:** apart from Nav2, the dependency closure is Rolling's. On Rolling, ament_index_cpp's include dir reaches every one of these packages, which is why the plain check could not see the CI break.
+- **Targeted re-run:** I dropped ament_index_cpp's dir from every package except bt_task_navigator.
+  - With the old shim, 16 translation units fail on `ament_index_cpp/get_package_share_directory.hpp`, in behavior_tree, behaviors, avoidance and crabbing, which reproduces the CI error.
+  - With the new shim, none fail on it. The 8 failures left are pluginlib's own `get_package_prefix.hpp`. pluginlib declares that dependency and brings it on Jazzy, so they come from the strip and are not a break.
+- No Jazzy install here, so the PR's Jazzy CI job remains the proof. All scratch files have been removed.
+
+### Verification (Rolling)
+- Clean rebuild, sourcing /opt/ros/rolling and the project11 rolling underlay and core by hand, `--parallel-workers 4`, MAKEFLAGS=-j4: **9 packages finished**.
+- `colcon test --ctest-args -LE linter`: **395 tests, 0 errors, 0 failures, 0 skipped**.
+- Linters on the changed files:
+  - `nav2_compat.hpp`: uncrustify clean; cpplint reports only the copyright finding.
+  - `task_navigator.cpp`: the cpplint and uncrustify findings are all on older lines (the uncrustify diff hunks are unchanged, only shifted by the added lines).
+  - lint_cmake: only the older `install (` finding in behavior_tree.
+  - xmllint: clean on both package.xml files.
+- Not pushed.
