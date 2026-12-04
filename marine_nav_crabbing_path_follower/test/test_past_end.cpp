@@ -265,13 +265,22 @@ struct SimResult
   double verdict_time_s = -1.0;
   double final_distance = 0.0;
   double best_distance = 1e9;    ///< closest approach to the final pose
+  int nonfinite_distance_cycles = 0;  ///< cycles whose distance to go was NaN/Inf
 };
 
 // Platform profiles: the follower parameters that matter for the closed loop.
 // The demo's are marine_simulation demo_nav.py's FollowPath delta over Ben's
 // vrx_project11 nav2_params; the echoboat's are echoboat_project11's
-// nav2_params.base.yaml. Stall detection is off in the follower (it runs on the
-// wall clock); the tests feed their own StallMonitor with the simulated time.
+// nav2_params.base.yaml. Stall detection is on in the follower
+// (stall.enabled true): the follower computes the distance to go
+// (distanceToGoThisCycle) only with it on, and the tests feed that distance to
+// their own StallMonitor on the simulated time. The follower's own monitor
+// runs on the node's clock, the wall clock here, and a simulation finishes in
+// well under a second, so it never reaches its 30 s progress window or its 5 s
+// zero-command timeout: only the sim-time monitor gives verdicts. Every cycle
+// checks that the distance is finite (nonfinite_distance_cycles), so a NaN
+// distance, which the monitor takes as no information, cannot make a "no
+// verdict" case pass vacuously.
 std::vector<rclcpp::Parameter> demoProfile()
 {
   return {
@@ -285,7 +294,7 @@ std::vector<rclcpp::Parameter> demoProfile()
     rclcpp::Parameter("FollowPath.pid.i", -0.5),
     rclcpp::Parameter("FollowPath.pid.d", -0.6),
     rclcpp::Parameter("FollowPath.pid.gain_ref_speed", 2.75),
-    rclcpp::Parameter("FollowPath.stall.enabled", false),
+    rclcpp::Parameter("FollowPath.stall.enabled", true),
   };
 }
 
@@ -298,7 +307,7 @@ std::vector<rclcpp::Parameter> echoboatProfile()
     rclcpp::Parameter("FollowPath.pid.d", -0.6),
     rclcpp::Parameter("FollowPath.pid.i_clamp_max", 30.0),
     rclcpp::Parameter("FollowPath.pid.i_clamp_min", -30.0),
-    rclcpp::Parameter("FollowPath.stall.enabled", false),
+    rclcpp::Parameter("FollowPath.stall.enabled", true),
   };
 }
 
@@ -386,6 +395,9 @@ protected:
       if (follower_.cursor() == static_cast<int>(plan_size_) - 1) {
         ++r.past_end_cycles;
       }
+      if (!std::isfinite(follower_.distanceToGoThisCycle())) {
+        ++r.nonfinite_distance_cycles;
+      }
       StallInput in;
       in.now_s = t;
       in.distance_to_go_m = follower_.distanceToGoThisCycle();
@@ -408,6 +420,8 @@ protected:
     }
     r.time_s = t;
     r.final_distance = std::hypot(boat.x - end.x, boat.y - end.y);
+    // The sim-time monitor saw a real distance on every cycle.
+    EXPECT_EQ(r.nonfinite_distance_cycles, 0) << "distance to go NaN/Inf: is stall.enabled on?";
     return r;
   }
 
@@ -648,6 +662,7 @@ TEST_F(PastEndFollowerTest, AnOrbitAroundTheEndTripsStallRule1)
   double min_command = 1e9;
   int past_end = 0;
   int alongside = 0;
+  int nonfinite_distance_cycles = 0;
   for (double t = 0.0; t <= 120.0; t += 0.2) {
     const double a = omega * t;  // counter-clockwise from due east of the end
     Boat boat;
@@ -657,6 +672,9 @@ TEST_F(PastEndFollowerTest, AnOrbitAroundTheEndTripsStallRule1)
     const auto cmd = command(boat, t);
     (follower_.cursor() == 1 ? past_end : alongside)++;
     min_command = std::min(min_command, std::hypot(cmd.twist.linear.x, cmd.twist.linear.y));
+    if (!std::isfinite(follower_.distanceToGoThisCycle())) {
+      ++nonfinite_distance_cycles;
+    }
     // The metric never drops below the orbit's radius.
     EXPECT_GE(follower_.distanceToGoThisCycle(), radius - 1e-6) << "t " << t;
     StallInput in;
@@ -669,6 +687,7 @@ TEST_F(PastEndFollowerTest, AnOrbitAroundTheEndTripsStallRule1)
       verdict_time = t;
     }
   }
+  EXPECT_EQ(nonfinite_distance_cycles, 0) << "distance to go NaN/Inf: is stall.enabled on?";
   // The orbit crosses both the past-end and the alongside half of the plane.
   EXPECT_GT(past_end, 0);
   EXPECT_GT(alongside, 0);
