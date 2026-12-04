@@ -62,3 +62,11 @@ Facts checked:
 - [ ] Do the `jazzy`→`rolling` merge as its own commit (it is clean, `git merge-tree` exits 0), then one fix per commit, as the issue says. Expect `ament_target_dependencies` in part 5's tests (cause 1) and 29 calls in all.
 - [ ] In the plan, test the plugin entry points on Rolling (`initialize`/`configure` on an `nav2::LifecycleNode`, as `ais_layer`'s `test_initialize.cpp` does) and not only compile, since the declared-parameter helper moved namespaces and a silent change in where parameters are read is possible.
 - [ ] Say in the Done-when how the hand checks are recorded (the build and `colcon test` log in the PR), since CI cannot build these.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-04 10:07 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (orchestrator: the four actions belong in the plan, scope unchanged. Direction for the plan: the jazzy merge is its own commit (clean per merge-tree); the Nav2 API changes (nav2_ros_common node_utils, nav2::LifecycleNode::WeakPtr / nav2::TransformBuffer plugin signatures) get one Jazzy-compatible shim each, in one place, reused by all six packages; tests of configure/initialize on the Rolling node types; the hand-run build and test log, and the ben sim bringup result, recorded in the PR and the progress entry since CI cannot build these. Expect a split into two PRs if the merge alone is large to review)
+**After**: issue-actions
+**Decision**: proceed
