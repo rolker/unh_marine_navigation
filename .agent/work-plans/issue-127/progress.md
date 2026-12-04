@@ -58,3 +58,13 @@ Short plan: cherry-pick the 36 commits in order, build and test the six Nav2 pac
 
 ### Action items
 - [ ] Optional: in step 4, run the integration tests after the rebuild, not only build them.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-04 12:41 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (plan review: approve, no must-fix)
+**After**: plan
+**Decision**: proceed
+
+Fold in the optional item: run marine_autonomy_integration_tests after the rebuild, not only build it.
