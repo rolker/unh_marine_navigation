@@ -45,10 +45,14 @@ set(ca_safety_deps
   tf2_sensor_msgs
   marine_control
 )
+set(ca_safety_dep_targets)
+foreach(dep ${ca_safety_deps})
+  list(APPEND ca_safety_dep_targets ${${dep}_TARGETS})
+endforeach()
 
 add_executable(ca_safety_node src/ca_safety_node.cpp)
 target_include_directories(ca_safety_node PRIVATE include)
-ament_target_dependencies(ca_safety_node ${ca_safety_deps})
+target_link_libraries(ca_safety_node ${ca_safety_dep_targets})
 
 install(TARGETS ca_safety_node
   DESTINATION lib/${PROJECT_NAME}
@@ -79,7 +83,7 @@ if(BUILD_TESTING)
 
   ament_add_gtest(test_ca_safety_node test/test_ca_safety_node.cpp)
   target_include_directories(test_ca_safety_node PRIVATE include)
-  ament_target_dependencies(test_ca_safety_node ${ca_safety_deps})
+  target_link_libraries(test_ca_safety_node ${ca_safety_dep_targets})
 
   # Cross-process integration: QoS interop (best-effort cloud, reliable cmd_vel),
   # TF transform of a real cloud, and the braking reaction + single output publisher.

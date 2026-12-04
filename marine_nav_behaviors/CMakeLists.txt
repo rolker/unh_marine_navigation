@@ -32,16 +32,16 @@ target_include_directories(marine_nav_hover_behavior
 
 target_compile_definitions(marine_nav_hover_behavior PUBLIC "PLUGINLIB__DISABLE_BOOST_FUNCTIONS")
 
-ament_target_dependencies(marine_nav_hover_behavior
-  nav2_behaviors
-  pluginlib
-  marine_nav_interfaces
-  rclcpp
-  rclcpp_lifecycle
-  visualization_msgs
-  tf2
-  tf2_geometry_msgs
-  tf2_ros
+target_link_libraries(marine_nav_hover_behavior
+  ${nav2_behaviors_TARGETS}
+  ${pluginlib_TARGETS}
+  ${marine_nav_interfaces_TARGETS}
+  ${rclcpp_TARGETS}
+  ${rclcpp_lifecycle_TARGETS}
+  ${visualization_msgs_TARGETS}
+  ${tf2_TARGETS}
+  ${tf2_geometry_msgs_TARGETS}
+  ${tf2_ros_TARGETS}
 )
 
 pluginlib_export_plugin_description_file(nav2_core behavior_plugin.xml)
@@ -89,10 +89,10 @@ if(BUILD_TESTING)
     target_link_libraries(test_hover_visualization
       marine_nav_hover_behavior
     )
-    ament_target_dependencies(test_hover_visualization
-      rclcpp
-      rclcpp_lifecycle
-      nav2_behaviors
+    target_link_libraries(test_hover_visualization
+      ${rclcpp_TARGETS}
+      ${rclcpp_lifecycle_TARGETS}
+      ${nav2_behaviors_TARGETS}
     )
   endif()
 endif()

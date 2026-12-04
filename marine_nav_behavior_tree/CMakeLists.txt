@@ -38,13 +38,13 @@ target_include_directories(${PROJECT_NAME}
     "$<INSTALL_INTERFACE:include/${PROJECT_NAME}>"
 )
 
-ament_target_dependencies(${PROJECT_NAME}
-  behaviortree_cpp
-  geometry_msgs
-  marine_nav_tasks
-  nav2_util
-  std_msgs
-  tf2_ros
+target_link_libraries(${PROJECT_NAME}
+  ${behaviortree_cpp_TARGETS}
+  ${geometry_msgs_TARGETS}
+  ${marine_nav_tasks_TARGETS}
+  ${nav2_util_TARGETS}
+  ${std_msgs_TARGETS}
+  ${tf2_ros_TARGETS}
 )
 
 install(
@@ -111,21 +111,21 @@ target_link_libraries(${PROJECT_NAME}_bt_plugins
   marine_nav_tasks::marine_nav_tasks
 )
 
-ament_target_dependencies(${PROJECT_NAME}_bt_plugins
-  behaviortree_cpp
-  geometry_msgs
-  marine_nav_interfaces
-  marine_nav_utilities
-  nav2_behavior_tree
-  nav2_msgs
-  nav2_util
-  nav_msgs
-  rcl_interfaces
-  rclcpp
-  tf2
-  tf2_geometry_msgs
-  tf2_ros
-  visualization_msgs
+target_link_libraries(${PROJECT_NAME}_bt_plugins
+  ${behaviortree_cpp_TARGETS}
+  ${geometry_msgs_TARGETS}
+  ${marine_nav_interfaces_TARGETS}
+  ${marine_nav_utilities_TARGETS}
+  ${nav2_behavior_tree_TARGETS}
+  ${nav2_msgs_TARGETS}
+  ${nav2_util_TARGETS}
+  ${nav_msgs_TARGETS}
+  ${rcl_interfaces_TARGETS}
+  ${rclcpp_TARGETS}
+  ${tf2_TARGETS}
+  ${tf2_geometry_msgs_TARGETS}
+  ${tf2_ros_TARGETS}
+  ${visualization_msgs_TARGETS}
 )
 
 target_compile_definitions(${PROJECT_NAME}_bt_plugins PRIVATE BT_PLUGIN_EXPORT)
@@ -160,9 +160,9 @@ target_link_libraries(generate_${PROJECT_NAME}_nodes_xml
   ${marine_nav_interfaces_TARGETS}
 )
 
-ament_target_dependencies(generate_${PROJECT_NAME}_nodes_xml 
-  behaviortree_cpp
-  nav2_util
+target_link_libraries(generate_${PROJECT_NAME}_nodes_xml
+  ${behaviortree_cpp_TARGETS}
+  ${nav2_util_TARGETS}
 )
 
 install(TARGETS generate_${PROJECT_NAME}_nodes_xml DESTINATION lib/${PROJECT_NAME})
@@ -194,9 +194,9 @@ if(BUILD_TESTING)
     target_link_libraries(test_set_controller_speed_resolve
       ${PROJECT_NAME}_bt_plugins
     )
-    ament_target_dependencies(test_set_controller_speed_resolve
-      behaviortree_cpp
-      rclcpp
+    target_link_libraries(test_set_controller_speed_resolve
+      ${behaviortree_cpp_TARGETS}
+      ${rclcpp_TARGETS}
     )
   endif()
 
@@ -211,10 +211,10 @@ if(BUILD_TESTING)
       ${PROJECT_NAME}_bt_plugins
       marine_nav_tasks::marine_nav_tasks
     )
-    ament_target_dependencies(test_set_task_failed
-      behaviortree_cpp
-      marine_nav_interfaces
-      rclcpp
+    target_link_libraries(test_set_task_failed
+      ${behaviortree_cpp_TARGETS}
+      ${marine_nav_interfaces_TARGETS}
+      ${rclcpp_TARGETS}
     )
   endif()
 
@@ -229,10 +229,10 @@ if(BUILD_TESTING)
       ${PROJECT_NAME}_bt_plugins
       marine_nav_tasks::marine_nav_tasks
     )
-    ament_target_dependencies(test_dispatch_routing
-      behaviortree_cpp
-      marine_nav_interfaces
-      rclcpp
+    target_link_libraries(test_dispatch_routing
+      ${behaviortree_cpp_TARGETS}
+      ${marine_nav_interfaces_TARGETS}
+      ${rclcpp_TARGETS}
     )
   endif()
 
@@ -246,11 +246,11 @@ if(BUILD_TESTING)
     target_link_libraries(test_predict_stopping_pose
       ${PROJECT_NAME}_bt_plugins
     )
-    ament_target_dependencies(test_predict_stopping_pose
-      behaviortree_cpp
-      geometry_msgs
-      tf2
-      tf2_geometry_msgs
+    target_link_libraries(test_predict_stopping_pose
+      ${behaviortree_cpp_TARGETS}
+      ${geometry_msgs_TARGETS}
+      ${tf2_TARGETS}
+      ${tf2_geometry_msgs_TARGETS}
     )
   endif()
 
@@ -264,10 +264,10 @@ if(BUILD_TESTING)
     target_link_libraries(test_set_path_from_task
       ${PROJECT_NAME}_bt_plugins
     )
-    ament_target_dependencies(test_set_path_from_task
-      behaviortree_cpp
-      geometry_msgs
-      nav_msgs
+    target_link_libraries(test_set_path_from_task
+      ${behaviortree_cpp_TARGETS}
+      ${geometry_msgs_TARGETS}
+      ${nav_msgs_TARGETS}
     )
   endif()
 
@@ -281,10 +281,10 @@ if(BUILD_TESTING)
     target_link_libraries(test_get_sub_path
       ${PROJECT_NAME}_bt_plugins
     )
-    ament_target_dependencies(test_get_sub_path
-      behaviortree_cpp
-      geometry_msgs
-      nav_msgs
+    target_link_libraries(test_get_sub_path
+      ${behaviortree_cpp_TARGETS}
+      ${geometry_msgs_TARGETS}
+      ${nav_msgs_TARGETS}
     )
   endif()
 
@@ -298,9 +298,9 @@ if(BUILD_TESTING)
     target_link_libraries(test_hover_reentry
       ${PROJECT_NAME}_bt_plugins
     )
-    ament_target_dependencies(test_hover_reentry
-      behaviortree_cpp
-      rclcpp
+    target_link_libraries(test_hover_reentry
+      ${behaviortree_cpp_TARGETS}
+      ${rclcpp_TARGETS}
     )
   endif()
 
@@ -314,9 +314,9 @@ if(BUILD_TESTING)
     target_link_libraries(test_goto_reentry
       ${PROJECT_NAME}_bt_plugins
     )
-    ament_target_dependencies(test_goto_reentry
-      behaviortree_cpp
-      rclcpp
+    target_link_libraries(test_goto_reentry
+      ${behaviortree_cpp_TARGETS}
+      ${rclcpp_TARGETS}
     )
   endif()
 
@@ -330,10 +330,10 @@ if(BUILD_TESTING)
     target_link_libraries(test_robot_on_path
       ${PROJECT_NAME}_bt_plugins
     )
-    ament_target_dependencies(test_robot_on_path
-      behaviortree_cpp
-      geometry_msgs
-      nav_msgs
+    target_link_libraries(test_robot_on_path
+      ${behaviortree_cpp_TARGETS}
+      ${geometry_msgs_TARGETS}
+      ${nav_msgs_TARGETS}
     )
   endif()
 endif()
