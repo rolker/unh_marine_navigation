@@ -339,9 +339,11 @@ and the velocity, never the path. So, by design:
   corridor, so the line counts as reached at once. On any other such line
   (its start more than `corridor_half_width` north or south of the end, due
   north and due south included) it counts as reached once the boat comes
-  within `corridor_half_width` of the east-west line through the end, up to
-  `corridor_half_width` short of the end; on a due north or due south line,
-  while the boat is at or east of the line.
+  within `corridor_half_width` of the east-west line through the end, at
+  least `corridor_half_width` short of the end: `corridor_half_width /
+  |sin(heading)|` along the line in general, exactly `corridor_half_width` on
+  a due north or due south line (there while the boat is at or east of the
+  line).
 - **Use it only where every survey line is straight (two-pose).** On a
   multi-leg or closed pattern (racetrack, expanding box) an earlier leg can
   pass through the corridor beyond the gate and end the line early. The
