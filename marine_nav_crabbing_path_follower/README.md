@@ -344,9 +344,11 @@ and the velocity, never the path. So, by design:
   north and due south included) it counts as reached once the boat comes
   within `corridor_half_width` of the east-west line through the end, at
   least `corridor_half_width` short of the end: `corridor_half_width /
-  |sin(heading)|` along the line in general, exactly `corridor_half_width` on
-  a due north or due south line (there while the boat is at or east of the
-  line).
+  |sin(a)|` along the line, where `a` is the angle between the line and the
+  map's x axis (east), so exactly `corridor_half_width` on a line parallel to
+  y (due north or due south; there while the boat is at or east of the line).
+  If `xy_goal_tolerance` is above zero and larger than that distance, the
+  goal ends earlier, as soon as the boat is within that radius of the end.
 - **Use it only where every survey line is straight (two-pose).** On a
   multi-leg or closed pattern (racetrack, expanding box) an earlier leg can
   pass through the corridor beyond the gate and end the line early. The
