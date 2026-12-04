@@ -104,11 +104,13 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_run_tasks_goal_checker_ports
     test/test_run_tasks_goal_checker_ports.py)
 
-  # The installed run_tasks.xml names only node types Nav2's built-in BT
-  # plugins and marine_nav_behavior_tree_bt_plugins register.
+  # The installed run_tasks.xml names only node types and ports Nav2's
+  # built-in BT plugins and marine_nav_behavior_tree_bt_plugins register,
+  # and gives each blackboard entry one type.
   find_package(behaviortree_cpp REQUIRED)
   find_package(nav2_behavior_tree REQUIRED)
   find_package(nav2_util REQUIRED)
+  find_package(tinyxml2 REQUIRED)
   ament_add_gtest(test_run_tasks_loads test/test_run_tasks_loads.cpp)
   if(TARGET test_run_tasks_loads)
     target_compile_definitions(test_run_tasks_loads PRIVATE
@@ -117,6 +119,7 @@ if(BUILD_TESTING)
       ${behaviortree_cpp_TARGETS}
       ${nav2_behavior_tree_TARGETS}
       ${nav2_util_TARGETS}
+      tinyxml2::tinyxml2
     )
   endif()
 
