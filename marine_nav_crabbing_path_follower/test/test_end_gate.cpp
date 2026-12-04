@@ -6,12 +6,14 @@
 
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <string>
 #include <vector>
 
 #include "geometry_msgs/msg/pose.hpp"
 #include "geometry_msgs/msg/twist.hpp"
+#include "nav_msgs/msg/path.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "rclcpp_lifecycle/lifecycle_node.hpp"
 #include "marine_nav_utilities/nav2_compat.hpp"
@@ -178,6 +180,34 @@ TEST_F(EndGateCheckerTest, IntegerYamlValuesAreAccepted)
   geometry_msgs::msg::Twist velocity_tolerance;
   ASSERT_TRUE(checker->getTolerances(tolerance, velocity_tolerance));
   EXPECT_DOUBLE_EQ(tolerance.position.x, 10.0);
+}
+
+// The entry points the controller_server calls, through nav2_core::GoalChecker
+// on the distribution's interface. After Jazzy they take the path handler's
+// transformed plan (unused by the gate), isGoalXYReached is the same test, and
+// getTolerances reports the path length tolerance as not measured.
+TEST_F(EndGateCheckerTest, ServerInterfaceRunsTheGate)
+{
+  auto checker = make({rclcpp::Parameter("end_gate_goal_checker.xy_goal_tolerance", 7.0)});
+  nav2_core::GoalChecker & server_view = *checker;
+  const auto goal = poseAt(100.0, 0.0, 0.0);
+  geometry_msgs::msg::Pose tolerance;
+  geometry_msgs::msg::Twist velocity_tolerance;
+#if MARINE_NAV_NAV2_AFTER_JAZZY
+  const nav_msgs::msg::Path plan;
+  EXPECT_FALSE(server_view.isGoalReached(poseAt(90.0, 0.0, 0.0), goal, still_, plan));
+  EXPECT_TRUE(server_view.isGoalReached(poseAt(120.0, 10.0, 0.0), goal, still_, plan));
+  EXPECT_FALSE(server_view.isGoalXYReached(poseAt(90.0, 0.0, 0.0), goal, still_, plan));
+  EXPECT_TRUE(server_view.isGoalXYReached(poseAt(120.0, 10.0, 0.0), goal, still_, plan));
+  double path_length_tolerance = 0.0;
+  ASSERT_TRUE(server_view.getTolerances(tolerance, velocity_tolerance, path_length_tolerance));
+  EXPECT_EQ(path_length_tolerance, std::numeric_limits<double>::lowest());
+#else
+  EXPECT_FALSE(server_view.isGoalReached(poseAt(90.0, 0.0, 0.0), goal, still_));
+  EXPECT_TRUE(server_view.isGoalReached(poseAt(120.0, 10.0, 0.0), goal, still_));
+  ASSERT_TRUE(server_view.getTolerances(tolerance, velocity_tolerance));
+#endif
+  EXPECT_DOUBLE_EQ(tolerance.position.x, 7.0);
 }
 
 TEST_F(EndGateCheckerTest, InvalidStartupValueFallsBackToTheDefault)

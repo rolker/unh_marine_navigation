@@ -449,6 +449,37 @@ protected:
 
 }  // namespace
 
+// The entry points the controller_server calls, through nav2_core::Controller
+// on the distribution's interface. After Jazzy that is newPathReceived and the
+// five-argument computeVelocityCommands, whose transformed plan and goal the
+// follower ignores (it steers by its own cursor on the raw plan): the command
+// is the one the direct calls give in the lead-in test below.
+TEST_F(PastEndFollowerTest, ServerInterfaceRunsTheSameControlLaw)
+{
+  bringUp(demoProfile());
+  const auto path = line({{0.0, 0.0}, {0.0, 60.0}});
+  plan_size_ = path.poses.size();
+  nav2_core::Controller & server_view = follower_;
+  Boat boat;
+  boat.x = 25.0;
+  boat.y = 61.0;
+  boat.yaw = M_PI;
+#if MARINE_NAV_NAV2_AFTER_JAZZY
+  server_view.newPathReceived(path);
+  const auto cmd = server_view.computeVelocityCommands(
+    poseOf(boat, 0.0), geometry_msgs::msg::Twist(), nullptr, nav_msgs::msg::Path(),
+    geometry_msgs::msg::PoseStamped());
+#else
+  server_view.setPlan(path);
+  const auto cmd = server_view.computeVelocityCommands(
+    poseOf(boat, 0.0), geometry_msgs::msg::Twist(), nullptr);
+#endif
+  EXPECT_EQ(follower_.cursor(), 1);
+  const double error = wrap(std::atan2(60.0 - 61.0, 0.0 - 25.0) - boat.yaw);
+  EXPECT_NEAR(cmd.twist.angular.z, error, 1e-6);
+  EXPECT_NEAR(cmd.twist.linear.x, 10.0 * 0.5 * std::cos(error), 1e-6);
+}
+
 // Today's lead-in geometry: a 2-pose transit north from the end of one survey
 // line to the start of the next, 60 m over; the boat came out of the U-turn
 // past the transit's end and 25 m short of the line start along the new line
