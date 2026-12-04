@@ -40,9 +40,16 @@ protected:
 
   void onPreempt(typename ActionT::Goal::ConstSharedPtr goal) override;
 
+#if MARINE_NAV_NAV2_AFTER_JAZZY
+  // Nav2 after Jazzy passes the status by non-const reference.
+  void goalCompleted(
+    typename ActionT::Result::SharedPtr result,
+    nav2_behavior_tree::BtStatus & final_bt_status) override;
+#else
   void goalCompleted(
     typename ActionT::Result::SharedPtr result,
     const nav2_behavior_tree::BtStatus final_bt_status) override;
+#endif
 
   bool initializeTaskList(ActionT::Goal::ConstSharedPtr goal);
 private:

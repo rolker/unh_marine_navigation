@@ -184,9 +184,15 @@ void TaskNavigator::onPreempt(typename ActionT::Goal::ConstSharedPtr goal)
   bt_action_server_->acceptPendingGoal();
 }
 
+#if MARINE_NAV_NAV2_AFTER_JAZZY
+void TaskNavigator::goalCompleted(
+  typename ActionT::Result::SharedPtr result,
+  nav2_behavior_tree::BtStatus & /*final_bt_status*/)
+#else
 void TaskNavigator::goalCompleted(
   typename ActionT::Result::SharedPtr result,
   const nav2_behavior_tree::BtStatus final_bt_status)
+#endif
 {
   auto blackboard = bt_action_server_->getBlackboard();
   auto task_list_entry = blackboard->getEntry("task_list");
