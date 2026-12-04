@@ -31,6 +31,7 @@
 #include "rcl/time.h"
 #include "rclcpp/rclcpp.hpp"
 #include "rclcpp_lifecycle/lifecycle_node.hpp"
+#include "marine_nav_utilities/nav2_compat.hpp"
 
 #include "marine_control/control_server.hpp"
 #include "marine_control_interfaces/msg/control_item.hpp"
@@ -48,6 +49,7 @@
 
 #include "marine_nav_crabbing_path_follower/crabbing_path_follower.h"
 
+using marine_nav_utilities::nav2_compat::PluginNode;
 using marine_control_interfaces::msg::ControlItem;
 using marine_control_interfaces::msg::ControlSet;
 using marine_control_interfaces::msg::ControlValue;
@@ -62,7 +64,7 @@ constexpr char kChangeTopic[] = "~/control/FollowPath/change";
 // Declare every control the plugin exposes (default_speed + the fourteen tunables),
 // matching what configure() does, so the bound ControlSet is complete.
 void declareAll(
-  const rclcpp_lifecycle::LifecycleNode::SharedPtr & node, const std::string & name)
+  const PluginNode::SharedPtr & node, const std::string & name)
 {
   marine_nav_crabbing_path_follower::declareCrabbingDefaultSpeed(node, name);
   marine_nav_crabbing_path_follower::declareCrabbingControlParams(node, name);
@@ -104,14 +106,14 @@ class CrabbingControlTest : public ::testing::Test
 protected:
   // Make a controller_server stand-in node, optionally with parameter overrides
   // (used to simulate a platform setting a custom <name>.<t>_range at startup).
-  rclcpp_lifecycle::LifecycleNode::SharedPtr makeNode(
+  PluginNode::SharedPtr makeNode(
     const std::vector<rclcpp::Parameter> & overrides = {})
   {
     rclcpp::NodeOptions options;
     if (!overrides.empty()) {
       options.parameter_overrides(overrides);
     }
-    return std::make_shared<rclcpp_lifecycle::LifecycleNode>("ctrl_srv", options);
+    return std::make_shared<PluginNode>("ctrl_srv", options);
   }
 };
 
@@ -424,7 +426,7 @@ protected:
     return predicate();
   }
 
-  rclcpp_lifecycle::LifecycleNode::SharedPtr node_;
+  PluginNode::SharedPtr node_;
   std::unique_ptr<marine_control::ControlServer> server_;
   rclcpp::Node::SharedPtr client_;
   rclcpp::Publisher<ControlValue>::SharedPtr change_pub_;
@@ -535,7 +537,7 @@ class NeverReachedGoalChecker : public nav2_core::GoalChecker
 {
 public:
   void initialize(
-    const rclcpp_lifecycle::LifecycleNode::WeakPtr &, const std::string &,
+    const PluginNode::WeakPtr &, const std::string &,
     const std::shared_ptr<nav2_costmap_2d::Costmap2DROS>) override {}
   void reset() override {}
   bool isGoalReached(
@@ -687,7 +689,7 @@ protected:
     EXPECT_THROW(step(nan, 5.0), nav2_core::NoValidControl);
   }
 
-  rclcpp_lifecycle::LifecycleNode::SharedPtr node_;
+  PluginNode::SharedPtr node_;
   std::shared_ptr<CountingBuffer> tf_;
   std::shared_ptr<FrameOnlyCostmap> costmap_;
   NeverReachedGoalChecker checker_;

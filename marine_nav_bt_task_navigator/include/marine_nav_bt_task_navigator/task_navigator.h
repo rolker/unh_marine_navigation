@@ -3,6 +3,7 @@
 
 #include "nav2_core/behavior_tree_navigator.hpp"
 #include "marine_nav_interfaces/action/run_tasks.hpp"
+#include "marine_nav_utilities/nav2_compat.hpp"
 #include "behaviortree_cpp/loggers/groot2_publisher.h"
 #include <behaviortree_cpp/loggers/bt_cout_logger.h>
 #include "nav2_behavior_tree/ros_topic_logger.hpp"
@@ -23,12 +24,12 @@ public:
   }
 
   bool configure(
-    rclcpp_lifecycle::LifecycleNode::WeakPtr parent_node,
+    marine_nav_utilities::nav2_compat::PluginNode::WeakPtr parent_node,
     std::shared_ptr<nav2_util::OdomSmoother> odom_smoother) override;
 
   bool activate() override;
 
-  std::string getDefaultBTFilepath(rclcpp_lifecycle::LifecycleNode::WeakPtr node) override;
+  std::string getDefaultBTFilepath(marine_nav_utilities::nav2_compat::PluginNode::WeakPtr node) override;
 
   std::string getName() override {return std::string("run_tasks");}
 

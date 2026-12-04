@@ -12,7 +12,7 @@ namespace marine_nav_bt_task_navigator
 using marine_nav_tasks::TaskList;
 
 bool TaskNavigator::configure(
-  rclcpp_lifecycle::LifecycleNode::WeakPtr parent_node,
+  nav2_compat::PluginNode::WeakPtr parent_node,
   std::shared_ptr<nav2_util::OdomSmoother> odom_smoother)
 {
   auto node = parent_node.lock();
@@ -100,7 +100,7 @@ bool TaskNavigator::activate()
   return true;
 }
 
-std::string TaskNavigator::getDefaultBTFilepath(rclcpp_lifecycle::LifecycleNode::WeakPtr parent_node)
+std::string TaskNavigator::getDefaultBTFilepath(nav2_compat::PluginNode::WeakPtr parent_node)
 {
   std::string default_bt_xml_filename;
   auto node = parent_node.lock();

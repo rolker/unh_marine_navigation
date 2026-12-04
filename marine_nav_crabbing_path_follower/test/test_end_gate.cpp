@@ -14,10 +14,12 @@
 #include "geometry_msgs/msg/twist.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "rclcpp_lifecycle/lifecycle_node.hpp"
+#include "marine_nav_utilities/nav2_compat.hpp"
 
 #include "marine_nav_crabbing_path_follower/end_gate.hpp"
 #include "marine_nav_crabbing_path_follower/end_gate_goal_checker.hpp"
 
+using marine_nav_utilities::nav2_compat::PluginNode;
 using marine_nav_crabbing_path_follower::EndGateGoalChecker;
 using marine_nav_crabbing_path_follower::EndGateResult;
 using marine_nav_crabbing_path_follower::evaluateEndGate;
@@ -131,13 +133,13 @@ protected:
   {
     rclcpp::NodeOptions options;
     options.parameter_overrides(overrides);
-    node_ = std::make_shared<rclcpp_lifecycle::LifecycleNode>("end_gate_test", options);
+    node_ = std::make_shared<PluginNode>("end_gate_test", options);
     auto checker = std::make_shared<EndGateGoalChecker>();
     checker->initialize(node_, "end_gate_goal_checker", nullptr);
     return checker;
   }
 
-  rclcpp_lifecycle::LifecycleNode::SharedPtr node_;
+  PluginNode::SharedPtr node_;
   geometry_msgs::msg::Twist still_;
 };
 
