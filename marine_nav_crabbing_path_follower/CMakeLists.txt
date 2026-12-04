@@ -133,7 +133,7 @@ if(BUILD_TESTING)
   # the external marine_control device-control ADR, not this workspace's ADR-0003):
   # exercises the real declareCrabbingDefaultSpeed / declareCrabbingControlParams /
   # bindCrabbingControls helpers against a LifecycleNode + ControlServer (no nav2
-  # bring-up). Verifies the thirteen controls are advertised with their ranges/groups, a
+  # bring-up). Verifies the fifteen controls are advertised with their ranges/groups, a
   # platform _range override is honoured, an in-range change applies, and an
   # out-of-range change is rejected by the FloatingPointRange over the channel.
   ament_add_gtest(test_crabbing_control test/test_crabbing_control.cpp)
@@ -148,6 +148,24 @@ if(BUILD_TESTING)
     rclcpp_lifecycle
     tf2_ros
   )
+
+  # Past the end of the path: the pure steering law, and the real follower on a
+  # bare LifecycleNode, one cycle at a time and closed around a kinematic boat
+  # (10 m/s demo and 2 m/s echoboat profiles, convergence and an orbit that
+  # stall rule 1 must end).
+  ament_add_gtest(test_past_end test/test_past_end.cpp)
+  if(TARGET test_past_end)
+    target_link_libraries(test_past_end ${PROJECT_NAME})
+    ament_target_dependencies(test_past_end
+      geometry_msgs
+      nav2_core
+      nav2_costmap_2d
+      rclcpp
+      rclcpp_lifecycle
+      tf2
+      tf2_ros
+    )
+  endif()
 endif()
 
 ament_package()

@@ -7,7 +7,7 @@
 // declareCrabbingDefaultSpeed / declareCrabbingControlParams / bindCrabbingControls
 // helpers — the actual code the plugin runs — against a bare LifecycleNode and a
 // real ControlServer, with no nav2 bring-up. It checks that:
-//   - all thirteen controls (default_speed + twelve tunables) are advertised with
+//   - all fifteen controls (default_speed + fourteen tunables) are advertised with
 //     their default FloatingPointRange, UI group, and units;
 //   - a platform `<name>.<t>_range` startup override is honoured (and integer
 //     bounds are coerced; a malformed range falls back to the default);
@@ -59,7 +59,7 @@ constexpr char kName[] = "FollowPath";
 constexpr char kStateTopic[] = "~/control/FollowPath/state";
 constexpr char kChangeTopic[] = "~/control/FollowPath/change";
 
-// Declare every control the plugin exposes (default_speed + the twelve tunables),
+// Declare every control the plugin exposes (default_speed + the fourteen tunables),
 // matching what configure() does, so the bound ControlSet is complete.
 void declareAll(
   const rclcpp_lifecycle::LifecycleNode::SharedPtr & node, const std::string & name)
@@ -128,7 +128,7 @@ TEST_F(CrabbingControlTest, AdvertisesAllControlsWithRangesAndGroups)
   marine_nav_crabbing_path_follower::bindCrabbingControls(server, kName);
 
   const ControlSet set = server.build_control_set();
-  ASSERT_EQ(set.items.size(), 13u);
+  ASSERT_EQ(set.items.size(), 15u);
 
   // default_speed: handled separately from the generic helper, with its own
   // permissive panel range so the configure-time fallback is preserved.
@@ -184,6 +184,35 @@ TEST_F(CrabbingControlTest, AdvertisesAllControlsWithRangesAndGroups)
   EXPECT_EQ(curvature->units, "m");
   EXPECT_DOUBLE_EQ(curvature->min_value, 0.0);
   EXPECT_DOUBLE_EQ(curvature->max_value, 200.0);
+
+  // Past the end of the path (2026-10-22): two surge fractions in "speed".
+  for (const char * n : {"FollowPath.past_end_speed_factor",
+      "FollowPath.past_end_min_speed_factor"})
+  {
+    const auto * item = findItem(set, n);
+    ASSERT_NE(item, nullptr) << n;
+    EXPECT_EQ(item->type, ControlItem::TYPE_FLOAT);
+    EXPECT_EQ(item->group, "speed");
+    EXPECT_EQ(item->units, "");
+    EXPECT_DOUBLE_EQ(item->min_value, 0.0);
+    EXPECT_DOUBLE_EQ(item->max_value, 1.0);
+  }
+}
+
+TEST_F(CrabbingControlTest, PastEndFactorRangeCeilingClampedToDefault)
+{
+  // Like turn_speed_min_factor: the callback rejects v > 1.0, so a ceiling
+  // override above 1.0 is malformed and falls back to [0, 1].
+  auto node = makeNode(
+    {rclcpp::Parameter(
+      "FollowPath.past_end_speed_factor_range", std::vector<double>{0.0, 2.0})});
+  declareAll(node, kName);
+  marine_control::ControlServer server(node.get());
+  marine_nav_crabbing_path_follower::bindCrabbingControls(server, kName);
+  const auto * item =
+    findItem(server.build_control_set(), "FollowPath.past_end_speed_factor");
+  ASSERT_NE(item, nullptr);
+  EXPECT_DOUBLE_EQ(item->max_value, 1.0);
 }
 
 TEST_F(CrabbingControlTest, PlatformRangeOverrideIsHonoured)
@@ -303,7 +332,7 @@ TEST_F(CrabbingControlTest, NamespaceParamDifferentiatesTopicsWhenWrapped)
   // Both bind the same parameter set; only the channel differs.
   marine_control::ControlServer s1(node.get(), standalone);
   marine_nav_crabbing_path_follower::bindCrabbingControls(s1, kName);
-  ASSERT_EQ(s1.build_control_set().items.size(), 13u);
+  ASSERT_EQ(s1.build_control_set().items.size(), 15u);
 }
 
 class CrabbingControlChannelTest : public CrabbingControlTest
@@ -638,10 +667,15 @@ protected:
 };
 
 // The 2026-10-22 demo failure: a 2-pose line, the boat past the end and 100 m
-// to the side, the goal checker not satisfied. The follower commands zero, and
-// the stall monitor turns that into FailedToMakeProgress after the timeout.
-TEST_F(FollowerStallTest, PastTheEndAndOffToTheSideFailsAfterTheZeroCommandTimeout)
+// to the side, the goal checker not satisfied. With past-end steering off
+// (past_end_speed_factor 0, the behaviour of that day) the follower commands
+// zero, and the stall monitor turns that into FailedToMakeProgress after the
+// timeout.
+TEST_F(FollowerStallTest, PastTheEndWithSteeringOffFailsAfterTheZeroCommandTimeout)
 {
+  ASSERT_TRUE(
+    node_->set_parameter(rclcpp::Parameter("FollowPath.past_end_speed_factor", 0.0))
+    .successful);
   follower_.setPlan(line({{0.0, 0.0}, {100.0, 0.0}}));
   const auto start = std::chrono::steady_clock::now();
   // Before the timeout: zero commands, no exception.
@@ -666,6 +700,24 @@ TEST_F(FollowerStallTest, PastTheEndAndOffToTheSideFailsAfterTheZeroCommandTimeo
   // NoValidControl only.)
   EXPECT_THROW(step(150.0, 100.0), nav2_core::FailedToMakeProgress);
   // The follower never asked the stateful goal checker.
+  EXPECT_EQ(checker_.reached_calls, 0);
+}
+
+// The same place with the default past-end steering: the follower steers to
+// the final pose at a non-zero speed, so rule 2 does not fire; a boat that
+// does not close on it (here: does not move at all) trips rule 1 instead.
+TEST_F(FollowerStallTest, PastTheEndSteersBackAndAStuckBoatTripsRule1)
+{
+  follower_.setPlan(line({{0.0, 0.0}, {100.0, 0.0}}));
+  const auto cmd = step(150.0, 100.0);
+  EXPECT_EQ(follower_.cursor(), 1);
+  // Heading east (yaw 0), the end is behind to starboard: the floor speed
+  // (0.25 of the default 1 m/s) and a turn to starboard.
+  EXPECT_NEAR(cmd.twist.linear.x, 0.25, 1e-9);
+  EXPECT_LT(cmd.twist.angular.z, 0.0);
+  const std::string what = stepUntilStall(150.0, 100.0, 3.0);
+  ASSERT_FALSE(what.empty()) << "no FailedToMakeProgress within 3 s";
+  EXPECT_NE(what.find("rule 1"), std::string::npos) << what;
   EXPECT_EQ(checker_.reached_calls, 0);
 }
 
@@ -750,25 +802,32 @@ TEST_F(FollowerDoneTest, EnablingStallLiveMakesItThrow)
   EXPECT_FALSE(stepUntilStall(150.0, 100.0, 3.0).empty());
 }
 
-// Fix A: the done sentinel is not a latch. Past the end the follower commands
-// zero; once the boat drifts back alongside the line it re-engages.
+// Fix A: the done sentinel is not a latch. With past-end steering on
+// (past_end_speed_factor 0.5, the field value) the follower steers to the final
+// pose past the end (heading east, the end is behind: the floor speed, 0.25 of
+// the default 1 m/s); once the boat drifts back alongside the line it follows
+// the line again at the full speed.
 TEST_F(FollowerDoneTest, DriftingBackAlongsideTheLineReEngages)
 {
+  ASSERT_TRUE(node_->set_parameter(rclcpp::Parameter("FollowPath.past_end_speed_factor", 0.5))
+    .successful);
   follower_.setPlan(line({{0.0, 0.0}, {100.0, 0.0}}));
   EXPECT_GT(step(50.0, 0.0).twist.linear.x, 0.0);
   const auto past = step(110.0, 5.0);
-  EXPECT_DOUBLE_EQ(past.twist.linear.x, 0.0);
+  EXPECT_NEAR(past.twist.linear.x, 0.25, 1e-9);
   EXPECT_EQ(follower_.cursor(), 1);  // the done sentinel
   const auto back = step(90.0, 5.0);
-  EXPECT_GT(back.twist.linear.x, 0.0);
+  EXPECT_GE(back.twist.linear.x, 1.0 - 1e-9);
   EXPECT_EQ(follower_.cursor(), 0);
 }
 
 TEST_F(FollowerDoneTest, DriftingBackOnAMultiSegmentLineReEngagesOnTheLastSegment)
 {
+  ASSERT_TRUE(node_->set_parameter(rclcpp::Parameter("FollowPath.past_end_speed_factor", 0.5))
+    .successful);
   follower_.setPlan(line({{0.0, 0.0}, {50.0, 0.0}, {100.0, 0.0}}));
   EXPECT_GT(step(75.0, 0.0).twist.linear.x, 0.0);
-  EXPECT_DOUBLE_EQ(step(120.0, 0.0).twist.linear.x, 0.0);
+  EXPECT_NEAR(step(120.0, 0.0).twist.linear.x, 0.25, 1e-9);  // past the end, end behind
   EXPECT_EQ(follower_.cursor(), 2);
   EXPECT_GT(step(80.0, 2.0).twist.linear.x, 0.0);
   EXPECT_EQ(follower_.cursor(), 1);
