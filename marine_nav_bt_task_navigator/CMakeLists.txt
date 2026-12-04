@@ -32,7 +32,11 @@ target_include_directories(${PROJECT_NAME}
   ${nav2_core_INCLUDE_DIRS}
 )
 
+# nav2_core_TARGETS: Rolling's nav2_core exports only its target (the
+# _INCLUDE_DIRS / _LIBRARIES variables are empty there); the variables are
+# kept for Jazzy.
 target_link_libraries(${PROJECT_NAME} PUBLIC
+  ${nav2_core_TARGETS}
   ${nav2_core_LIBRARIES}
   ${marine_nav_interfaces_TARGETS}
   marine_nav_behavior_tree::marine_nav_behavior_tree
