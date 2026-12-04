@@ -1616,20 +1616,6 @@ geometry_msgs::msg::TwistStamped CrabbingPathFollower::pastEndCommand(
     return cmd_vel;
   }
 
-  // The bearing to the final pose through the same heading loop as on the
-  // path. No crab angle: the cross-track PID corrects the offset from a
-  // segment, and on the line of sight to the final pose that offset is zero by
-  // construction; a current is absorbed by re-aiming at the final pose every
-  // cycle. The PID is not run here, so its state is kept for the path; a
-  // past-end spell longer than pid.reset_threshold_seconds restarts it when
-  // the boat is back alongside, like any other pause.
-  const double heading_rate_gain = heading_rate_gain_.load();
-  const double max_yaw_rate = max_yaw_rate_.load();
-  cmd_vel.twist.angular.z =
-    std::clamp(heading_rate_gain * steer.heading_error, -max_yaw_rate, max_yaw_rate);
-  cmd_vel.twist.linear.x = std::max(path_speed, 0.0) * steer.speed_fraction;
-
-  if (log_now) {
   // The path speed on the last segment, by the same rule as on the path: the
   // commanded speed, unless the last segment's pose stamps give a trajectory
   // speed (distance / time), which then wins. Read only with steering on: the
@@ -1646,6 +1632,20 @@ geometry_msgs::msg::TwistStamped CrabbingPathFollower::pastEndCommand(
     }
   }
 
+  // The bearing to the final pose through the same heading loop as on the
+  // path. No crab angle: the cross-track PID corrects the offset from a
+  // segment, and on the line of sight to the final pose that offset is zero by
+  // construction; a current is absorbed by re-aiming at the final pose every
+  // cycle. The PID is not run here, so its state is kept for the path; a
+  // past-end spell longer than pid.reset_threshold_seconds restarts it when
+  // the boat is back alongside, like any other pause.
+  const double heading_rate_gain = heading_rate_gain_.load();
+  const double max_yaw_rate = max_yaw_rate_.load();
+  cmd_vel.twist.angular.z =
+    std::clamp(heading_rate_gain * steer.heading_error, -max_yaw_rate, max_yaw_rate);
+  cmd_vel.twist.linear.x = std::max(path_speed, 0.0) * steer.speed_fraction;
+
+  if (log_now) {
     RCLCPP_INFO(
       logger_,
       "CrabbingPathFollower: past the end of the path (segment cursor %d of %d, "
@@ -1660,6 +1660,20 @@ geometry_msgs::msg::TwistStamped CrabbingPathFollower::pastEndCommand(
       steer.bearing << " heading_error " << steer.heading_error << " speed_fraction " <<
       steer.speed_fraction << " linear.x " << cmd_vel.twist.linear.x << " angular.z " <<
       cmd_vel.twist.angular.z);
+
+  // The same last-line check as the path branch's: no non-finite path is
+  // known (the vessel pose and the plan are checked before this), so this is
+  // insurance.
+  if (!isFiniteTwist(cmd_vel.twist)) {
+    pid_->reset(false);
+    slew_initialized_ = false;
+    throw nav2_core::NoValidControl(
+            "CrabbingPathFollower: non-finite past-the-end command (linear.x " +
+            std::to_string(cmd_vel.twist.linear.x) + ", angular.z " +
+            std::to_string(cmd_vel.twist.angular.z) + ") at segment " +
+            std::to_string(current_segment_) + " of " +
+            std::to_string(global_plan_.poses.size()) + " plan poses");
+  }
 
   if (visualize_) {
     publish_visualization(cmd_vel);
