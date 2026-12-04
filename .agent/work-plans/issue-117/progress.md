@@ -1863,3 +1863,16 @@ The approach is right: merge the field tip, then switch steering off by default.
 - [ ] Plan the `test_crabbing_control.cpp` conflict: keep HEAD's `FollowerDoneTest`/`FollowerStallTest` split and its two stall-default tests; set factor 0.5 where 0.25 is expected; fix the fixture names in step 3.
 - [ ] Add a step that gives `test_past_end` a real distance to go with HEAD's stall-off gating (owner picks the direction), and note the expected failures in the "as the field wrote them" run.
 - [ ] Optional: extend `StallIsOffByDefaultAndNeverThrows` rather than add a new test; concrete build/test/baseline commands; avoidance README in step 4.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-04 09:11 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (plan review needs-work with two must-fixes; revise is the host's answer at plan; the test-fix choice is mechanism, decided here and listed for the owner's veto)
+**After**: plan
+**Decision**: revise
+
+Take in from the Plan Review at b080d79:
+- Must-fix 1: the merge conflicts in three files (follower README, src/crabbing_path_follower.cpp past-the-end branch, test/test_crabbing_control.cpp), checked with `git merge-tree --write-tree HEAD 32d6aff`. Resolve the .cpp to the field's `return pastEndCommand(...)` path, keeping HEAD's per-instance log timer (`last_past_end_log_s_`) and moving the field's new "back alongside segment" log onto a per-instance timer too, not RCLCPP_INFO_THROTTLE (whose throttle is shared across instances, what HEAD's timer fixed). State the INFO lines a vessel sees at the default (two, not one). In the test file keep HEAD's FollowerDoneTest/FollowerStallTest split, StallIsOffByDefaultAndNeverThrows and EnablingStallLiveMakesItThrow; place the field's drifting-back cases where HEAD put them, with the factor set explicitly where they expect the 0.25 floor.
+- Must-fix 2 (host decision, owner may veto): test_past_end runs its closed-loop cases with `stall.enabled` true in its test profiles, so `distanceToGoThisCycle()` is computed as it was in the field and the "no stall verdict" cases are not vacuous. Undoing it: compute the distance in the test harness instead, one test-file change. Add a guard that fails if `distanceToGoThisCycle()` is NaN in a case that expects a verdict check, so this cannot pass vacuously again.
+- Suggestions, take all: extend StallIsOffByDefaultAndNeverThrows with the factor-default check instead of a new test; name packages and job counts in the build and test commands (`MAKEFLAGS=-j4 ./build.sh --parallel-workers 2 --packages-up-to marine_nav_crabbing_path_follower marine_nav_avoidance_controller marine_nav_bt_task_navigator`, then `./test.sh --parallel-workers 2 --packages-select ...`, build first) and say how the 991cfe4 baseline build and warning count are obtained; add the avoidance_controller README to the default-off README commit; cover "rule 2 normally does not fire past the end" and "ended by stall rule 1" as true only with stall and steering on.
