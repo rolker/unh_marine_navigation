@@ -107,7 +107,7 @@ std::string TaskNavigator::getDefaultBTFilepath(nav2_compat::PluginNode::WeakPtr
 
   if (!node->has_parameter("default_task_navigator_bt_xml")) {
     std::string pkg_share_dir =
-      ament_index_cpp::get_package_share_directory("marine_nav_bt_task_navigator");
+      nav2_compat::get_package_share_directory("marine_nav_bt_task_navigator");
     node->declare_parameter<std::string>(
       "default_task_navigator_bt_xml",
       pkg_share_dir +
