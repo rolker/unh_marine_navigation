@@ -111,3 +111,20 @@ Fold in the optional item: run marine_autonomy_integration_tests after the rebui
 **Decided-by**: host (pre-push review approved, round 1; picks verbatim; no workflow files touched)
 **After**: publish
 **Decision**: publish
+
+## Integrated Review
+**Status**: complete
+**When**: 2026-12-04 12:59 -05:00
+**By**: Claude Code Agent (claude-haiku-5-5)
+**Reviews-read**: none
+
+**PR**: #130 at `d90bf16`
+**Sources**: 2 (Local Review (Pre-Push) round 1, approved with no open findings; CI rollup). No GitHub reviews or conversation comments; no Copilot review requested.
+**Cross-source confirmations**: 0
+**CI**: all-pass (build-and-test (jazzy) success; build-and-test (rolling) skipped, expected on jazzy)
+
+### Findings
+- none open
+
+### False positives
+- none
