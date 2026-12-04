@@ -2177,3 +2177,13 @@ No GitHub reviews or conversation comments on the PR. CI: `build-and-test (jazzy
 No open must-fix or suggestion items. Ready for owner review/merge.
 
 ### False positives
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-04 10:04 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: owner
+**After**: merge
+**Decision**: merge
+
+Owner chose "Merge" for PR 126 (part 5 of 5). Jazzy CI passed at a3d0542; later heads are records only. Parked (steering-on only): decorator obstacle check on the turn back, final yaw ignored, negative stamp throws, parameter-callback ordering, five pre-existing dangling-pointer tests.
