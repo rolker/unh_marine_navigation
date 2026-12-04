@@ -20,6 +20,7 @@ find_package(nav2_util REQUIRED)
 find_package(pluginlib REQUIRED)
 find_package(rcl_interfaces REQUIRED)
 find_package(rclcpp REQUIRED)
+find_package(rclcpp_lifecycle REQUIRED)
 find_package(tf2 REQUIRED)
 find_package(visualization_msgs REQUIRED)
 
@@ -56,6 +57,7 @@ target_link_libraries(${PROJECT_NAME}
   ${pluginlib_TARGETS}
   ${rcl_interfaces_TARGETS}
   ${rclcpp_TARGETS}
+  ${rclcpp_lifecycle_TARGETS}
   ${tf2_TARGETS}
   ${visualization_msgs_TARGETS}
 )
