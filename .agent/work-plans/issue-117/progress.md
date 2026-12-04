@@ -2125,3 +2125,11 @@ No GitHub reviews or conversation comments on the PR (no Copilot request; not a 
 **Decision**: address
 
 S2: fix the README end-gate bullet's undefined "heading". The PR-body controls line was corrected by the host on GitHub (names past_end_speed_factor and past_end_min_speed_factor); no code change.
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-04 09:56 -05:00
+**By**: Claude Code Agent (claude-sonnet-5-5)
+**Reviews-read**: Integrated Review 7e3b185
+
+Addressed S2: the end-gate README bullet now defines the angle `a` as the angle between the line and the map's x axis (east), so `corridor_half_width / |sin(a)|` is exactly `corridor_half_width` on a line parallel to y. Added that `xy_goal_tolerance` above zero and larger than that distance ends the goal earlier (checked against `evaluateEndGate`: the radius test runs first). Docs only, no build. Commit `a520428`. The PR-body fix was done by the host.
