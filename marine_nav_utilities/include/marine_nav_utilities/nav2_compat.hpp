@@ -9,7 +9,10 @@
 // switch. A package that includes it declares the Nav2 packages it needs:
 //   - Rolling: nav2_ros_common (it also comes through nav2_util, nav2_core and
 //     nav2_behavior_tree);
-//   - Jazzy: nav2_util and rclcpp_lifecycle (nav2_behavior_tree for BtNode).
+//   - Jazzy: nav2_util, rclcpp and rclcpp_lifecycle.
+// Keep the Jazzy branch to those: a header it adds is a dependency of every
+// package that includes the shim (ament_index_cpp, once here, broke the Jazzy
+// build of the packages that do not use it).
 //
 // Also defines MARINE_NAV_NAV2_AFTER_JAZZY (1 on the Rolling branch, 0 on
 // Jazzy) for the API changes that are not a type or a name: the controller
@@ -47,16 +50,11 @@ using BtNode = nav2::LifecycleNode;
 
 using nav2::declare_parameter_if_not_declared;
 
-// ament_index_cpp::get_package_share_directory is gone after Jazzy
-// (get_package_share_path); nav2's wrapper picks whichever rclcpp has.
-using nav2::get_package_share_directory;
-
 }  // namespace nav2_compat
 }  // namespace marine_nav_utilities
 
 #elif __has_include("nav2_util/node_utils.hpp")
 
-#include "ament_index_cpp/get_package_share_directory.hpp"
 #include "nav2_util/node_utils.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "rclcpp_lifecycle/lifecycle_node.hpp"
@@ -73,8 +71,6 @@ using PluginNode = rclcpp_lifecycle::LifecycleNode;
 using BtNode = rclcpp::Node;
 
 using nav2_util::declare_parameter_if_not_declared;
-
-using ament_index_cpp::get_package_share_directory;
 
 }  // namespace nav2_compat
 }  // namespace marine_nav_utilities

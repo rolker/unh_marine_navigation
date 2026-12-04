@@ -10,12 +10,15 @@ if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
 endif()
 
 find_package(ament_cmake REQUIRED)
+find_package(ament_index_cpp REQUIRED)
 find_package(nav2_core REQUIRED)
+find_package(nav2_util REQUIRED)
 find_package(marine_nav_behavior_tree REQUIRED)
 find_package(marine_nav_interfaces REQUIRED)
 find_package(marine_nav_tasks REQUIRED)
 find_package(marine_nav_utilities REQUIRED)
 find_package(rclcpp REQUIRED)
+find_package(rclcpp_lifecycle REQUIRED)
 
 add_library(${PROJECT_NAME} SHARED
   src/task_navigator.cpp
@@ -43,8 +46,14 @@ target_link_libraries(${PROJECT_NAME} PUBLIC
   marine_nav_behavior_tree::marine_nav_behavior_tree
   marine_nav_tasks::marine_nav_tasks
   marine_nav_utilities::marine_nav_utilities
+  ${nav2_util_TARGETS}
   rclcpp::rclcpp
+  rclcpp_lifecycle::rclcpp_lifecycle
 )
+
+# ament_index_cpp: task_navigator.cpp finds its share directory with it on
+# Jazzy (nav2's wrapper after Jazzy).
+target_link_libraries(${PROJECT_NAME} PRIVATE ${ament_index_cpp_TARGETS})
 
 
 pluginlib_export_plugin_description_file(nav2_core navigator_plugin.xml)

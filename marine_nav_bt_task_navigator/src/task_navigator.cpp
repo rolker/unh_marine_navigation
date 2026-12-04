@@ -4,7 +4,28 @@
 #include "marine_nav_behavior_tree/bt_types.h"
 #include "marine_nav_utilities/nav2_compat.hpp"
 
+#if !MARINE_NAV_NAV2_AFTER_JAZZY
+#include "ament_index_cpp/get_package_share_directory.hpp"
+#endif
+
 namespace nav2_compat = marine_nav_utilities::nav2_compat;
+
+namespace
+{
+
+// ament_index_cpp::get_package_share_directory is deprecated after Jazzy
+// (get_package_share_path); nav2's wrapper (nav2_ros_common/node_utils.hpp,
+// through the shim) picks whichever rclcpp has.
+std::string packageShareDirectory(const std::string & package_name)
+{
+#if MARINE_NAV_NAV2_AFTER_JAZZY
+  return nav2::get_package_share_directory(package_name);
+#else
+  return ament_index_cpp::get_package_share_directory(package_name);
+#endif
+}
+
+}  // namespace
 
 namespace marine_nav_bt_task_navigator
 {
@@ -113,7 +134,7 @@ std::string TaskNavigator::getDefaultBTFilepath(nav2_compat::PluginNode::WeakPtr
 
   if (!node->has_parameter("default_task_navigator_bt_xml")) {
     std::string pkg_share_dir =
-      nav2_compat::get_package_share_directory("marine_nav_bt_task_navigator");
+      packageShareDirectory("marine_nav_bt_task_navigator");
     node->declare_parameter<std::string>(
       "default_task_navigator_bt_xml",
       pkg_share_dir +
