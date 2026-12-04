@@ -1,6 +1,19 @@
 #include "marine_nav_behavior_tree/plugins/action/path_to_pose_vector.h"
+
+#include <utility>
+#include <vector>
+
+#include "marine_nav_utilities/nav2_compat.hpp"
 #include "nav_msgs/msg/path.hpp"
 #include "geometry_msgs/msg/pose_stamped.hpp"
+#if MARINE_NAV_NAV2_AFTER_JAZZY
+#include "nav_msgs/msg/goals.hpp"
+#endif
+
+// The "poses" output feeds Nav2's RemovePassedGoals and
+// ComputePathThroughPoses goals ports: std::vector<PoseStamped> on Jazzy,
+// nav_msgs::msg::Goals after Jazzy (BT.CPP rejects the tree when a blackboard
+// entry is used with two types).
 
 namespace marine_nav_behavior_tree
 {
@@ -14,7 +27,11 @@ BT::PortsList PathToPoseVector::providedPorts()
 {
   return {
     BT::InputPort<nav_msgs::msg::Path>("path", "{path}", "Path to convert to pose vector"),
+#if MARINE_NAV_NAV2_AFTER_JAZZY
+    BT::OutputPort<nav_msgs::msg::Goals>("poses", "{poses}", "Goals (the path's poses) to set")
+#else
     BT::OutputPort<std::vector<geometry_msgs::msg::PoseStamped> >("poses", "{poses}", "Vector of poses to set")
+#endif
   };
 }
 
@@ -34,7 +51,14 @@ BT::NodeStatus PathToPoseVector::tick()
     poses.push_back(p);
   }
 
+#if MARINE_NAV_NAV2_AFTER_JAZZY
+  nav_msgs::msg::Goals goals;
+  goals.header.frame_id = path.value().header.frame_id;  // stamp left zero, as the poses'
+  goals.goals = std::move(poses);
+  setOutput("poses", goals);
+#else
   setOutput("poses", poses);
+#endif
 
   return BT::NodeStatus::SUCCESS;
 }
