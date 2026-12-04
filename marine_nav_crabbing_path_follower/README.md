@@ -243,18 +243,21 @@ default `stall.restart_gap_s`, so each retry starts with a clean monitor.
 ### Parameters
 
 All under `<plugin name>.` (for example `FollowPath.stall.enabled`). The
-numbers are declared with a `FloatingPointRange` descriptor (the Range column)
-and dynamic typing, so an integer YAML value is accepted and coerced. They are
-live (`ros2 param set`) and not on the marine_control panel.
+numbers are declared with dynamic typing, so an integer YAML value is accepted
+and coerced, and on Jazzy also with a `FloatingPointRange` descriptor (the
+Range column). rclcpp after Jazzy refuses any non-double value of a parameter
+with such a range, so on Rolling the descriptor has none and the follower
+checks the Range itself. They are live (`ros2 param set`) and not on the
+marine_control panel.
 
-- At startup, a double outside the Range fails at declare, and the
-  controller_server's configure fails. A value inside the Range that the
-  Validation column rejects (for example 0 where > 0 is needed), a NaN or a
-  non-numeric value is warned and the default kept.
-- Live, rclcpp rejects a double outside the Range and the follower's parameter
-  callback rejects what the Validation column does.
-- An integer value is checked against the lower bound only, at startup and
-  live: an integer above the Range is accepted (a known gap).
+- At startup, on Jazzy a double outside the Range fails at declare, and the
+  controller_server's configure fails. A value above the Range (an integer on
+  Jazzy, any number on Rolling), a value the Validation column rejects (for
+  example 0 where > 0 is needed), a NaN or a non-numeric value is warned and
+  the default kept.
+- Live, a value outside the Range (rejected by rclcpp for a double on Jazzy)
+  and what the Validation column rejects are refused by the follower's
+  parameter callback.
 - `stall.enabled` is declared as a bool: any other type fails at declare (the
   controller_server's configure fails) or is rejected live.
 
@@ -327,7 +330,9 @@ quaternion (all zero) disables the gate and leaves the radius. The checker
 is stateless, and `getTolerances()` reports `xy_goal_tolerance`.
 
 The `nav2_core::GoalChecker` interface sees only the query pose, the goal pose
-and the velocity, never the path. So, by design:
+and the velocity, never the path (after Jazzy it also gets the controller
+server's transformed, pruned plan, which the checker does not use). So, by
+design:
 
 - **The goal pose's orientation must point along the line at its end.**
   `mission_manager` sets it for CAMP TrackLines (`camp_interface.alignPoses`:
@@ -363,16 +368,16 @@ and the velocity, never the path. So, by design:
 | `<checker id>.corridor_half_width` | `20.0` | [0, 1000] | gate half-width (m); 0 disables the gate |
 | `<checker id>.xy_goal_tolerance` | `5.0` | [0, 1000] | radius also accepted as reached (m); 0 disables it |
 
-Both are declared with a [0, 1000] `FloatingPointRange` descriptor and dynamic
-typing, so an integer YAML value is accepted and coerced.
+Both are declared with dynamic typing, so an integer YAML value is accepted
+and coerced, and on Jazzy also with a [0, 1000] `FloatingPointRange`
+descriptor (rclcpp after Jazzy refuses any non-double value of a parameter
+with such a range, so on Rolling the descriptor has none).
 
-- At startup, a double outside [0, 1000] fails at declare, and the
-  controller_server's configure fails. A negative integer, a NaN or a
-  non-numeric value is warned and the default used.
-- Live, rclcpp rejects a double outside [0, 1000] and the checker's parameter
-  callback rejects a value that is not a finite number >= 0.
-- An integer is checked against the lower bound only, at startup and live:
-  an integer above 1000 is accepted (a known gap).
+- At startup, on Jazzy a double outside [0, 1000] fails at declare, and the
+  controller_server's configure fails. Any other value outside [0, 1000], a
+  NaN or a non-numeric value is warned and the default used.
+- Live, the checker's parameter callback rejects a value that is not a finite
+  number in [0, 1000] (rclcpp already rejects a double outside it on Jazzy).
 
 ### Selecting it for survey lines only
 

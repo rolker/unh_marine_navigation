@@ -95,8 +95,9 @@ constexpr double kDefaultSpeedMax = 20.0;
 
 // The stall-monitor tunables (stall_monitor.hpp), declared by
 // declareCrabbingStallParams and validated by configure()'s read_validated and
-// the on-set-parameters callback with the same lower bound (exclusive_lo:
-// "> min" instead of ">= min"). The [min, max] band is the descriptor range.
+// the on-set-parameters callback with the same bounds (exclusive_lo:
+// "> min" instead of ">= min"; max inclusive). The [min, max] band is also
+// the descriptor range on Jazzy.
 // Not bound to the marine_control panel. stall.enabled (bool) is separate.
 struct StallTunable
 {
@@ -275,13 +276,21 @@ void declareCrabbingStallParams(
     fp_range.step = 0.0;  // continuous
     rcl_interfaces::msg::ParameterDescriptor descriptor;
     descriptor.description = t.description;
+#if MARINE_NAV_NAV2_AFTER_JAZZY
+    // rclcpp after Jazzy rejects any non-double value of a parameter that has
+    // a floating_point_range, dynamic typing or not, so the range would refuse
+    // the integer values dynamic typing is here to accept. No range in the
+    // descriptor; read_validated and the callback enforce [min, max].
+    (void)fp_range;
+#else
     descriptor.floating_point_range.push_back(fp_range);
+#endif
     // Dynamic typing: `stall.progress_window_s: 30` in YAML parses as an
     // integer, which a statically double-typed declare would reject with an
     // InvalidParameterTypeException, failing controller_server bring-up. It is
     // coerced by read_validated / the callback instead. rclcpp range-checks
-    // only doubles against floating_point_range, so the callback's lower-bound
-    // check is what guards an integer.
+    // only doubles against floating_point_range, so the callback's bound
+    // checks are what guard an integer.
     descriptor.dynamic_typing = true;
     nav2_compat::declare_parameter_if_not_declared(
       node, name + "." + t.suffix, rclcpp::ParameterValue(t.default_value), descriptor);
@@ -614,13 +623,26 @@ void CrabbingPathFollower::configure(
           if (target != nullptr) {
             const std::string suffix = name.substr(base.size() + 1);
             bool exclusive_lo = true;
+            double hi = std::numeric_limits<double>::infinity();
             for (const auto & t : kStallTunables) {
               if (suffix == t.suffix) {
                 exclusive_lo = t.exclusive_lo;
+                hi = t.max;
               }
             }
             double v;
-            if (!as_number(p, v) || !update(*target, v, 0.0, exclusive_lo, suffix.c_str())) {
+            if (!as_number(p, v)) {
+              return result;
+            }
+            // The descriptor's upper bound, checked here too: rclcpp does not
+            // range-check an integer, and has no range to check after Jazzy.
+            if (v > hi) {
+              result.successful = false;
+              result.reason = suffix + " must be <= " + std::to_string(hi) + "; got " +
+                std::to_string(v);
+              return result;
+            }
+            if (!update(*target, v, 0.0, exclusive_lo, suffix.c_str())) {
               return result;
             }
           }
@@ -655,7 +677,7 @@ void CrabbingPathFollower::configure(
   // callback below (same finite/lower-bound validation). exclusive_lo gates
   // ">lo" (gains, max_yaw_rate) vs ">=lo" (look-ahead distances / tolerance).
   auto read_validated = [&](const std::string & suffix, std::atomic<double> & target,
-      double lo, bool exclusive_lo) {
+      double lo, bool exclusive_lo, double hi = std::numeric_limits<double>::infinity()) {
       double v = target.load();
       const std::string pname = plugin_name_ + suffix;
       nav2_compat::declare_parameter_if_not_declared(node, pname, rclcpp::ParameterValue(v));
@@ -674,7 +696,7 @@ void CrabbingPathFollower::configure(
           pname.c_str(), target.load());
         return;
       }
-      if (std::isfinite(v) && (exclusive_lo ? v > lo : v >= lo)) {
+      if (std::isfinite(v) && (exclusive_lo ? v > lo : v >= lo) && v <= hi) {
         target.store(v);
       } else {
         RCLCPP_WARN(
@@ -719,7 +741,7 @@ void CrabbingPathFollower::configure(
   for (const auto & t : kStallTunables) {
     std::atomic<double> * target = stallTarget(t.suffix);
     if (target != nullptr) {
-      read_validated(std::string(".") + t.suffix, *target, 0.0, t.exclusive_lo);
+      read_validated(std::string(".") + t.suffix, *target, 0.0, t.exclusive_lo, t.max);
     }
   }
   {

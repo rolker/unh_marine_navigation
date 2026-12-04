@@ -36,7 +36,7 @@ namespace marine_nav_crabbing_path_follower
 // A degenerate (zero) orientation quaternion disables the gate (radius only).
 //
 // Stateless and side-effect free: isGoalReached may be called any number of
-// times. Both parameters are live (ros2 param set), validated finite >= 0.
+// times. Both parameters are live (ros2 param set), validated finite in [0, 1000].
 class EndGateGoalChecker : public nav2_core::GoalChecker
 {
 public:
