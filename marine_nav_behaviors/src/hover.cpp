@@ -32,6 +32,14 @@ void Hover::onConfigure()
   nav2_compat::declare_parameter_if_not_declared(
     node, behavior_name_+".generate_visualization", rclcpp::ParameterValue(generate_visualization_));
 
+  // The behavior_server's transform_tolerance (seconds; default 0.1). Jazzy's
+  // TimedBehavior read it into a member; Nav2 after Jazzy dropped that member
+  // (its own pose lookups use a staleness threshold), so Hover reads the same
+  // parameter itself. Declared if absent so a bare node (the tests) works.
+  nav2_compat::declare_parameter_if_not_declared(
+    node, "transform_tolerance", rclcpp::ParameterValue(transform_tolerance_s_));
+  node->get_parameter("transform_tolerance", transform_tolerance_s_);
+
   // Create the visualization publisher eagerly here, at lifecycle configure —
   // NOT lazily on the first hover. The behavior_server is configured early in
   // bringup, so the publisher endpoint exists before operator clients (CAMP,
@@ -112,7 +120,7 @@ nav2_behaviors::ResultStatus Hover::onRun(const std::shared_ptr<const HoverActio
   }
   else if (!nav2_util::getCurrentPose(
     target_pose_, *this->tf_, this->local_frame_, this->robot_base_frame_,
-    this->transform_tolerance_))
+    transform_tolerance_s_))
   {
     RCLCPP_ERROR(this->logger_, "Initial robot pose is not available.");
     return nav2_behaviors::ResultStatus{nav2_behaviors::Status::FAILED, HoverAction::Result::TF_ERROR};
@@ -126,7 +134,7 @@ nav2_behaviors::ResultStatus Hover::onCycleUpdate()
   geometry_msgs::msg::PoseStamped current_pose;
   if (!nav2_util::getCurrentPose(
       current_pose, *tf_, local_frame_, robot_base_frame_,
-      transform_tolerance_))
+      transform_tolerance_s_))
   {
     RCLCPP_ERROR(logger_, "Current robot pose is not available.");
     return nav2_behaviors::ResultStatus{nav2_behaviors::Status::FAILED, HoverAction::Result::TF_ERROR};
@@ -151,7 +159,7 @@ nav2_behaviors::ResultStatus Hover::onCycleUpdate()
     try
     {
       target_local = tf_->transform(
-        target_query, local_frame_, tf2::durationFromSec(transform_tolerance_));
+        target_query, local_frame_, tf2::durationFromSec(transform_tolerance_s_));
     }
     catch (const tf2::TransformException & ex)
     {
