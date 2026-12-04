@@ -2029,3 +2029,41 @@ Checked and holding: the merge 0acfa33's three conflict resolutions (remerge-dif
 - [x] (suggestion) The field's new PastEndFactorRangeCeilingClampedToDefault keeps a pointer from findItem into the temporary returned by build_control_set() (dangling, UB); the pattern is already in jazzy 5 times, so fix all or note it — `marine_nav_crabbing_path_follower/test/test_crabbing_control.cpp:213`
 - [x] (suggestion) The two DriftingBack re-engagement tests now run at factor 0.5, so no unit test covers drifting back alongside at the default zero command (only the scratch driver did); one case at the default would pin it — `test_crabbing_control.cpp` (DriftingBack* tests)
 - [x] (suggestion) pastEndCommand returns without the isFiniteTwist last-line check the path branch has; no non-finite path found today, cheap insurance — `crabbing_path_follower.cpp:1650`
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-04 09:45 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**Branch**: feature/issue-117 at `751a757`
+**Addressed**: Local Review (Pre-Push) at `c1f6c1d` (2026-12-04 09:39 -05:00)
+**Commits**: d340ec7, dcf02b6, 032f47d, 2f7667a, 6c66832, 38e460f, bf2a431, 751a757 (deferrals)
+
+### Actions
+- [x] (must-fix) Stamps read before the factor check: `pastEndCommand` now computes the path speed after the switched-off branch returns, so no `rclcpp::Time` conversion happens at the default; new test `PastEndFollowerTest.NegativeStampsAtTheDefaultFactorGiveTheZeroCommand` (plan stamps sec -20/-10, default factor: zero twist, no throw) — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp` (pastEndCommand), `test/test_past_end.cpp` (d340ec7)
+- [x] (must-fix) Range floor above 0: a startup `past_end_speed_factor_range` with a floor above 0 now falls back to the default [0, 1] with an RCLCPP_ERROR naming the floor (host decision, owner may veto); the override may still narrow the ceiling. Test `CrabbingControlTest.PastEndFactorRangeMayNarrowTheCeilingButNotRaiseTheFloor` ([0.1, 0.8] gives [0, 1], factor 0, settable to 0; [0, 0.8] honoured). README parameters paragraph says the floor must stay 0 — `crabbing_path_follower.cpp` (declareCrabbingControlParams), `test/test_crabbing_control.cpp`, `README.md` (dcf02b6)
+- [x] (must-fix) README end-gate identity-orientation bullet: "at least `corridor_half_width` short of the end: `corridor_half_width / |sin(heading)|` along the line in general, exactly `corridor_half_width` on a due north or due south line"; checked against `evaluateEndGate` (along >= 0, |cross| <= hw; a boat s short on a line heading h has |cross| = s|sin h|) — `marine_nav_crabbing_path_follower/README.md` (032f47d)
+- [x] (suggestion) Parameter callback stores before ROS commits — `crabbing_path_follower.cpp:560-582` (deferred: parked by the host for the owner: parameter-handling draft / #122 design input)
+- [x] (suggestion) README: with steering on, a stamped last segment's speed overrides the speed limit and `avoid_speed` by the path's rule, and a zero-length stamped last segment gives 0 m/s — `README.md` (Steering section) (2f7667a)
+- [x] (suggestion) Decorator corridor sampling not covering the turn back; law ignores the final yaw — `crabbing_path_follower.cpp:1620-1630`, `path_geometry.hpp:646-656` (deferred: parked by the host for the owner: parameter-handling draft / #122 design input)
+- [x] (suggestion) Dangling `findItem` pointer: fixed in the new `PastEndFactorRangeCeilingClampedToDefault` only (ControlSet kept as a local) — `test/test_crabbing_control.cpp` (6c66832); the five pre-existing tests with the same pattern (deferred: parked by the host for the owner: parameter-handling draft / #122 design input)
+- [x] (suggestion) Drifting back alongside at the DEFAULT factor: new `FollowerDoneTest.DriftingBackAlongsideTheLineReEngagesAtTheDefaultFactor` (zero command past the end, full speed and cursor 0 back alongside) — `test/test_crabbing_control.cpp` (38e460f)
+- [x] (suggestion) `isFiniteTwist` check on `pastEndCommand`'s steering return, as in the path branch (PID and slew reset, NoValidControl) — `crabbing_path_follower.cpp` (pastEndCommand) (bf2a431)
+
+### Checks (deadpool, Jazzy with Nav2; tree tested = `bf2a431` code)
+
+- Build: `MAKEFLAGS=-j4 ./build.sh --parallel-workers 2 --packages-up-to marine_nav_crabbing_path_follower marine_nav_avoidance_controller marine_nav_bt_task_navigator`: "Summary: 7 packages finished"; warnings only the pre-existing sign-compare ones in `publish_visualization`.
+- Tests: `./test.sh --parallel-workers 2 --packages-select marine_nav_crabbing_path_follower marine_nav_avoidance_controller marine_nav_bt_task_navigator`, each gtest binary with its result line:
+  - `test_crabbing_control`: 32 tests, all passed (was 30; +2 new)
+  - `test_past_end`: 19 tests, all passed (was 18; +1 new)
+  - `test_wraps_crabbing_follower`: 3, all passed
+  - `test_avoidance_control`: 8, all passed
+  - `test_stall_monitor` 24, `test_end_gate` 11, `test_cursor_scan` 24, `test_path_geometry` 23, `test_plan_cursor` 10, `test_gain_schedule` 17, `test_turn_speed_factor` 7, `test_curvature_speed_factor` 15: all passed
+  - navigator `test_run_tasks_goal_checker_ports` (pytest): "5 passed"; `test_task_navigator_params`: 3, all passed
+  - Failing in each of the three packages: `copyright`, `cpplint`, `uncrustify` only, as on the baseline (lint is compared, not required clean).
+- Lint on the three changed files against `1657ed2`: `ament_cpplint` the same 22 messages before and after (copyright plus pre-existing style); `ament_uncrustify` the two test files clean, `crabbing_path_follower.cpp` 181 divergent lines before and after, none in the new code.
+- Equivalence driver (session scratchpad `equiv/driver.cpp`, rerun with `equiv/build_run.sh`): base = the main tree's build of `jazzy` `991cfe4` (`/home/roland/project11/core`, source clean at `991cfe4`), head = this worktree's build; `ldd` confirmed each loaded its own library. `out_base2.txt` vs `out_head2.txt`: 813 lines each, byte-identical (cmp). Both also byte-identical to the previous round's `out_base.txt`/`out_head.txt`. stderr WARN/ERROR lines identical apart from timestamps.
+- No hooks installed in this repo (no `core.hooksPath`, no non-sample hook), so the commits ran none. The full pre-commit pass is left to the host.
+
+### Next
+`/review-code --branch` (pre-push re-review of the fixes).
