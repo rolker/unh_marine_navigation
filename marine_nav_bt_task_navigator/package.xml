@@ -25,6 +25,7 @@
   <test_depend>nav2_util</test_depend>
   <test_depend>rclcpp_lifecycle</test_depend>
   <test_depend>tf2_ros</test_depend>
+  <test_depend>tinyxml2</test_depend>
 
   <export>
     <build_type>ament_cmake</build_type>
