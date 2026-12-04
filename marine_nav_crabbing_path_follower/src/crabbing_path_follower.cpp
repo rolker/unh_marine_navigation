@@ -1563,20 +1563,6 @@ geometry_msgs::msg::TwistStamped CrabbingPathFollower::pastEndCommand(
   const auto & p1 = poses[poses.size() - 2];
   const auto & p2 = poses.back();
 
-  // The path speed on the last segment, by the same rule as on the path: the
-  // commanded speed, unless the last segment's pose stamps give a trajectory
-  // speed (distance / time), which then wins.
-  double path_speed = commanded_speed;
-  {
-    const rclcpp::Time start_time = p1.header.stamp;
-    const rclcpp::Time end_time = p2.header.stamp;
-    if (start_time.nanoseconds() != 0 && end_time.nanoseconds() != 0 && end_time > start_time) {
-      const double length = std::hypot(
-        p2.pose.position.x - p1.pose.position.x, p2.pose.position.y - p1.pose.position.y);
-      path_speed = length / (end_time - start_time).seconds();
-    }
-  }
-
   // Snapshot the live tunables once (tear-free, as elsewhere).
   const double speed_factor = past_end_speed_factor_.load();
   const double min_speed_factor = past_end_min_speed_factor_.load();
@@ -1630,6 +1616,22 @@ geometry_msgs::msg::TwistStamped CrabbingPathFollower::pastEndCommand(
   cmd_vel.twist.linear.x = std::max(path_speed, 0.0) * steer.speed_fraction;
 
   if (log_now) {
+  // The path speed on the last segment, by the same rule as on the path: the
+  // commanded speed, unless the last segment's pose stamps give a trajectory
+  // speed (distance / time), which then wins. Read only with steering on: the
+  // rclcpp::Time conversion throws on a negative stamp, and the switched-off
+  // branch above must return the zero command whatever the plan's stamps are.
+  double path_speed = commanded_speed;
+  {
+    const rclcpp::Time start_time = p1.header.stamp;
+    const rclcpp::Time end_time = p2.header.stamp;
+    if (start_time.nanoseconds() != 0 && end_time.nanoseconds() != 0 && end_time > start_time) {
+      const double length = std::hypot(
+        p2.pose.position.x - p1.pose.position.x, p2.pose.position.y - p1.pose.position.y);
+      path_speed = length / (end_time - start_time).seconds();
+    }
+  }
+
     RCLCPP_INFO(
       logger_,
       "CrabbingPathFollower: past the end of the path (segment cursor %d of %d, "

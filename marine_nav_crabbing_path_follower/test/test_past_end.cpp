@@ -532,6 +532,29 @@ TEST_F(PastEndFollowerTest, ZeroSpeedFactorRestoresTheZeroCommand)
   EXPECT_DOUBLE_EQ(cmd.twist.angular.z, 0.0);
 }
 
+// At the default factor (0, steering off) the last segment's stamps are never
+// read: a plan with negative stamps, which rclcpp::Time refuses, gives the
+// zero command past the end and does not throw, as on jazzy before past-end
+// steering.
+TEST_F(PastEndFollowerTest, NegativeStampsAtTheDefaultFactorGiveTheZeroCommand)
+{
+  bringUp({});
+  ASSERT_DOUBLE_EQ(node_->get_parameter("FollowPath.past_end_speed_factor").as_double(), 0.0);
+  auto path = line({{0.0, 0.0}, {100.0, 0.0}});
+  path.poses[0].header.stamp.sec = -20;
+  path.poses[1].header.stamp.sec = -10;
+  setPlan(path);
+  Boat boat;
+  boat.x = 130.0;
+  boat.y = 20.0;
+  geometry_msgs::msg::TwistStamped cmd;
+  ASSERT_NO_THROW(cmd = command(boat));
+  EXPECT_EQ(follower_.cursor(), 1);  // past the end
+  EXPECT_DOUBLE_EQ(cmd.twist.linear.x, 0.0);
+  EXPECT_DOUBLE_EQ(cmd.twist.linear.y, 0.0);
+  EXPECT_DOUBLE_EQ(cmd.twist.angular.z, 0.0);
+}
+
 TEST_F(PastEndFollowerTest, ParamsAreDeclaredLiveAndValidated)
 {
   bringUp(
