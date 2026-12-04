@@ -1,0 +1,43 @@
+---
+issue: 127
+---
+
+# Issue #127 — jazzy backport of rolling PR #129 (second slice, six Nav2 packages)
+
+## Issue Review
+**Status**: complete
+**When**: 2026-12-04 12:40 -05:00
+**By**: Claude Code Agent (Claude Sonnet)
+
+**Issue**: #127 (driven on rolling by the pickerel session; no comment posted here by instruction)
+**Scope verdict**: well-scoped for the jazzy backport: cherry-pick, build, test.
+
+### Summary
+Backport of rolling PR #129 (merged as 91c33ad5): 36 code commits, picked with -x in pickerel's order:
+ad0570b 83fb08a 5a64dd0 dc4e4df 38d0bbc a087205 6c1fed3 dd14592 b18c33e 0dfeccd 9817126 63dd315 ed320cd 4e37717 47e740e 18e9d8e 8e47370 8d5a746 fe5b6c3 6aadaac 8574924 3313e98 75bdc87 0bcb0ab 96b9b14 fb9174c 2356071 5c06d65 c1e6184 b9d95a3 b99213e 55f1c2a 3f23aff d29c045 4ba1d29 b33c665
+
+### Findings (checks run; nothing built yet)
+- **Picks apply cleanly**: scratch branch from 849f208, all 36 cherry-picked with -x with no conflicts (44 files, +1700/-281). Scratch branch deleted; feature/issue-127 untouched at 849f208, tree clean.
+- **Dependencies**: all resolve on Jazzy with ROS_DISTRO=jazzy rosdep: nav2_util, nav2_behavior_tree, ament_index_cpp, rclcpp_action (ros-jazzy-*), tinyxml2 (libtinyxml2-dev). Installed: nav2 1.3.14, tinyxml2 10.0.0. nav2_behavior_tree/plugins_list.hpp and nav2_util/string_utils.hpp exist under /opt/ros/jazzy/include. New package.xml entries: nav2_util + marine_nav_utilities (hover), ament_index_cpp + nav2_util + marine_nav_utilities + rclcpp_lifecycle (bt_task_navigator), test deps nav2_behavior_tree, rclcpp_action, tinyxml2. Plain `rosdep resolve` without ROS_DISTRO fails in this shell.
+- **RunTasks users** (grep of /home/roland/project11/*/src; only layer core has any): unh_marine_autonomy: mission_manager (mission_manager.py, multibeam_coverage_adapter.py, tests), marine_autonomy_integration_tests (mock_navigator.py, two flow tests), docs (data_flows.md, interfaces.md); unh_marine_navigation: 8 files (the action definition, bt_task_navigator, bt plugins). No CAMP (ui), platform, sensor or simulation use. Rebuild together: mission_manager, marine_autonomy_integration_tests, and the boats' navigation. CAMP does not reference RunTasks in source.
+- **4e37717 vs platform configs**: the change only affects the stall.* and end-gate (corridor_half_width etc.) parameters of marine_nav_crabbing_path_follower. No yaml in platforms, simulation, core, sensors or ui sets any of them (grep of stall., progress_window, corridor_half_width, end_gate returned only unrelated hits). No config is hit.
+- **Jazzy-visible changes to review at build**: ament_target_dependencies replaced by target_link_libraries with `${pkg}_TARGETS` plus classic include/LIBRARIES variables for nav2_core, nav2_behaviors and nav2_behavior_tree (comments say they export no target on Jazzy). This is the real risk: only a Jazzy build confirms it. run_tasks.xml rewrite only fires when nav2_ros_common is found.
+
+### Action items
+- [ ] Build and test on Jazzy (plan step 2-3); this is the only real check.
+- [ ] Rebuild mission_manager and marine_autonomy_integration_tests after the action change.
+
+## Plan Authored
+**Status**: complete
+**When**: 2026-12-04 12:40 -05:00
+**By**: Claude Code Agent (Claude Sonnet)
+
+**Plan**: `.agent/work-plans/issue-127/plan.md`
+**PR**: none (--no-pr)
+**Branch**: feature/issue-127 at `849f208`
+**Phases**: single
+
+Short plan: cherry-pick the 36 commits in order, build and test the six Nav2 packages (and their dependencies) on Jazzy, rebuild the RunTasks users in core (mission_manager, marine_autonomy_integration_tests), open a PR to jazzy with the decision summary.
+
+### Open questions
+- [ ] No open questions.
