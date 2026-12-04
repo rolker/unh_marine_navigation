@@ -867,6 +867,24 @@ TEST_F(FollowerDoneTest, DriftingBackAlongsideTheLineReEngages)
   EXPECT_EQ(follower_.cursor(), 0);
 }
 
+// The same at the default past_end_speed_factor 0 (steering off): past the
+// end the command is zero, as on jazzy before past-end steering, and the boat
+// drifting back alongside the line follows it again at the full speed.
+TEST_F(FollowerDoneTest, DriftingBackAlongsideTheLineReEngagesAtTheDefaultFactor)
+{
+  ASSERT_DOUBLE_EQ(node_->get_parameter("FollowPath.past_end_speed_factor").as_double(), 0.0);
+  follower_.setPlan(line({{0.0, 0.0}, {100.0, 0.0}}));
+  EXPECT_GT(step(50.0, 0.0).twist.linear.x, 0.0);
+  const auto past = step(110.0, 5.0);
+  EXPECT_DOUBLE_EQ(past.twist.linear.x, 0.0);
+  EXPECT_DOUBLE_EQ(past.twist.linear.y, 0.0);
+  EXPECT_DOUBLE_EQ(past.twist.angular.z, 0.0);
+  EXPECT_EQ(follower_.cursor(), 1);  // the done sentinel
+  const auto back = step(90.0, 5.0);
+  EXPECT_GE(back.twist.linear.x, 1.0 - 1e-9);
+  EXPECT_EQ(follower_.cursor(), 0);
+}
+
 TEST_F(FollowerDoneTest, DriftingBackOnAMultiSegmentLineReEngagesOnTheLastSegment)
 {
   ASSERT_TRUE(node_->set_parameter(rclcpp::Parameter("FollowPath.past_end_speed_factor", 0.5))
