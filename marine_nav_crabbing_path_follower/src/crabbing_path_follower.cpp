@@ -70,10 +70,13 @@ constexpr CrabbingTunable kTunables[] = {
     "and the anticipatory curvature one (turn_speed_curvature_min_radius))."},
   {"turn_speed_curvature_min_radius", 0.0, 0.0, 200.0, "m", "speed",
     "Path radius of curvature below which the boat slows anticipating a turn (m; 0 = disabled)."},
-  {"past_end_speed_factor", 0.5, 0.0, 1.0, "", "speed",
+  // Default 0 (the zero command past the end, no behaviour change) until
+  // unh_marine_navigation#122 (who decides a line is finished) is decided; the
+  // field value is 0.5.
+  {"past_end_speed_factor", 0.0, 0.0, 1.0, "", "speed",
     "Past the end of the path with the goal not reached, steer back to the final pose at "
-    "this fraction of the path speed when pointing at it (dimensionless; 0 = command zero, "
-    "the behaviour before 2026-10-22)."},
+    "this fraction of the path speed when pointing at it (dimensionless; 0, the default, = "
+    "command zero, the behaviour before 2026-10-22; field value 0.5)."},
   {"past_end_min_speed_factor", 0.25, 0.0, 1.0, "", "speed",
     "Past the end of the path, the fraction of the path speed with the final pose abeam or "
     "behind, so the boat slows to turn back (dimensionless, > 0; capped at "

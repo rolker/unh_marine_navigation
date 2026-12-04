@@ -4,9 +4,10 @@
 //
 // The decorator re-issues setPlan to its primary every control cycle: the
 // nominal path when the corridor is clear, a dense station-resampled reshape
-// (2 m stations) when it deviates. Past the end of the path the follower
-// steers back to the final pose instead of commanding zero (2026-10-22, the
-// survey lead-in overshoot); these tests check that the per-cycle re-issue, in
+// (2 m stations) when it deviates. Past the end of the path the follower can
+// steer back to the final pose instead of commanding zero (2026-10-22, the
+// survey lead-in overshoot; off by default, so these tests set
+// past_end_speed_factor to its field value 0.5); these tests check that the per-cycle re-issue, in
 // either representation, neither resets that nor stops it, and that the
 // follower still follows the line again once the boat is back alongside.
 //
@@ -141,7 +142,8 @@ protected:
   {
     rclcpp::NodeOptions options;
     // The demo's follower profile (marine_simulation demo_nav.py over Ben's
-    // vrx_project11 nav2_params). Stall detection is off here: it runs on the
+    // vrx_project11 nav2_params), plus past-end steering at its field value
+    // (0.5; the default is 0). Stall detection is off here: it runs on the
     // wall clock and these loops run on simulated stamps; the follower's own
     // tests cover its interplay with past-end steering.
     options.parameter_overrides(
@@ -159,6 +161,7 @@ protected:
       rclcpp::Parameter("FollowPath.pid.i", -0.5),
       rclcpp::Parameter("FollowPath.pid.d", -0.6),
       rclcpp::Parameter("FollowPath.pid.gain_ref_speed", 2.75),
+      rclcpp::Parameter("FollowPath.past_end_speed_factor", 0.5),
       rclcpp::Parameter("FollowPath.stall.enabled", false),
     });
     node_ = std::make_shared<rclcpp_lifecycle::LifecycleNode>("ctrl_srv", options);

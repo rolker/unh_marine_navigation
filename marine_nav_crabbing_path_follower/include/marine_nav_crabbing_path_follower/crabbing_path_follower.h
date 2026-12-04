@@ -103,9 +103,11 @@ protected:
     nav2_core::GoalChecker * goal_checker);
 
   /// The command past the end of the path (scanForward reported done, so the
-  /// goal checker has not accepted the boat yet): steer to the final pose at
-  /// the reduced past-end speed. `commanded_speed` is the default_speed /
-  /// speed-limit value of this cycle. Fills cmd_vel's twist and returns it.
+  /// goal checker has not accepted the boat yet): with past_end_speed_factor_
+  /// above 0, steer to the final pose at the reduced past-end speed; at 0 (the
+  /// default), cmd_vel untouched (the zero command). `commanded_speed` is the
+  /// default_speed / speed-limit value of this cycle. Fills cmd_vel's twist
+  /// and returns it.
   geometry_msgs::msg::TwistStamped pastEndCommand(
     const geometry_msgs::msg::PoseStamped & pose_in_plan, double commanded_speed,
     geometry_msgs::msg::TwistStamped cmd_vel);
@@ -251,15 +253,17 @@ protected:
 
   // Past the end of the path (2026-10-22). When scanForward reports the boat
   // past the end of the last segment and the goal is not reached, the follower
-  // steers to the final pose (path_geometry.hpp pastEndSteering) instead of
+  // can steer to the final pose (path_geometry.hpp pastEndSteering) instead of
   // commanding zero: the bearing to the final pose through the heading loop,
   // at past_end_speed_factor_ of the path speed when pointing at it, down to
   // past_end_min_speed_factor_ with the final pose abeam or behind (so the boat
-  // slows to turn back). past_end_speed_factor_ = 0 restores the zero command.
+  // slows to turn back). past_end_speed_factor_ = 0, the default until
+  // unh_marine_navigation#122 is decided (field value 0.5), is the zero
+  // command.
   // Live-tunable via the parameter callback, hence atomic. past_end_active_ is
   // controller-thread state: set while the boat is past the end, so the cycle
   // that finds it back alongside the line logs that once.
-  std::atomic<double> past_end_speed_factor_{0.5};
+  std::atomic<double> past_end_speed_factor_{0.0};
   std::atomic<double> past_end_min_speed_factor_{0.25};
   bool past_end_active_{false};
 

@@ -703,11 +703,14 @@ TEST_F(FollowerStallTest, PastTheEndWithSteeringOffFailsAfterTheZeroCommandTimeo
   EXPECT_EQ(checker_.reached_calls, 0);
 }
 
-// The same place with the default past-end steering: the follower steers to
-// the final pose at a non-zero speed, so rule 2 does not fire; a boat that
-// does not close on it (here: does not move at all) trips rule 1 instead.
+// The same place with past-end steering on (past_end_speed_factor 0.5, the
+// field value): the follower steers to the final pose at a non-zero speed, so
+// rule 2 does not fire; a boat that does not close on it (here: does not move
+// at all) trips rule 1 instead.
 TEST_F(FollowerStallTest, PastTheEndSteersBackAndAStuckBoatTripsRule1)
 {
+  ASSERT_TRUE(node_->set_parameter(rclcpp::Parameter("FollowPath.past_end_speed_factor", 0.5))
+    .successful);
   follower_.setPlan(line({{0.0, 0.0}, {100.0, 0.0}}));
   const auto cmd = step(150.0, 100.0);
   EXPECT_EQ(follower_.cursor(), 1);
@@ -771,13 +774,15 @@ TEST_F(FollowerStallTest, DisabledNeverThrows)
   EXPECT_TRUE(stepUntilStall(150.0, 100.0, 1.5).empty());
 }
 
-// Stall detection is off by default (unh_marine_navigation#122): over the
-// 2026-10-22 scenario, with the short timeouts set, the follower commands zero
-// and never throws, as before the stall wiring. The avoidance decorator's
-// per-cycle setAvoiding signal (977d8a1) changes nothing either.
+// Stall detection and past-end steering are off by default
+// (unh_marine_navigation#122): over the 2026-10-22 scenario, with the short
+// timeouts set, the follower commands zero and never throws, as before the
+// stall wiring. The avoidance decorator's per-cycle setAvoiding signal
+// (977d8a1) changes nothing either.
 TEST_F(FollowerDoneTest, StallIsOffByDefaultAndNeverThrows)
 {
   EXPECT_FALSE(node_->get_parameter("FollowPath.stall.enabled").as_bool());
+  EXPECT_DOUBLE_EQ(node_->get_parameter("FollowPath.past_end_speed_factor").as_double(), 0.0);
   follower_.setPlan(line({{0.0, 0.0}, {100.0, 0.0}}));
   follower_.setAvoiding(true);
   EXPECT_TRUE(stepUntilStall(150.0, 100.0, 1.0).empty());

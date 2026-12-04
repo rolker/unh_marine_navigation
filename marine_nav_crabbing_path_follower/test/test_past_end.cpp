@@ -1,5 +1,7 @@
-// Past the end of the path: the follower steers back to the final pose instead
-// of commanding zero.
+// Past the end of the path: with past_end_speed_factor above 0 the follower
+// steers back to the final pose instead of commanding zero. The default is 0
+// (the zero command) until unh_marine_navigation#122 is decided; these tests
+// set the field value, 0.5.
 //
 // 2026-10-22 demo: survey lead-in transits (NavigateThroughWaypoints to a
 // line's first pose, judged by a 10 m xy goal tolerance) overshot their end in
@@ -271,7 +273,9 @@ struct SimResult
 // Platform profiles: the follower parameters that matter for the closed loop.
 // The demo's are marine_simulation demo_nav.py's FollowPath delta over Ben's
 // vrx_project11 nav2_params; the echoboat's are echoboat_project11's
-// nav2_params.base.yaml. Stall detection is on in the follower
+// nav2_params.base.yaml, plus past-end steering at its field value
+// (past_end_speed_factor 0.5; the default is 0, the zero command, until
+// unh_marine_navigation#122 is decided). Stall detection is on in the follower
 // (stall.enabled true): the follower computes the distance to go
 // (distanceToGoThisCycle) only with it on, and the tests feed that distance to
 // their own StallMonitor on the simulated time. The follower's own monitor
@@ -294,6 +298,7 @@ std::vector<rclcpp::Parameter> demoProfile()
     rclcpp::Parameter("FollowPath.pid.i", -0.5),
     rclcpp::Parameter("FollowPath.pid.d", -0.6),
     rclcpp::Parameter("FollowPath.pid.gain_ref_speed", 2.75),
+    rclcpp::Parameter("FollowPath.past_end_speed_factor", 0.5),
     rclcpp::Parameter("FollowPath.stall.enabled", true),
   };
 }
@@ -307,6 +312,7 @@ std::vector<rclcpp::Parameter> echoboatProfile()
     rclcpp::Parameter("FollowPath.pid.d", -0.6),
     rclcpp::Parameter("FollowPath.pid.i_clamp_max", 30.0),
     rclcpp::Parameter("FollowPath.pid.i_clamp_min", -30.0),
+    rclcpp::Parameter("FollowPath.past_end_speed_factor", 0.5),
     rclcpp::Parameter("FollowPath.stall.enabled", true),
   };
 }
