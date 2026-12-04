@@ -15,6 +15,9 @@
 #include "marine_nav_behaviors/hover.h"
 #include "rclcpp/rclcpp.hpp"
 #include "rclcpp_lifecycle/lifecycle_node.hpp"
+#include "marine_nav_utilities/nav2_compat.hpp"
+
+using marine_nav_utilities::nav2_compat::PluginNode;
 
 namespace
 {
@@ -25,7 +28,7 @@ namespace
 class HoverProbe : public marine_nav_behaviors::Hover
 {
 public:
-  void bind(const rclcpp_lifecycle::LifecycleNode::SharedPtr & node)
+  void bind(const PluginNode::SharedPtr & node)
   {
     node_ = node;
     behavior_name_ = "hover";
@@ -35,9 +38,9 @@ public:
   bool hasVizPublisher() const { return static_cast<bool>(visualization_publisher_); }
 };
 
-rclcpp_lifecycle::LifecycleNode::SharedPtr makeNode(const std::string & name, bool generate_viz)
+PluginNode::SharedPtr makeNode(const std::string & name, bool generate_viz)
 {
-  auto node = std::make_shared<rclcpp_lifecycle::LifecycleNode>(name);
+  auto node = std::make_shared<PluginNode>(name);
   // Pre-declare so onConfigure's declare_parameter_if_not_declared is a no-op
   // and its get_parameter reads this value.
   node->declare_parameter("hover.generate_visualization", generate_viz);

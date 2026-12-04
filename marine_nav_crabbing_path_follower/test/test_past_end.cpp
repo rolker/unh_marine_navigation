@@ -35,6 +35,7 @@
 
 #include "rclcpp/rclcpp.hpp"
 #include "rclcpp_lifecycle/lifecycle_node.hpp"
+#include "marine_nav_utilities/nav2_compat.hpp"
 
 #include "geometry_msgs/msg/point.hpp"
 #include "geometry_msgs/msg/pose_stamped.hpp"
@@ -51,6 +52,7 @@
 #include "marine_nav_crabbing_path_follower/path_geometry.hpp"
 #include "marine_nav_crabbing_path_follower/stall_monitor.hpp"
 
+using marine_nav_utilities::nav2_compat::PluginNode;
 using marine_nav_crabbing_path_follower::distanceToGo;
 using marine_nav_crabbing_path_follower::pastEndSpeedFraction;
 using marine_nav_crabbing_path_follower::pastEndSteering;
@@ -324,7 +326,7 @@ protected:
   {
     rclcpp::NodeOptions options;
     options.parameter_overrides(overrides);
-    node_ = std::make_shared<rclcpp_lifecycle::LifecycleNode>("ctrl_srv", options);
+    node_ = std::make_shared<PluginNode>("ctrl_srv", options);
     tf_ = std::make_shared<tf2_ros::Buffer>(node_->get_clock());
     geometry_msgs::msg::TransformStamped anchor;
     anchor.header.frame_id = "map";
@@ -437,7 +439,7 @@ protected:
     follower_.setPlan(path);
   }
 
-  rclcpp_lifecycle::LifecycleNode::SharedPtr node_;
+  PluginNode::SharedPtr node_;
   std::shared_ptr<tf2_ros::Buffer> tf_;
   std::shared_ptr<FrameOnlyCostmap> costmap_;
   TestFollower follower_;

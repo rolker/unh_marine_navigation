@@ -26,6 +26,7 @@
 
 #include "rclcpp/rclcpp.hpp"
 #include "rclcpp_lifecycle/lifecycle_node.hpp"
+#include "marine_nav_utilities/nav2_compat.hpp"
 
 #include "marine_control/control_server.hpp"
 #include "marine_control_interfaces/msg/control_item.hpp"
@@ -41,6 +42,7 @@
 #include "marine_nav_avoidance_controller/avoidance_controller.h"
 #include "marine_nav_utilities/avoidance_state_sink.hpp"
 
+using marine_nav_utilities::nav2_compat::PluginNode;
 using marine_control_interfaces::msg::ControlItem;
 using marine_control_interfaces::msg::ControlSet;
 using marine_control_interfaces::msg::ControlValue;
@@ -88,14 +90,14 @@ class AvoidanceControlTest : public ::testing::Test
 protected:
   // Make a controller_server stand-in node, optionally with parameter overrides
   // (used to simulate a platform setting a custom <name>.<t>_range at startup).
-  rclcpp_lifecycle::LifecycleNode::SharedPtr makeNode(
+  PluginNode::SharedPtr makeNode(
     const std::vector<rclcpp::Parameter> & overrides = {})
   {
     rclcpp::NodeOptions options;
     if (!overrides.empty()) {
       options.parameter_overrides(overrides);
     }
-    return std::make_shared<rclcpp_lifecycle::LifecycleNode>("ctrl_srv", options);
+    return std::make_shared<PluginNode>("ctrl_srv", options);
   }
 };
 
@@ -233,7 +235,7 @@ protected:
     return predicate();
   }
 
-  rclcpp_lifecycle::LifecycleNode::SharedPtr node_;
+  PluginNode::SharedPtr node_;
   std::unique_ptr<marine_control::ControlServer> server_;
   rclcpp::Node::SharedPtr client_;
   rclcpp::Publisher<ControlValue>::SharedPtr change_pub_;
@@ -298,7 +300,7 @@ class PlainPrimary : public nav2_core::Controller
 {
 public:
   void configure(
-    const rclcpp_lifecycle::LifecycleNode::WeakPtr &, std::string,
+    const PluginNode::WeakPtr &, std::string,
     std::shared_ptr<tf2_ros::Buffer>, std::shared_ptr<nav2_costmap_2d::Costmap2DROS>) override {}
   void cleanup() override {}
   void activate() override {}

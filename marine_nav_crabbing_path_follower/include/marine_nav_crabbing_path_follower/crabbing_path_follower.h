@@ -20,6 +20,7 @@
 
 #include "marine_control/control_server.hpp"
 #include "marine_nav_crabbing_path_follower/stall_monitor.hpp"
+#include "marine_nav_utilities/nav2_compat.hpp"
 #include "marine_nav_utilities/avoidance_state_sink.hpp"
 
 namespace marine_nav_crabbing_path_follower
@@ -71,7 +72,7 @@ public:
   ~CrabbingPathFollower() override = default;
 
   void configure(
-    const rclcpp_lifecycle::LifecycleNode::WeakPtr & parent,
+    const marine_nav_utilities::nav2_compat::PluginNode::WeakPtr & parent,
     std::string name,
     const std::shared_ptr<tf2_ros::Buffer> tf_buffer,
     const std::shared_ptr<nav2_costmap_2d::Costmap2DROS> costmap_ros) override;
@@ -127,7 +128,7 @@ protected:
   /// or nullptr for an unknown suffix.
   std::atomic<double> * stallTarget(const std::string & suffix);
 
-  rclcpp_lifecycle::LifecycleNode::WeakPtr node_;
+  marine_nav_utilities::nav2_compat::PluginNode::WeakPtr node_;
   std::shared_ptr<tf2_ros::Buffer> tf_;
   std::string plugin_name_;
   std::shared_ptr<nav2_costmap_2d::Costmap2DROS> costmap_ros_;

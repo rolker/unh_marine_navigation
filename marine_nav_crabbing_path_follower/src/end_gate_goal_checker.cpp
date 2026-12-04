@@ -54,7 +54,7 @@ bool readNumber(const rclcpp::Parameter & p, double & out)
 }  // namespace
 
 void EndGateGoalChecker::initialize(
-  const rclcpp_lifecycle::LifecycleNode::WeakPtr & parent,
+  const nav2_compat::PluginNode::WeakPtr & parent,
   const std::string & plugin_name,
   const std::shared_ptr<nav2_costmap_2d::Costmap2DROS>/*costmap_ros*/)
 {

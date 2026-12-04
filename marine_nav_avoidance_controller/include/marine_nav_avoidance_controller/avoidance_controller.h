@@ -21,6 +21,7 @@
 #include "marine_control/control_server.hpp"
 #include "marine_nav_utilities/avoidance_state_sink.hpp"
 #include "marine_nav_utilities/corridor_solver.h"
+#include "marine_nav_utilities/nav2_compat.hpp"
 
 namespace marine_nav_avoidance_controller
 {
@@ -68,7 +69,7 @@ public:
   ~AvoidanceController() override = default;
 
   void configure(
-    const rclcpp_lifecycle::LifecycleNode::WeakPtr & parent,
+    const marine_nav_utilities::nav2_compat::PluginNode::WeakPtr & parent,
     std::string name,
     std::shared_ptr<tf2_ros::Buffer> tf,
     std::shared_ptr<nav2_costmap_2d::Costmap2DROS> costmap_ros) override;
@@ -103,7 +104,7 @@ protected:
   // Find primary_'s optional AvoidanceStateSink side (avoidance_sink_).
   void attachAvoidanceSink();
 
-  rclcpp_lifecycle::LifecycleNode::WeakPtr node_;
+  marine_nav_utilities::nav2_compat::PluginNode::WeakPtr node_;
   std::shared_ptr<tf2_ros::Buffer> tf_;
   std::shared_ptr<nav2_costmap_2d::Costmap2DROS> costmap_ros_;
   std::string name_;
