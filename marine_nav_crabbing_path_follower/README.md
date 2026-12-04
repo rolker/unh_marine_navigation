@@ -4,7 +4,7 @@ Nav2 plugins for marine path following:
 
 | Plugin type | Base class | What it does |
 |---|---|---|
-| `marine_nav_crabbing_path_follower::CrabbingPathFollower` | `nav2_core::Controller` | Follows a path while crabbing into wind and current; detects stalls (below, off by default) |
+| `marine_nav_crabbing_path_follower::CrabbingPathFollower` | `nav2_core::Controller` | Follows a path while crabbing into wind and current; detects stalls and steers back past the end of the path (below, both off by default) |
 | `marine_nav_crabbing_path_follower::EndGateGoalChecker` | `nav2_core::GoalChecker` | Survey-line end gate: an overshoot past the line's end completes the line |
 
 This README covers stall detection, the end-of-path behaviour and the end-gate
@@ -15,23 +15,149 @@ declared, in `src/crabbing_path_follower.cpp` and
 
 ## End of the path
 
-When the boat projects past the end of the last segment, the follower commands
-zero (linear and angular). That is not a latch: every cycle re-checks the last
-segment, so a boat that drifts back alongside the line re-engages and drives
-on. Before 2026-10-22 a bare follower (not wrapped by the avoidance
-decorator) stayed on a zero command for good once it had passed the end.
+The controller_server ends a FollowPath goal only when its goal checker
+accepts the boat. When the boat projects past the end of the last segment and
+the goal checker has not accepted it (it overshot the end outside the goal
+tolerance), the follower by default commands zero, every cycle, until
+something else ends the goal (below). That is the behaviour from before the
+2026-10-22 field work, and it stays the default until design issue #122 (who
+decides a line is finished) is decided.
 
-What ends such a goal depends on `stall.enabled`:
+The field work added past-end steering, off by default
+(`past_end_speed_factor` 0). Switched on, the follower steers back to the
+path's final pose and keeps driving there until the goal checker succeeds,
+the way nav2's pure-pursuit controllers clamp their look-ahead to the final
+pose. It was written for the 2026-10-22 demo, where the follower commanded
+zero there and the stall monitor's rule 2 aborted the goal 5 s later; that
+failed survey lines whose lead-in transit overshot its end in the U-turn
+onto the line (10 m/s, a 35 m hull, the next line 60 m to the side). To turn
+it on at the field value, set it in the controller_server's parameters
+(`FollowPath` is the plugin name):
 
-- With `stall.enabled` true, a zero command with the goal not reached is what
-  the stall monitor's rule 2 turns into an abort.
-- With it false (the default), the follower never ends the goal. In still
-  water the controller_server's progress checker does: ben's
+```yaml
+controller_server:
+  ros__parameters:
+    FollowPath:
+      past_end_speed_factor: 0.5
+```
+
+or live: `ros2 param set /controller_server FollowPath.past_end_speed_factor 0.5`.
+
+Either way the scan is not a latch: every cycle re-checks the last segment,
+and a boat that comes back alongside the path (it projects onto the last
+segment again) follows the path normally on that cycle.
+
+### What ends the goal past the end
+
+With `past_end_speed_factor` 0 (the default) the command is zero, and:
+
+- With `stall.enabled` false (the default), the follower never ends the
+  goal. In still water the controller_server's progress checker does: ben's
   `SimpleProgressChecker` (0.5 m in 10 s) throws `FailedToMakeProgress` and
   the goal is aborted with `FAILED_TO_MAKE_PROGRESS` (105). When a current or
   wind keeps moving the boat by more than that, the boat sits on the zero
   command until the goal checker or a re-plan ends the goal (the 2026-10-22
   case).
+- With `stall.enabled` true, a zero command with the goal not reached is what
+  the stall monitor's rule 2 turns into an abort.
+
+With past-end steering on the command is not zero, and:
+
+- The goal ends when the goal checker accepts the boat (the general goal
+  checker's xy tolerance, or the end gate below for survey lines).
+- With `stall.enabled` true, a boat that circles or wanders without closing
+  on the final pose is ended by rule 1: past the end the distance to go is
+  the straight distance to the final pose, which an approach shrinks and an
+  orbit does not. Rule 2 does not fire past the end while the command stays
+  above `stall.min_command_speed` (0.05 m/s); at the field values the floor
+  (0.25 of the path speed) is above it for any path speed above 0.2 m/s.
+- With `stall.enabled` false, only the goal checker or a re-plan ends a boat
+  that keeps moving without closing on the final pose: an orbit, or a
+  current stronger than the past-end speed holding it off. The progress
+  checker measures displacement only: `SimpleProgressChecker` restarts its
+  timer whenever the boat is more than `required_movement_radius` from where
+  it last restarted (0.5 m on ben), which a boat on a circle of radius above
+  0.25 m always reaches within the 10 s allowance. An echoboat's floor-speed
+  turning circle (0.3-0.45 m radius, below) is close to that limit.
+
+### Steering (past_end_speed_factor above 0)
+
+`path_geometry.hpp`, `pastEndSteering`:
+
+- **Heading**: the bearing from the boat to the final pose (the line of
+  sight), through the same heading loop as on the path:
+  `angular.z = clamp(heading_rate_gain * heading_error, ±max_yaw_rate)`. There
+  is no crab angle: the cross-track PID corrects the offset from a segment,
+  and on the line of sight that offset is zero by construction. A current is
+  absorbed by re-aiming at the final pose every cycle. The PID is not run past
+  the end and keeps its state for the path; a past-end spell longer than
+  `pid.reset_threshold_seconds` restarts it, like any other pause.
+- **Speed**: `linear.x = path speed * max(floor, past_end_speed_factor *
+  cos(heading_error))`, with `floor = min(past_end_min_speed_factor,
+  past_end_speed_factor)`. The path speed is what the last segment would get:
+  `default_speed` under the controller_server's speed limit (or the avoidance
+  decorator's `avoid_speed`), or the last segment's trajectory speed when its
+  poses are stamped. As on the path, a stamped last segment's trajectory
+  speed overrides both the speed limit and `avoid_speed`, and a zero-length
+  stamped last segment gives 0 m/s (with `stall.enabled`, rule 2 then ends the
+  goal). Pointing at the final pose the boat runs at
+  `past_end_speed_factor` of it; with the final pose abeam or behind it slows
+  to the floor, which shrinks its turning circle (speed / yaw rate) so it can
+  turn back onto a point it has overshot. The turn-speed regulators,
+  look-ahead and crab-angle division do not apply.
+
+### Logs
+
+While the boat is past the end the follower logs one INFO line, at most every
+10 s per follower instance: the segment cursor, the boat's position and its
+distance to the final pose, then
+
+- with steering off: "commanding zero until the goal checker, a re-plan or
+  (with stall.enabled) the stall monitor ends the goal";
+- with steering on: its heading error to the final pose, and "steering back
+  to it at <speed> m/s (path speed <speed> m/s)".
+
+When the boat comes back alongside the path the follower logs "back alongside
+segment <n> of <m>; following the path", at most every 5 s per follower
+instance. With the defaults, a boat sitting past the end logs the first line
+every 10 s, and the "back alongside" line, new with the field work, appears
+when it drifts back alongside the path.
+
+### Parameters
+
+Under `<plugin name>.`, in the follower's live tunable family: declared with a
+`FloatingPointRange` descriptor (a startup `<name>_range` override, like the
+other tunables', may narrow it but not raise its ceiling above 1; for
+`past_end_speed_factor` it may narrow the ceiling, but its floor must stay 0,
+so the factor can always be set to 0: a floor above 0 is logged as an ERROR
+and the default [0, 1] used), validated
+by the parameter callback, live (`ros2 param set`), and on the marine_control
+panel (group `speed`).
+
+- At startup, a value outside [0, 1] fails at declare, and the
+  controller_server's configure fails. So does an integer value (`0` or `1`
+  rather than `0.0` or `1.0`): unlike the stall parameters, these are
+  declared without dynamic typing. A value inside the range that the
+  Validation column rejects (`past_end_min_speed_factor` 0) is warned and the
+  default kept.
+- Live, rclcpp rejects a value outside the range or of another type, and the
+  parameter callback rejects what the Validation column does.
+
+| Parameter | Default | Range | Validation | Meaning |
+|---|---|---|---|---|
+| `past_end_speed_factor` | `0.0` (field value `0.5`) | [0, 1] | >= 0, <= 1 | fraction of the path speed when pointing at the final pose; `0`, the default until #122 is decided, switches past-end steering off (the zero command) |
+| `past_end_min_speed_factor` | `0.25` | [0, 1] | > 0, <= 1 | fraction of the path speed with the final pose abeam or behind (capped at `past_end_speed_factor`, so it does nothing while that is 0) |
+
+When switched on at the field values the factors scale with the boat's speed:
+
+| Boat | Path speed | Pointing at the end | Turning back | Turning circle at the floor |
+|---|---|---|---|---|
+| demo hull (35 m, `max_yaw_rate` 0.52 rad/s) | 10 m/s | 5 m/s | 2.5 m/s | 4.8 m radius |
+| echoboat (velocity_smoother yaw limit 1.0-1.5 rad/s) | 1.8 m/s | 0.9 m/s | 0.45 m/s | 0.3-0.45 m radius |
+
+Both turning circles are well inside the 10 m (demo) and 4.5 m (echoboat) goal
+tolerances, so an overshoot converges instead of orbiting (the closed-loop
+cases in `test_past_end`, at 10 m/s and 2 m/s).
 
 ## Stall detection
 
@@ -152,20 +278,32 @@ behavior tree's retry Wait (5 s).
 
 With `stall.enabled` true:
 
-- A boat that overshoots a line end, outside the goal tolerance, loses about
+- With `past_end_speed_factor` 0 (the default), a boat that overshoots a
+  line end, outside the goal tolerance, loses about
   `stall.zero_command_timeout_s`, then the tree's Wait and retry. Each retry
   starts past the end again, so with the stock goal checker the line ends up
   failed after the first attempt and 3 retries, about 4 x 5 s of zero command
   plus 3 x 5 s of Wait (35-40 s), and the next line starts. The end-gate goal
   checker (below) makes such an overshoot a completed line instead.
+- With past-end steering on, the same boat turns back to the final pose at
+  the reduced past-end speed (see "End of the path"), and the goal ends when
+  the goal checker accepts it. For a survey line the end-gate goal checker
+  (below) usually makes the overshoot a completed line at once.
+- With steering on, a boat that turns back too slowly to close on the final
+  pose within `stall.progress_window_s` of its last progress (a turn far
+  wider than the goal tolerance, or a current stronger than the past-end
+  speed) is aborted by rule 1, then the tree's Wait and retry. Each retry
+  starts past the end again and steers back again.
 - A boat that cannot make headway (pinned by current or wind, or blocked)
   aborts after `stall.progress_window_s`.
 
 With it false (the default), the same overshoot is ended as described under
-"End of the path": in still water by the progress checker, after each
-attempt's movement time allowance (10 s on ben), with the same Wait, retries
-and failed line; when a current keeps moving the boat, not until the goal
-checker or a re-plan ends the goal.
+"End of the path". With steering off (the default): in still water by the
+progress checker, after each attempt's movement time allowance (10 s on
+ben), with the same Wait, retries and failed line; when a current keeps
+moving the boat, not until the goal checker or a re-plan ends the goal. With
+steering on: by the goal checker once the boat closes on the final pose;
+a boat that keeps moving without closing on it runs until a re-plan.
 
 ## EndGateGoalChecker
 
@@ -177,12 +315,16 @@ goal is reached when the boat is
   goal pose's yaw, and within `corridor_half_width` of the line's extension.
 
 A boat past the gate but farther than `corridor_half_width` from the line is
-not done (it is too far off the line for the end to count); something else
-must end that goal: the stall monitor with `stall.enabled` true, otherwise
-the progress checker or a re-plan (see "End of the path"). A goal orientation
-that is not a usable quaternion (all zero) disables the gate and leaves the
-radius. The checker is stateless, and `getTolerances()` reports
-`xy_goal_tolerance`.
+not done (it is too far off the line for the end to count). With past-end
+steering on, the follower steers it back to the line's final pose (see "End
+of the path"), and the goal ends when it comes within `corridor_half_width`
+of the line while still on or past the gate, or within `xy_goal_tolerance`
+of the goal pose. With steering off (the default), or when the boat does not
+close on the final pose, something else must end that goal: the stall
+monitor with `stall.enabled` true, otherwise the progress checker or a
+re-plan (see "End of the path"). A goal orientation that is not a usable
+quaternion (all zero) disables the gate and leaves the radius. The checker
+is stateless, and `getTolerances()` reports `xy_goal_tolerance`.
 
 The `nav2_core::GoalChecker` interface sees only the query pose, the goal pose
 and the velocity, never the path. So, by design:
@@ -191,14 +333,22 @@ and the velocity, never the path. So, by design:
   `mission_manager` sets it for CAMP TrackLines (`camp_interface.alignPoses`:
   the last pose takes the last segment's yaw). The behavior tree passes task
   poses through unchanged (`SetPathFromTask`). A producer that leaves the
-  orientation at identity gives an east-pointing gate, and a line with any
-  westward heading then ends early, because the boat is east of the end, past
-  that gate, the whole way. On a line close to due west (its start within
+  orientation at identity gives an east-pointing gate: the boat counts as
+  past it whenever it is at or east of the north-south line through the end
+  (`end_gate.hpp`, `evaluateEndGate`). A line heading anywhere from due north
+  through west to due south then ends early, because the boat is at or east
+  of the end the whole way. On a line close to due west (its start within
   `corridor_half_width` north or south of the end) the boat starts inside the
-  corridor, so the line counts as reached at once; on a longer
-  west-north-west or west-south-west line it counts as reached once the boat
-  comes within `corridor_half_width` of the east-west line through the end,
-  still short of the end.
+  corridor, so the line counts as reached at once. On any other such line
+  (its start more than `corridor_half_width` north or south of the end, due
+  north and due south included) it counts as reached once the boat comes
+  within `corridor_half_width` of the east-west line through the end, at
+  least `corridor_half_width` short of the end: `corridor_half_width /
+  |sin(a)|` along the line, where `a` is the angle between the line and the
+  map's x axis (east), so exactly `corridor_half_width` on a line parallel to
+  y (due north or due south; there while the boat is at or east of the line).
+  If `xy_goal_tolerance` is above zero and larger than that distance, the
+  goal ends earlier, as soon as the boat is within that radius of the end.
 - **Use it only where every survey line is straight (two-pose).** On a
   multi-leg or closed pattern (racetrack, expanding box) an earlier leg can
   pass through the corridor beyond the gate and end the line early. The
@@ -255,9 +405,10 @@ Nav2 Jazzy:
   (`{selected_controller}`, unless the `controller_selector` topic changed it
   in between): the controller_server switches to the new goal's controller
   before it checks the goal checker id, so a goal naming another controller
-  leaves that controller driving on whatever path it last received. That lasts until the boat reaches
-  that path's end, the loop otherwise ends (the progress checker trips, for
-  example), or a goal with a valid id preempts it. A cancel does not end it:
+  leaves that controller driving on whatever path it last received. That
+  lasts until the boat reaches that path's end, the loop otherwise ends (the
+  progress checker trips, for example), or a goal with a valid id preempts
+  it. A cancel does not end it:
   with no goal handle the loop's cancel check always answers no
   (`is_cancel_requested` in Nav2's `SimpleActionServer`), and the aborted
   goals are no longer cancelable, so `CancelFollowPath`, including the
@@ -299,7 +450,17 @@ unknown id aborts every FollowPath that uses it.
 
 `colcon test --packages-select marine_nav_crabbing_path_follower`:
 `test_stall_monitor` (the monitor's rules), `test_end_gate` (gate geometry and
-the checker's parameters), and `test_crabbing_control` (the marine_control
-wiring, plus the real follower on a bare node: the 2026-10-22 scenario, the
-re-engagement past the end (`FollowerDoneTest`), the avoiding pause, and the
-stall parameters), alongside the geometry tests.
+the checker's parameters), `test_crabbing_control` (the marine_control
+wiring, plus the real follower on a bare node: stall detection and past-end
+steering off by default, with the exact zero command past the end; the
+2026-10-22 scenario with past-end steering off and on; the re-engagement past
+the end (`FollowerDoneTest`); the avoiding pause; and the stall parameters),
+and `test_past_end` (with `past_end_speed_factor` 0.5 and `stall.enabled`
+set: the past-end steering law; the real follower one cycle at a time on the
+lead-in overshoot geometry, the speed limit and stamped speeds, and the
+parameters; and the follower closed around a kinematic boat at 10 m/s and
+2 m/s, which converges into a 10 m radius without a zero command, plus an
+orbit and a boat that cannot turn back, both ended by stall rule 1),
+alongside the geometry tests. `marine_nav_avoidance_controller`'s
+`test_wraps_crabbing_follower` runs the past-end cases under the avoidance
+decorator, with `past_end_speed_factor` 0.5 set.

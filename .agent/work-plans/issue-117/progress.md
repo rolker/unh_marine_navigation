@@ -1785,3 +1785,405 @@ Round 3 of part 4: only the seven README commits since round 2 (`fb40da3`, `1f44
 **Decision**: publish
 
 Round 3 (`a0a05da`, README text only) approved. Its one suggestion (an identity orientation also ends north-south lines early, not only westward ones) and two over-long README lines are listed in the pull request for the Jazzy agent, not fixed here. After the push the branch is handed to the agent on the owner's Jazzy machine; this host does not push to it again.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-04 09:05 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: owner
+**After**: merge
+**Decision**: merge
+
+Recorded after the fact (run-issue step 13, a merge made with no `merge` answer on the timeline): the owner merged PR #125 (part 4 of 5) into jazzy on 2026-12-03 at 20:23 UTC, merge commit 991cfe4, after the Jazzy build and test on deadpool. His words at that merge are not on this timeline. This entry draws the part boundary so part 5's reviews do not count with part 4's.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-04 09:05 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (post-merge plan checkpoint: plan.md's Approach, Steps and Files sections describe part 4 only; part 5 is named in Parts but has no reviewed approach, so proceed is not offered)
+**After**: plan
+**Decision**: revise
+
+PR #125 (part 4) merged; the issue stays open because part 5 is still to come (plan.md Parts, item 5: field commits c90b552, 6a7a5c9, 32d6aff, steering back to the final pose past the end; past_end_speed_factor defaulting to 0 in a follow-up commit by part 3's rule; expected README conflict with part 4's corrections). The owner asked for part 5 on 2026-12-04 ("Can you orchestrate P1 while doing the garmin work?"). Plan-task writes part 5's approach; review-plan follows. Open from part 4's last review round, for part 5's README commit if it touches the same text: the identity-orientation note should also cover north-south lines (crabbing_path_follower README ~194-201), and two README lines exceed 80 columns.
+
+## Plan Authored
+**Status**: complete
+**When**: 2026-12-04 09:07 -05:00
+**By**: Claude Code Agent (claude-sonnet-5-5)
+**Plan**: `.agent/work-plans/issue-117/plan.md` at `d3c2531`
+
+Part 5: merge field `32d6aff` (with `c90b552`, `6a7a5c9`; 3 commits, 11 files, +1457/-42) with `--no-ff` under the guards of parts 3 and 4. The field remote was added here as `field` (`git@gitcloud:field/unh_marine_navigation.git`), reachable, tip `32d6aff`. Trial merge against `1649876`: one conflicted file, the follower README, four hunks (End of the path, What a boat sees, the end gate's "not done" paragraph, Tests); resolved keeping part 4's corrections and adding the field's past-end text. Steering back changes what a boat commands past the end (zero before), so by part 3's rule a follow-up commit defaults `past_end_speed_factor` to 0 (`kTunables` and the header's atomic; `pastEndCommand` returns the untouched zero twist at 0), with the field tests that assumed 0.5 setting it explicitly (part 4 plan review finding 8) and a test that pins the zero default; field values 0.5 and 0.25 documented as the way to turn it on. README follow-ups from part 4 ride in: the identity-orientation note also covers north-south lines, two lines over 80 columns re-wrapped. This machine is Jazzy with Nav2, so the plan builds and runs the follower, decorator and navigator tests here (job counts named) and compares with the baseline `991cfe4`.
+
+## Plan Review
+**Status**: complete
+**When**: 2026-12-04 09:10 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: needs-work
+
+**Issue**: #117 — Field import: unh_marine_navigation (2026-10-22), crabbing follower end-of-line work from the Ocean Discovery Day demo
+**Plan**: `.agent/work-plans/issue-117/plan.md` at `d3c2531` (part 5 of 5)
+**Branch**: `feature/issue-117`
+**Serves**: none (the project keeps no goals or design document).
+
+### Evaluation
+
+| Dimension | Verdict | Notes |
+|---|---|---|
+| Scope | Good | One PR: merge of 3 field commits, a default-off code commit, a README commit. |
+| Issue alignment | Good | Part 5 is the field tail `570a3c1..32d6aff` (verified: linear, 3 commits, tip `32d6aff`, `570a3c1` the merge base). Serves: "none (the project keeps no goals or design document)". |
+| File targeting | Needs work | The merge conflicts in three files, not one (finding 1); `marine_nav_avoidance_controller/README.md` is not in the default-off README commit (finding 6). |
+| Consequences | Needs work | HEAD's stall-off gating of `cycle_distance_to_go_` (d26288b) breaks the field's `test_past_end` harness, unplanned (finding 2). |
+| Principle alignment | Good | Default-off rule and the default-is-zero test follow part 3's precedent; README checks against code planned. |
+| ADR compliance | Good | ADR-0013 only. |
+| ROS conventions | Good | Parameters declared with descriptors, live via the existing callback; no topic or QoS change. |
+
+### Findings
+
+1. **[File targeting] Must-fix: the trial merge has three conflicted files, not one.** `git merge-tree --write-tree HEAD 32d6aff` (same at `1649876`) reports conflicts in `marine_nav_crabbing_path_follower/README.md` (the four hunks the plan names), `src/crabbing_path_follower.cpp` and `test/test_crabbing_control.cpp`.
+   - `.cpp`: the `scan.done` branch. HEAD has part 3/4's past-end log (`last_past_end_log_s_`, once per 10 s per instance, "commanding zero until the goal checker, a re-plan or (with stall.enabled) the stall monitor ends the goal") then `return cmd_vel;`. The field has `return pastEndCommand(...)` plus the `past_end_active_` "back alongside" log. The plan must say how this is resolved: which past-end log survives at factor 0 (HEAD's per-instance timer was a deliberate fix for `RCLCPP_INFO_THROTTLE`'s per-call-site state, which the field's two new logs use again), and whether `last_past_end_log_s_` is removed. The plan's "remaining differences at the default" (one INFO line) also has to be restated: the field adds a second INFO line ("back alongside segment ... following the path") that fires at factor 0 as well.
+   - test: HEAD split the fixtures into `FollowerDoneTest` (stall off) and `FollowerStallTest : FollowerDoneTest` (stall on) and moved the drifting-back tests to `FollowerDoneTest`; the field keeps them under `FollowerStallTest` and expects the 0.25 floor. The conflict is at `DriftingBackAlongsideTheLineReEngages` (HEAD's `StallIsOffByDefaultAndNeverThrows` / `EnablingStallLiveMakesItThrow` sit in the same hunk and must be kept). `DriftingBackOnAMultiSegment...` auto-merged into `FollowerDoneTest` with the field's 0.25 body. Step 3 names these as `FollowerStallTest` cases; at HEAD they are `FollowerDoneTest`.
+2. **[Consequences] Must-fix: `test_past_end` stops testing what the field meant once merged.** Its harness feeds its own sim-time `StallMonitor` from `follower_.distanceToGoThisCycle()` (`cycle_distance_to_go_`) with `FollowPath.stall.enabled` false in both profiles. On HEAD, d26288b computes `cycle_distance_to_go_` only when `stall_on`, otherwise it is NaN every cycle. Effects: the four closed-loop "converges, no verdict" tests (`EXPECT_LT(r.verdict_time_s, 0.0)`, lines ~579-630) pass vacuously, because a NaN distance never sets a rule-1 reference (`stall_monitor.cpp:83,144`); `AnOrbitAroundTheEndTripsStallRule1` and `ClosedLoopNotConvergingTripsStallRule1` fail (no verdict); the `distanceToGoThisCycle()` checks at ~455, 661, 717 and 723 fail. The plan needs a step for this. Fix directions, for the owner: turn `stall.enabled` on in the profiles (the follower's own wall-clock monitor then runs alongside); compute the distance to go in the test from `distanceToGo(...)` and the cursor; or expose the value some other way. Step 6's "run as the field wrote them, to see the field's claims hold" should expect these failures and not read them as the field being wrong.
+3. **[Principle alignment] Confirmed: factor 0 reproduces the zero command.** In `pastEndCommand`, `!(speed_factor > 0.0)` returns the `cmd_vel` it was handed (header set, twist untouched) before any twist field is written or visualization is published. `pastEndSteering` is pure, and the validation keeps the factor finite. The only side effects are `past_end_active_` and the logs (finding 1). This holds only if the `.cpp` conflict is resolved to the field's `return pastEndCommand(...)` path, or to an equivalent.
+4. **[Principle alignment] Suggestion: extend the existing test.** HEAD's `FollowerDoneTest.StallIsOffByDefaultAndNeverThrows` already asserts an exact zero twist past the end with stall off and the default factor. Adding `EXPECT_DOUBLE_EQ(past_end_speed_factor default, 0.0)` there gives the default-off guarantee test that fails at 0.5, so a near-duplicate new test is not needed.
+5. **[Verification] Suggestion: make step 6 concrete.**
+   - Build: `cd /home/roland/project11/worktrees/issue-project11-rolker-unh_marine_navigation-117 && MAKEFLAGS=-j4 ./build.sh --parallel-workers 2 --packages-up-to marine_nav_crabbing_path_follower marine_nav_avoidance_controller marine_nav_bt_task_navigator`.
+   - Test: `./test.sh --packages-select <the three> --parallel-workers 2` (optionally with `--ctest-args -R <test>`).
+   - Watch out: `test.sh` runs an uncounted `colcon build` when `core_ws/install` is missing, so always build with `build.sh` first.
+   - Say how the `991cfe4` baseline build and warning count are obtained (for example, build and test at `991cfe4` first and keep the log in the session scratchpad).
+6. **[File targeting] Suggestion: restate the decorator test's README text.** Field `6a7a5c9`'s `marine_nav_avoidance_controller/README.md` text says "the follower keeps steering back to the final pose"; after the default-off commit that holds only with the factor set in the test. Add that README to step 4.
+7. **[Consequences] Suggestion: two more README claims to check.** The merged follower README keeps the field's "Rule 2 normally does not fire past the end any more" and "ended by stall rule 1" in the new section. Both are true only with `stall.enabled` and steering on; step 4's restatement should cover them. Also check the claim that the progress checker never ends an orbit: it holds for an orbit radius above about 0.25 m with ben's 0.5 m `SimpleProgressChecker`, and a sub-0.5 m echoboat circle is close to that.
+
+### Summary
+
+The approach is right: merge the field tip, then switch steering off by default. Factor 0 does give the exact zero command. But the plan's merge picture is wrong: the code and the test file conflict too, and HEAD's stall-off gating silently turns the field's closed-loop stall assertions into no-ops or failures. Both need planned resolutions before implementing.
+
+### Recommended Actions
+
+- [ ] Re-run the trial merge and plan the `.cpp` conflict: which past-end log survives, and the fate of `last_past_end_log_s_`. Restate the default-state differences (two INFO lines).
+- [ ] Plan the `test_crabbing_control.cpp` conflict: keep HEAD's `FollowerDoneTest`/`FollowerStallTest` split and its two stall-default tests; set factor 0.5 where 0.25 is expected; fix the fixture names in step 3.
+- [ ] Add a step that gives `test_past_end` a real distance to go with HEAD's stall-off gating (owner picks the direction), and note the expected failures in the "as the field wrote them" run.
+- [ ] Optional: extend `StallIsOffByDefaultAndNeverThrows` rather than add a new test; concrete build/test/baseline commands; avoidance README in step 4.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-04 09:11 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (plan review needs-work with two must-fixes; revise is the host's answer at plan; the test-fix choice is mechanism, decided here and listed for the owner's veto)
+**After**: plan
+**Decision**: revise
+
+Take in from the Plan Review at b080d79:
+- Must-fix 1: the merge conflicts in three files (follower README, src/crabbing_path_follower.cpp past-the-end branch, test/test_crabbing_control.cpp), checked with `git merge-tree --write-tree HEAD 32d6aff`. Resolve the .cpp to the field's `return pastEndCommand(...)` path, keeping HEAD's per-instance log timer (`last_past_end_log_s_`) and moving the field's new "back alongside segment" log onto a per-instance timer too, not RCLCPP_INFO_THROTTLE (whose throttle is shared across instances, what HEAD's timer fixed). State the INFO lines a vessel sees at the default (two, not one). In the test file keep HEAD's FollowerDoneTest/FollowerStallTest split, StallIsOffByDefaultAndNeverThrows and EnablingStallLiveMakesItThrow; place the field's drifting-back cases where HEAD put them, with the factor set explicitly where they expect the 0.25 floor.
+- Must-fix 2 (host decision, owner may veto): test_past_end runs its closed-loop cases with `stall.enabled` true in its test profiles, so `distanceToGoThisCycle()` is computed as it was in the field and the "no stall verdict" cases are not vacuous. Undoing it: compute the distance in the test harness instead, one test-file change. Add a guard that fails if `distanceToGoThisCycle()` is NaN in a case that expects a verdict check, so this cannot pass vacuously again.
+- Suggestions, take all: extend StallIsOffByDefaultAndNeverThrows with the factor-default check instead of a new test; name packages and job counts in the build and test commands (`MAKEFLAGS=-j4 ./build.sh --parallel-workers 2 --packages-up-to marine_nav_crabbing_path_follower marine_nav_avoidance_controller marine_nav_bt_task_navigator`, then `./test.sh --parallel-workers 2 --packages-select ...`, build first) and say how the 991cfe4 baseline build and warning count are obtained; add the avoidance_controller README to the default-off README commit; cover "rule 2 normally does not fire past the end" and "ended by stall rule 1" as true only with stall and steering on.
+
+## Plan Authored
+**Status**: complete
+**When**: 2026-12-04 09:12 -05:00
+**By**: Claude Code Agent (claude-sonnet-5-5)
+**Plan**: `.agent/work-plans/issue-117/plan.md` at `6a5afed` (revision of `d3c2531`)
+
+Part 5 plan revised after the plan review (needs-work) and the host checkpoint. Re-checked `git merge-tree --write-tree HEAD 32d6aff`: three conflicted files (follower README, `src/crabbing_path_follower.cpp` past-the-end branch, `test/test_crabbing_control.cpp`). Resolutions: field's `pastEndCommand` path; per-instance log timers for both past-end logs (HEAD's `last_past_end_log_s_` kept, a new one for the "back alongside" log; no `RCLCPP_INFO_THROTTLE`); HEAD's `FollowerDoneTest`/`FollowerStallTest` split kept, drifting-back cases stay in `FollowerDoneTest` with the factor set explicitly. Host decision (owner may veto): `test_past_end` profiles run with `stall.enabled` true plus a NaN guard on `distanceToGoThisCycle()`. Default state shows two INFO lines, not one. All four suggestions taken: default check folded into `StallIsOffByDefaultAndNeverThrows`; named packages, job counts, build before test, `991cfe4` baseline method; avoidance_controller README restated; stall-and-steering-on qualifiers (including the progress-checker orbit claim). Rest of the plan unchanged.
+
+## Plan Review
+**Status**: complete
+**When**: 2026-12-04 09:14 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: ready
+
+**Issue**: #117 — Field import: unh_marine_navigation (2026-10-22), crabbing follower end-of-line work from the Ocean Discovery Day demo
+**Plan**: `.agent/work-plans/issue-117/plan.md` at `6a5afed` (part 5, revision of `d3c2531`; second review)
+**Branch**: `feature/issue-117`
+**Serves**: none (the project keeps no goals or design document).
+
+### Evaluation
+
+| Dimension | Verdict | Notes |
+|---|---|---|
+| Scope | Good | Unchanged: one PR, merge plus default-off code commit plus README commit. |
+| Issue alignment | Good | All items of the b080d79 review and the 5d1a66f checkpoint are taken in. Serves: "none (the project keeps no goals or design document)". |
+| File targeting | Good | Three conflicts named and planned; re-ran `git merge-tree --write-tree HEAD 32d6aff` here: exactly `marine_nav_crabbing_path_follower/README.md`, `src/crabbing_path_follower.cpp`, `test/test_crabbing_control.cpp`, merge base `570a3c1`. Avoidance README now in step 4. |
+| Consequences | Good | `test_past_end` stall-on profiles plus NaN guard planned (host decision, owner veto noted, undo path stated). One log-count detail left (finding 1). |
+| Principle alignment | Good | Default-off check folded into `StallIsOffByDefaultAndNeverThrows`; concrete build/test commands with job counts; baseline method stated. |
+| ADR compliance | Good | ADR-0013 only. |
+| ROS conventions | Good | No change from the first review. |
+
+### Findings
+
+1. **[Consequences] Direction for implement: the field adds three `RCLCPP_INFO_THROTTLE` past-end logs, not two.** Besides the conflicted "back alongside segment" log, `pastEndCommand` (auto-merged, outside the conflict) has two latched entry logs on `RCLCPP_INFO_THROTTLE`: the factor-0 one ("past_end_speed_factor is 0, commanding zero") and the steering one. The plan moves only "back alongside" to a per-instance timer, and keeps HEAD's "commanding zero until ..." line in the done branch. At the default that gives a vessel two near-duplicate "past the end, commanding zero" lines on entry plus "back alongside" (three, not the two the plan states), and two call sites still on the shared throttle the checkpoint ruled out. Resolve in the merge commit: one past-end line at factor 0 (HEAD's per-instance 10 s line, or the field's entry line, not both); every remaining past-end log on a per-instance timer; HEAD's "commanding zero" wording only where the command is zero. Restate the README log text and the PR's "INFO lines at the default" to match. (Root of this: the first review said "the field's two new logs"; there are three.) Minor wording: `past_end_active_` is set inside each branch of `pastEndCommand`, not "before the factor test"; the effect the plan draws (back-alongside fires at factor 0) is right.
+2. **[Consequences] Direction for implement: the merge commit is not green with HEAD's own stall-off tests.** At the merge commit the factor is still the field's 0.5, so HEAD's `StallIsOffByDefaultAndNeverThrows` (exact zero past the end) and any other HEAD case that expects zero past the end at the default fail until the default-off commit. Step 6's "as the field wrote them" run should expect this, as it now does for `test_past_end`, and not read it as a regression.
+3. **[Principle alignment] Direction for implement: update `test_past_end`'s fixture comment.** Lines ~273-274 ("Stall detection is off in the follower (it runs on the wall clock); the tests feed their own StallMonitor with the simulated time") become false with `stall.enabled` true. Say that the follower's own monitor runs on the wall clock and cannot reach its 30 s window in a sim that finishes in well under a second, so only the sim-time monitor gives verdicts. Make the NaN guard per cycle in `simulate()` and the orbit loop (for example, a count of non-finite `distanceToGoThisCycle()` cycles asserted 0), so a single NaN cycle cannot hide.
+4. **[Scope] Cosmetic:** step 2's README sub-bullets sit at the same level as "README conflict (four hunks)"; "The PR says so. Say so in the PR." repeats.
+
+### Summary
+
+Every item of the first part-5 review is closed as the 5d1a66f checkpoint directed: the three-file conflict is re-verified and each file has a stated resolution, `test_past_end` runs with `stall.enabled` true plus a NaN guard, and all four suggestions are in. The revision adds nothing wrong except an undercount of the field's past-end logs, inherited from the first review. All remaining items are mechanical and can go to the implement handoff as directions; no third plan round is needed.
+
+### Recommended Actions
+
+- [ ] Implement handoff carries findings 1 to 3 as directions (log dedup and per-instance timers with the INFO-line count restated; expected red at the merge commit; `test_past_end` comment and per-cycle NaN guard).
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-04 09:15 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: owner
+**After**: plan
+**Decision**: proceed
+
+Owner's answer: "Proceed (Recommended)" — implement now, with the second plan review's (cfc06f1) three directions in the implement handoff:
+- At factor 0 a vessel sees one past-end line; every past-end log (the field's two pastEndCommand entry logs and the "back alongside" log, plus HEAD's line) goes on a per-instance timer, none on RCLCPP_INFO_THROTTLE; "commanding zero" wording only where the command is zero; README log text and the PR's INFO-line count match.
+- The merge commit alone fails HEAD's default-zero tests (factor still 0.5 until the default-off commit); expected, not a regression.
+- test_past_end: rewrite the fixture comment (~273-274) for stall on (the follower's own monitor runs on the wall clock and cannot reach its 30 s window in the sim); the NaN guard checks every cycle in simulate() and the orbit loop.
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-04 09:34 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Branch**: feature/issue-117 at `f43c087`
+
+Part 5 of #117: field `c90b552`, `6a7a5c9`, `32d6aff` merged (`--no-ff`, field hashes kept), past-end steering switched off by default, READMEs restated. Plan `6a5afed` with the owner's directions from the cfc06f1 review applied.
+
+### Commits
+
+| Commit | What |
+|---|---|
+| `0acfa33` | Merge of field `32d6aff` (with `c90b552`, `6a7a5c9`). Three conflicts resolved by hand: `src/crabbing_path_follower.cpp`, `test/test_crabbing_control.cpp`, follower `README.md` |
+| `a199395` | test(crabbing_path_follower): `test_past_end` runs with `stall.enabled` so its distance to go is real; per-cycle NaN guard; fixture comment rewritten |
+| `d0b50b4` | fix(crabbing_path_follower): `past_end_speed_factor` defaults to 0 (kTunables and header); tests that assume steering set 0.5 |
+| `f43c087` | docs: past-end steering is off by default; three READMEs match the merged code |
+
+Merge guards: `HEAD^1` of `0acfa33` = `be1d0cf` (the branch head before the merge), `HEAD^2` = `32d6affbf76b452ba419b09c6ddd28e3a95c4d16`; `c90b552`, `6a7a5c9` ancestors; `git grep` finds no conflict markers. No `refs/field-import/*` was created (the `field` remote was already fetched).
+
+### The owner's directions, as done
+
+- **One past-end line at factor 0, every past-end log on a per-instance timer.** The field's two `pastEndCommand` entry logs and HEAD's line are now one call site in `pastEndCommand`, on HEAD's `last_past_end_log_s_` (10 s per follower instance): "past the end of the path (segment cursor, vessel position, distance to the final pose), commanding zero until the goal checker, a re-plan or (with stall.enabled) the stall monitor ends the goal" at factor 0; with steering on, the heading error and "steering back to it at X m/s (path speed Y m/s)". The "back alongside" log has its own `last_back_alongside_log_s_` (5 s per instance). No `RCLCPP_INFO_THROTTLE` left in the package. At the default a vessel past the end sees that one line every 10 s, plus "back alongside" when it drifts back alongside (new with this import). README Logs section says exactly that.
+- **Red merge commit.** At `0acfa33` alone (factor still 0.5) `test_crabbing_control` failed 2 of 30: `FollowerDoneTest.StallIsOffByDefaultAndNeverThrows` and `FollowerDoneTest.NonFinitePoseOnTheSentinelLeavesTheCursorThere` (both expect the exact zero past the end). Expected; green from `d0b50b4` on.
+- **`test_past_end`.** Both profiles `stall.enabled` true; the fixture comment says the follower's own monitor runs on the node's wall clock and cannot reach its 30 s window or 5 s timeout in a sub-second sim. `simulate()` and the orbit loop count non-finite `distanceToGoThisCycle()` cycles and assert 0. Mutation check: profiles set back to false gave 8 failures (the guard caught the 5 `simulate()` cases and the orbit; 2 single-cycle cases failed on their own distance checks); restored, 18/18.
+
+### Checked here (deadpool, Jazzy with Nav2)
+
+Build: `MAKEFLAGS=-j4 ./build.sh --parallel-workers 2 --packages-up-to marine_nav_crabbing_path_follower marine_nav_avoidance_controller marine_nav_bt_task_navigator`, then a full `--parallel-workers 2` build of all 9 packages; tests with `./test.sh --parallel-workers 2` (`--packages-select` for the targeted runs, all packages for the full set). Baseline: a throwaway worktree of `991cfe4` built and tested the same way (code at `be1d0cf` is identical to `991cfe4`).
+
+- Warnings: 14 at the baseline, the same 14 at the head (line numbers shifted only); the new test files compile clean.
+- Field state (after `a199395`, factor 0.5): `test_past_end` 18/18 passed, `test_wraps_crabbing_follower` 3/3 passed: the field's claims hold (closed loops at 10 m/s and 2 m/s converge, the orbit and the not-converging boat trip rule 1).
+- Head (`f43c087`), each with its result line:
+  - `test_past_end`: 18 tests, 0 failures
+  - `test_crabbing_control`: 30 tests, 0 failures (baseline 28)
+  - `test_wraps_crabbing_follower`: 3 tests, 0 failures
+  - `test_stall_monitor`: 24, 0 failures
+  - `test_end_gate`: 11, 0 failures
+  - `test_cursor_scan`: 24, 0 failures
+  - `test_path_geometry`: 23, 0 failures
+  - `test_plan_cursor`: 10, 0 failures
+  - `test_avoidance_control`: 8, 0 failures
+  - navigator `test_run_tasks_goal_checker_ports` (pytest): 5, 0 failures; `test_task_navigator_params` (gtest): 3, 0 failures
+  - also `test_gain_schedule` 17, `test_turn_speed_factor` 7, `test_curvature_speed_factor` 15, all 0 failures
+- Whole project set: baseline "2218 tests, 1 error, 1651 failures, 124 skipped", head "2251 tests, 1 error, 1655 failures, 126 skipped". Every failure at both is a lint case. The 4 new ones are `copyright` and `cpplint legal/copyright` for the two new field test files (`test_past_end.cpp`, `test_wraps_crabbing_follower.cpp`); uncrustify passes on both.
+- **Steering off and stall off equal `jazzy`, shown by running both.** A scratch driver (session scratchpad `equiv/driver.cpp`) configures the real follower on a bare lifecycle node with an injected ROS clock and prints every command in hex float, every exception and the cursor. Built against `991cfe4`'s follower and the head's (`ldd` confirmed each loaded its own library). Three runs (defaults; the demo profile; `stall.enabled` with short timeouts): single and three-pose lines, on the path with a cross-track, past the end, sitting far to the side, drifting back, past again, and a same-goal re-issue every cycle. 813 lines, 145 of them stall exceptions, byte-identical. WARN/ERROR logs identical apart from timestamps. INFO differs only as intended: the past-end line now carries the distance to the final pose, and "back alongside segment 0 of 1; following the path" appears where the boat came back.
+- Defaults pinned: `StallIsOffByDefaultAndNeverThrows` now asserts the declared `past_end_speed_factor` is 0.0.
+
+### README statements checked against the code (step 5)
+
+Kept: the cos law with the floor `min(min_factor, factor)`, no crab angle, PID not run past the end; 2.5 / 0.52 = 4.8 m; floor above `stall.min_command_speed` for path speeds above 0.2 m/s; 15 controls (default_speed plus 14 kTunables); a startup double above 1 fails at declare (test `AnOutOfRangeStartupValueFailsLoudly`). Corrected, evidence in `f43c087`'s message:
+- **The plan's "an integer above 1 is accepted, the same known gap" is false for these two parameters.** The tunables are declared without dynamic typing: integer `0`, `1` or `2` at startup fails configure with "has invalid type ... setting it to {integer} is not allowed" (checked with the driver against the head). The README says an integer fails configure.
+- Rule 1 past the end and "rule 2 does not fire past the end" hold only with `stall.enabled` and steering on.
+- Steering on with stall off: the progress checker never ends an orbit of radius above 0.25 m (`SimpleProgressChecker` restarts on 0.5 m of displacement; ben 0.5 m / 10 s). The echoboat's floor-speed circle is 0.3-0.45 m (1.0 and 1.5 rad/s yaw limits in echoboat_project11 `nav2_params.240.yaml` / `.160.yaml`), near that limit.
+- The owner's two part 4 follow-ups: due north and due south lines also end early with an identity orientation; "longer" means a start more than `corridor_half_width` north or south of the end. Long lines re-wrapped (navigator README and the follower's matching line).
+
+### Behaviour
+
+- **No vessel changes its command.** At the default (`past_end_speed_factor` 0, `stall.enabled` false) the commands past the end and on the path are byte-identical to `jazzy` (above).
+- What a vessel can see at the default: two more marine_control controls (13 to 15) and two more declared parameters; past the end, one INFO line per 10 s per instance (now with the distance to the final pose); "back alongside ..." when the boat comes back alongside the line (new).
+- To turn steering on: `FollowPath: {past_end_speed_factor: 0.5}` under `controller_server.ros__parameters`, or `ros2 param set /controller_server FollowPath.past_end_speed_factor 0.5`; write it as a float. With steering on and stall off, a boat that keeps moving without closing on the final pose runs until the goal checker or a re-plan ends the goal (README says so).
+
+### Left open
+
+- Proposed (owner approves): comment on #122 listing past-end steering as an option, off unless `past_end_speed_factor` is set (plan's open question).
+- Proposed addition to the pending parameter-callback issue draft: the crabbing tunables (all 14, not only the two new ones) are declared without dynamic typing, so an integer YAML value fails configure, while `read_validated` carries integer-to-double coercion that can then never run for them (`crabbing_path_follower.cpp` declare at `declareCrabbingControlParams`, coercion in `read_validated`). Existing behaviour, not changed here.
+- The marine_control panel set grows from 13 to 15; a platform that lists controls explicitly is outside this repository (PR body).
+- Pre-commit: no hook is installed in this clone, so the commits ran none. The untracked `log/` at the repo root was there before this pass and is not committed.
+- Scratch kept in the session scratchpad: baseline and head build/test logs and the equivalence driver source; the baseline worktree and the driver builds were removed.
+
+## Local Review (Pre-Push)
+**Status**: complete
+**When**: 2026-12-04 09:39 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: changes-requested
+
+**Branch**: feature/issue-117 at `c1f6c1d`
+**Base**: origin/jazzy
+**Depth**: Deep (reason: ~1900 lines over 14 files, vessel-control code in the follower's command path; part 5 only, after the PR 125 checkpoint 5983472)
+**Must-fix**: 3 | **Suggestions**: 6
+**Round**: 1 | **Ship**: continue — round 1: 3 must-fix; first round always re-reviews after fixes
+
+Checked and holding: the merge 0acfa33's three conflict resolutions (remerge-diff read; part 4 corrections kept, one past-end line on last_past_end_log_s_, back-alongside on its own 5 s member timer, no RCLCPP_*_THROTTLE left on any past-end line); the equivalence driver's base and head outputs are byte-identical (813 lines, 145 exceptions, `cmp` re-run in this review); the default path touches no PID, slew, cursor or visualization state; test_past_end's NaN guard makes "no verdict" cases non-vacuous; plan steps 1-5 followed, no drift.
+
+### Findings
+- [x] (must-fix) Default path reads the last two poses' stamps into rclcpp::Time before the factor check; rclcpp throws on a negative sec, so a boat past the end of such a plan now aborts FollowPath where jazzy returned zero (breaks the byte-identical claim in that case; mechanical: test the factor before the path_speed block) — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:1569-1578`
+- [x] (must-fix) A startup `past_end_speed_factor_range` with a floor above 0 (e.g. [0.1, 0.8]) is accepted and the 0.0 default is clamped up to it, so steering turns on without the factor being set and cannot be switched off live; README says the override "may narrow it". Fix direction is an owner call (reject a floor above 0 for this tunable, or keep it and document) — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:198-205,229`
+- [x] (must-fix) README end-gate note: "up to corridor_half_width short of the end" holds only for due north/south lines; on a WNW/WSW line with a start more than corridor_half_width off the end's east-west line the boat is reached corridor_half_width/|sin(heading)| along the line short of the end, i.e. at least, not up to, corridor_half_width (evaluateEndGate: along >= 0 and |cross| <= hw) — `marine_nav_crabbing_path_follower/README.md` (identity-orientation bullet)
+- [x] (suggestion) The parameter callback stores past_end_* into the atomics before ROS commits the set; an atomic set of factor 0.5 plus min 0.0 is rejected but leaves the factor live at 0.5. Same class as part 3's deferred Codex items: add the two new parameters to the parameter-callback issue draft — `crabbing_path_follower.cpp:560-582` (deferred: parked by the host for the owner: parameter-handling draft / #122 design input)
+- [x] (suggestion) With steering on, a stamped last segment's speed overrides the speed limit and avoid_speed (same rule as on the path), and a zero-length stamped last segment gives 0 m/s (rule 2 then fires); worth stating before anyone turns it on — `crabbing_path_follower.cpp:1565-1576`
+- [x] (suggestion) For #122, with steering on: under the avoidance decorator the return to the final pose is not covered by the decorator's corridor sampling (test_wraps_crabbing_follower scripts zero offsets), and the law ignores the final yaw, so with a yaw-checking goal checker a boat on the end point is driven past it at the floor speed — `crabbing_path_follower.cpp:1620-1630`, `path_geometry.hpp:646-656` (deferred: parked by the host for the owner: parameter-handling draft / #122 design input)
+- [x] (suggestion) The field's new PastEndFactorRangeCeilingClampedToDefault keeps a pointer from findItem into the temporary returned by build_control_set() (dangling, UB); the pattern is already in jazzy 5 times, so fix all or note it — `marine_nav_crabbing_path_follower/test/test_crabbing_control.cpp:213`
+- [x] (suggestion) The two DriftingBack re-engagement tests now run at factor 0.5, so no unit test covers drifting back alongside at the default zero command (only the scratch driver did); one case at the default would pin it — `test_crabbing_control.cpp` (DriftingBack* tests)
+- [x] (suggestion) pastEndCommand returns without the isFiniteTwist last-line check the path branch has; no non-finite path found today, cheap insurance — `crabbing_path_follower.cpp:1650`
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-04 09:45 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**Branch**: feature/issue-117 at `751a757`
+**Addressed**: Local Review (Pre-Push) at `c1f6c1d` (2026-12-04 09:39 -05:00)
+**Commits**: d340ec7, dcf02b6, 032f47d, 2f7667a, 6c66832, 38e460f, bf2a431, 751a757 (deferrals)
+
+### Actions
+- [x] (must-fix) Stamps read before the factor check: `pastEndCommand` now computes the path speed after the switched-off branch returns, so no `rclcpp::Time` conversion happens at the default; new test `PastEndFollowerTest.NegativeStampsAtTheDefaultFactorGiveTheZeroCommand` (plan stamps sec -20/-10, default factor: zero twist, no throw) — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp` (pastEndCommand), `test/test_past_end.cpp` (d340ec7)
+- [x] (must-fix) Range floor above 0: a startup `past_end_speed_factor_range` with a floor above 0 now falls back to the default [0, 1] with an RCLCPP_ERROR naming the floor (host decision, owner may veto); the override may still narrow the ceiling. Test `CrabbingControlTest.PastEndFactorRangeMayNarrowTheCeilingButNotRaiseTheFloor` ([0.1, 0.8] gives [0, 1], factor 0, settable to 0; [0, 0.8] honoured). README parameters paragraph says the floor must stay 0 — `crabbing_path_follower.cpp` (declareCrabbingControlParams), `test/test_crabbing_control.cpp`, `README.md` (dcf02b6)
+- [x] (must-fix) README end-gate identity-orientation bullet: "at least `corridor_half_width` short of the end: `corridor_half_width / |sin(heading)|` along the line in general, exactly `corridor_half_width` on a due north or due south line"; checked against `evaluateEndGate` (along >= 0, |cross| <= hw; a boat s short on a line heading h has |cross| = s|sin h|) — `marine_nav_crabbing_path_follower/README.md` (032f47d)
+- [x] (suggestion) Parameter callback stores before ROS commits — `crabbing_path_follower.cpp:560-582` (deferred: parked by the host for the owner: parameter-handling draft / #122 design input)
+- [x] (suggestion) README: with steering on, a stamped last segment's speed overrides the speed limit and `avoid_speed` by the path's rule, and a zero-length stamped last segment gives 0 m/s — `README.md` (Steering section) (2f7667a)
+- [x] (suggestion) Decorator corridor sampling not covering the turn back; law ignores the final yaw — `crabbing_path_follower.cpp:1620-1630`, `path_geometry.hpp:646-656` (deferred: parked by the host for the owner: parameter-handling draft / #122 design input)
+- [x] (suggestion) Dangling `findItem` pointer: fixed in the new `PastEndFactorRangeCeilingClampedToDefault` only (ControlSet kept as a local) — `test/test_crabbing_control.cpp` (6c66832); the five pre-existing tests with the same pattern (deferred: parked by the host for the owner: parameter-handling draft / #122 design input)
+- [x] (suggestion) Drifting back alongside at the DEFAULT factor: new `FollowerDoneTest.DriftingBackAlongsideTheLineReEngagesAtTheDefaultFactor` (zero command past the end, full speed and cursor 0 back alongside) — `test/test_crabbing_control.cpp` (38e460f)
+- [x] (suggestion) `isFiniteTwist` check on `pastEndCommand`'s steering return, as in the path branch (PID and slew reset, NoValidControl) — `crabbing_path_follower.cpp` (pastEndCommand) (bf2a431)
+
+### Checks (deadpool, Jazzy with Nav2; tree tested = `bf2a431` code)
+
+- Build: `MAKEFLAGS=-j4 ./build.sh --parallel-workers 2 --packages-up-to marine_nav_crabbing_path_follower marine_nav_avoidance_controller marine_nav_bt_task_navigator`: "Summary: 7 packages finished"; warnings only the pre-existing sign-compare ones in `publish_visualization`.
+- Tests: `./test.sh --parallel-workers 2 --packages-select marine_nav_crabbing_path_follower marine_nav_avoidance_controller marine_nav_bt_task_navigator`, each gtest binary with its result line:
+  - `test_crabbing_control`: 32 tests, all passed (was 30; +2 new)
+  - `test_past_end`: 19 tests, all passed (was 18; +1 new)
+  - `test_wraps_crabbing_follower`: 3, all passed
+  - `test_avoidance_control`: 8, all passed
+  - `test_stall_monitor` 24, `test_end_gate` 11, `test_cursor_scan` 24, `test_path_geometry` 23, `test_plan_cursor` 10, `test_gain_schedule` 17, `test_turn_speed_factor` 7, `test_curvature_speed_factor` 15: all passed
+  - navigator `test_run_tasks_goal_checker_ports` (pytest): "5 passed"; `test_task_navigator_params`: 3, all passed
+  - Failing in each of the three packages: `copyright`, `cpplint`, `uncrustify` only, as on the baseline (lint is compared, not required clean).
+- Lint on the three changed files against `1657ed2`: `ament_cpplint` the same 22 messages before and after (copyright plus pre-existing style); `ament_uncrustify` the two test files clean, `crabbing_path_follower.cpp` 181 divergent lines before and after, none in the new code.
+- Equivalence driver (session scratchpad `equiv/driver.cpp`, rerun with `equiv/build_run.sh`): base = the main tree's build of `jazzy` `991cfe4` (`/home/roland/project11/core`, source clean at `991cfe4`), head = this worktree's build; `ldd` confirmed each loaded its own library. `out_base2.txt` vs `out_head2.txt`: 813 lines each, byte-identical (cmp). Both also byte-identical to the previous round's `out_base.txt`/`out_head.txt`. stderr WARN/ERROR lines identical apart from timestamps.
+- No hooks installed in this repo (no `core.hooksPath`, no non-sample hook), so the commits ran none. The full pre-commit pass is left to the host.
+
+### Next
+`/review-code --branch` (pre-push re-review of the fixes).
+
+## Local Review (Pre-Push)
+**Status**: complete
+**When**: 2026-12-04 09:51 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**Branch**: feature/issue-117 at `5a469d2`
+**Base**: origin/jazzy
+**Depth**: Deep (reason: whole-diff classification at round 2, 2079+/134- over 14 files, vessel-control code; round scope per handoff = the fix commits d340ec7..bf2a431)
+**Must-fix**: 0 | **Suggestions**: 2
+**Round**: 2 | **Ship**: recommended — no must-fix findings; remaining suggestions can be applied or tracked
+
+Round 1's M1-M3 are closed. M1 (d340ec7): `pastEndCommand` reads the last segment's stamps only after the switched-off return; the only other stamp reads are the path branch (after `scan.done` returns) and the vessel pose's own stamp, so nothing on the default past-end path converts a plan stamp. M2 (dcf02b6, host decision, owner may veto): a `past_end_speed_factor_range` floor above 0 (incl. +inf) logs an ERROR and uses [0, 1]; NaN/negative floors still take the WARN branch; a narrowed ceiling with floor 0 is honoured; README parameters paragraph matches the code. M3 (032f47d): checked against `evaluateEndGate` (gate_yaw 0: along = dx >= 0, |cross| = s|sin h|), so the gate fires at `corridor_half_width / |sin h|` >= `corridor_half_width` short; correct. Taken suggestions 2f7667a, 6c66832, 38e460f, bf2a431 are correct and introduce nothing new; the three deferrals are recorded in the Implementation entry (parked for the owner). Ran: `test_past_end` 19 passed and `test_crabbing_control` 32 passed (worktree build, binaries newer than the sources), incl. the three new tests; cppcheck on the three changed files (only pre-existing `passedByValue` on untouched lines); Claude adversarial (fresh subagent, fix diff only); Codex narrow on 1657ed2..HEAD (complete). Gemini skipped per handoff. Dismissed: Codex's README note that a stamped speed wins only with nonzero increasing stamps and that avoidance pauses rule 2 (the README already says "when its poses are stamped"; low value).
+
+### Findings
+- [ ] (suggestion) With steering on, a negative plan stamp still makes `rclcpp::Time` throw `std::runtime_error` (abort, not `NoValidControl`); same as the pre-existing path branch at :1465, so not a regression of this fix. Guard both sites or record with the parked parameter/#122 items (Claude adversarial, Codex) — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:1626`
+- [ ] (suggestion) End-gate bullet: "heading" is undefined and reads as compass heading (|sin| of 0 for north contradicts "exactly on due north"); say "direction of travel, angle from east", and note `xy_goal_tolerance` can end the goal sooner than the stated distance (Claude adversarial, Codex) — `marine_nav_crabbing_path_follower/README.md:345`
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-04 09:52 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (round 2 approved, 0 must-fix; branch up to date with origin/jazzy)
+**After**: publish
+**Decision**: publish
+
+Round 2's S2 (README end-gate bullet never defines "heading") goes to triage as a docs fix. S1 (negative plan stamp with steering ON throws, as the path branch already does) is parked with the #122/parameter-handling items. The untracked log/ stays out.
+
+## Integrated Review
+**Status**: complete
+**When**: 2026-12-04 09:54 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Reviews-read**: none
+
+**PR**: #126 at `8b851ef`
+**Sources**: 2 (Local Review (Pre-Push) round 2 @ `5a469d2` (covers 8b851ef via bookkeeping), CI rollup)
+**Cross-source confirmations**: 0
+**CI**: pending
+
+No GitHub reviews or conversation comments on the PR (no Copilot request; not a gap). CI: `build-and-test (jazzy)` in progress, `build-and-test (rolling)` skipped. PR body checked against the code at 8b851ef: `past_end_speed_factor` defaults to 0.0 (kTunables and the header atomic); a `past_end_speed_factor_range` floor above 0 (incl. +inf) logs an ERROR and declares [0, 1], NaN/negative floors take the WARN path; stamps are read only after the switched-off return; no `RCLCPP_INFO_THROTTLE` left on the past-end paths; the finiteness check is present; CMake change is test-only with one new `test_depend`; every listed test count matches the TEST/TEST_F count in its file (32, 19, 3, 8, 24, 11, 24, 23, 10, 17, 7, 15, 3; navigator pytest 5). The 813-cycle byte-identical comparison was a host scratch run and is not checkable from the tree. One body inaccuracy, below.
+
+### Findings
+- [ ] (suggestion, Local Review @ 5a469d2 S2) README end-gate bullet never defines "heading": read as a compass heading, |sin| is 0 for due north, contradicting "exactly `corridor_half_width` on a due north or due south line". Say direction of travel measured from east (or restate without an angle), and optionally note that `xy_goal_tolerance` can end the goal earlier than the stated distance — `marine_nav_crabbing_path_follower/README.md:345`
+- [ ] (minor, triage PR-body check) The Decision summary says the panel goes from 13 to 15 controls "adding `past_end_speed_factor` and its range"; the two added controls are `past_end_speed_factor` and `past_end_min_speed_factor` (kTunables 12 -> 14 plus `default_speed`; the range is a declare-time override, not a control), and `past_end_min_speed_factor` is not named anywhere in the body. Correct the bullet in the PR body (no code change) — PR #126 body
+- [x] (suggestion, Local Review @ 5a469d2 S1, deferred) With steering on, a negative plan stamp makes `rclcpp::Time` throw, as the pre-existing path branch already does — parked by the host for the owner with the #122/parameter-handling items (Checkpoint at 8b851ef); listed in the PR body's parked items — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:1626`
+
+### False positives
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-04 09:55 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (one docs-only open item)
+**After**: findings
+**Decision**: address
+
+S2: fix the README end-gate bullet's undefined "heading". The PR-body controls line was corrected by the host on GitHub (names past_end_speed_factor and past_end_min_speed_factor); no code change.
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-04 09:56 -05:00
+**By**: Claude Code Agent (claude-sonnet-5-5)
+**Reviews-read**: Integrated Review 7e3b185
+
+Addressed S2: the end-gate README bullet now defines the angle `a` as the angle between the line and the map's x axis (east), so `corridor_half_width / |sin(a)|` is exactly `corridor_half_width` on a line parallel to y. Added that `xy_goal_tolerance` above zero and larger than that distance ends the goal earlier (checked against `evaluateEndGate`: the radius test runs first). Docs only, no build. Commit `a520428`. The PR-body fix was done by the host.
+
+## Local Review (PR)
+**Status**: complete
+**When**: 2026-12-04 09:58 -05:00
+**By**: Claude Code Agent (claude-sonnet-5-5)
+**Verdict**: approved
+
+**PR**: #126
+**Branch**: feature/issue-117 at `a520428`
+**Base**: jazzy
+**Depth**: Narrow (reason: one docs-only commit since triage at 7e3b185, two sentences; no cross-model reviewers per host)
+**Must-fix**: 0 | **Suggestions**: 0
+**Round**: 1 (PR mode) | **Ship**: recommended
+
+Checked a520428 (README end-gate bullet, `marine_nav_crabbing_path_follower/README.md:344-351`) against `evaluateEndGate` (`end_gate.hpp:33-60`) and `EndGateGoalChecker::isGoalReached` (`end_gate_goal_checker.cpp:158`). With an identity orientation, gate_yaw is 0, so along = dx and cross = dy. The gate fires when dx >= 0 and |dy| <= corridor_half_width. On a line at angle `a` from the x axis, |dy| reaches the half width at corridor_half_width / |sin(a)| from the end, so the new wording "angle between the line and the map's x axis" is correct and closes triage finding S2. On a line parallel to y, |sin a| = 1, so the distance is exactly corridor_half_width, and the "at or east of the line" qualifier follows from along >= 0. The new xy_goal_tolerance sentence is also correct: the radius test `hypot(dx, dy) <= xy_goal_tolerance` runs first, only when the tolerance is finite and above zero, and returns kWithinTolerance, which `isGoalReached` treats as reached. When the tolerance is larger than the gate distance, the goal ends as soon as the boat is within that radius. Docs only; nothing built or run.
+
+Record note: the Implementation entry at e2b880b lacks a **PR**/**Branch** correlation line (records nit only, no action).
+
+### Findings
+None.
+
+### False positives
+
+## Integrated Review
+**Status**: complete
+**When**: 2026-12-04 10:03 -05:00
+**By**: Claude Code Agent (claude-sonnet-5-5)
+**Reviews-read**: none
+
+**PR**: #126 at `a3d0542`
+**Sources**: 3 (Integrated Review 7e3b185, Local Review (PR) a3d0542, CI rollup)
+**Cross-source confirmations**: 0
+**CI**: pass
+
+No GitHub reviews or conversation comments on the PR. CI: `build-and-test (jazzy)` passed (6m52s); `build-and-test (rolling)` skipped. The PR body Decision summary now reads "adding `past_end_speed_factor` and `past_end_min_speed_factor`" and notes the range override is a parameter, not a control, so the earlier body inaccuracy is closed. The README end-gate fix (a520428) was independently confirmed against `evaluateEndGate` by the PR-mode review (approved, 0 findings).
+
+### Findings
+- [x] (suggestion, S2, README end-gate "heading" undefined) fixed in a520428; confirmed by Local Review (PR) a3d0542.
+- [x] (minor, PR-body controls line) corrected by the host on GitHub; confirmed here.
+- [x] (suggestion, S1, negative plan stamp with steering on) parked for the owner with the #122/parameter-handling items; listed in the PR body's parked items.
+
+No open must-fix or suggestion items. Ready for owner review/merge.
+
+### False positives
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-04 10:04 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: owner
+**After**: merge
+**Decision**: merge
+
+Owner chose "Merge" for PR 126 (part 5 of 5). Jazzy CI passed at a3d0542; later heads are records only. Parked (steering-on only): decorator obstacle check on the turn back, final yaw ignored, negative stamp throws, parameter-callback ordering, five pre-existing dangling-pointer tests.
