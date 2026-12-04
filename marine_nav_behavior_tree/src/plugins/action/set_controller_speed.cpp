@@ -3,6 +3,9 @@
 #include <cmath>
 
 #include <rcl_interfaces/msg/set_parameters_result.hpp>
+#include "marine_nav_utilities/nav2_compat.hpp"
+
+namespace nav2_compat = marine_nav_utilities::nav2_compat;
 
 namespace marine_nav_behavior_tree
 {
@@ -76,7 +79,7 @@ BT::NodeStatus SetControllerSpeed::tick()
   if (!std::isfinite(speed_value)) {
     // Bound the log: a stuck non-finite blackboard would otherwise WARN at BT
     // tick rate. 5 s matches the service-not-ready throttle below.
-    auto node = config().blackboard->get<rclcpp::Node::SharedPtr>("node");
+    auto node = config().blackboard->get<nav2_compat::BtNode::SharedPtr>("node");
     RCLCPP_WARN_THROTTLE(
       node->get_logger(), *node->get_clock(), 5000,
       "SetControllerSpeed: non-finite speed input (%f); skipping update",
@@ -129,7 +132,7 @@ BT::NodeStatus SetControllerSpeed::tick()
     controller_name.value() + "." + parameter_suffix.value();
 
   auto blackboard = config().blackboard;
-  auto node = blackboard->get<rclcpp::Node::SharedPtr>("node");
+  auto node = blackboard->get<nav2_compat::BtNode::SharedPtr>("node");
 
   // Resolve target_node against the BT node's namespace if it's a relative
   // name. Keeps `run_tasks.xml` boat-agnostic — the same XML works on bizzy,
