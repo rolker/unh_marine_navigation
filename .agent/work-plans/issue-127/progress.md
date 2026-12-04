@@ -637,3 +637,19 @@ The previous entry's suggestion is applied in b33c665. crabbing_path_follower no
 
 ### Findings
 - [ ] No issues found. LGTM.
+
+## Integrated Review
+**Status**: complete
+**When**: 2026-12-04 12:36 -05:00
+**By**: Claude Code Agent (claude-sonnet-5-5)
+**Reviews-read**: none
+
+**PR**: #129 at `df1d27e`
+**Sources**: 2 (Local Review PR-mode entries covering df1d27e, CI rollup)
+**Cross-source confirmations**: 0
+**CI**: all-pass
+
+### Findings
+(none open: be3f3a5's suggestion done in b33c665; round 2's two pre-push suggestions are owner decisions in the PR body, not reopened; the stale 19502ff pre-push entry is a prior round)
+
+### False positives
