@@ -125,7 +125,7 @@ void EndGateGoalChecker::initialize(
         if (!readNumber(p, v) || !std::isfinite(v) || v < 0.0 || v > kMaxValue) {
           result.successful = false;
           result.reason = p.get_name() + " must be a finite number in [0, " +
-            std::to_string(kMaxValue) + "]; got '" +
+          std::to_string(kMaxValue) + "]; got '" +
           p.value_to_string() + "'";
           return result;
         }
