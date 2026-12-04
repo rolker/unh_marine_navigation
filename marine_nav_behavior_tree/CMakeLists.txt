@@ -21,6 +21,7 @@ find_package(nav2_util REQUIRED)
 find_package(nav_msgs REQUIRED)
 find_package(rcl_interfaces REQUIRED)
 find_package(rclcpp REQUIRED)
+find_package(rclcpp_lifecycle REQUIRED)
 find_package(tf2 REQUIRED)
 find_package(tf2_geometry_msgs REQUIRED)
 find_package(tf2_ros REQUIRED)
@@ -128,6 +129,7 @@ target_link_libraries(${PROJECT_NAME}_bt_plugins
   ${nav_msgs_TARGETS}
   ${rcl_interfaces_TARGETS}
   ${rclcpp_TARGETS}
+  ${rclcpp_lifecycle_TARGETS}
   ${tf2_TARGETS}
   ${tf2_geometry_msgs_TARGETS}
   ${tf2_ros_TARGETS}
