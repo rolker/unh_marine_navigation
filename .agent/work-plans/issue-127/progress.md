@@ -221,3 +221,104 @@ None.
 **Decided-by**: host (orchestrator: PR 1 merged (d0d3e6a); the plan (709e2ce) is unchanged since its review and names PR 2, the fixes, not yet delivered)
 **After**: plan
 **Decision**: proceed
+
+## Implementation
+**Status**: partial
+**When**: 2026-12-04 11:19 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Scope**: PR 2 (the fixes), on `feature/issue-127` (fresh from rolling `d0d3e6a` plus the checkpoint `6463a1e`). This branch replaces the plan's `feature/issue-127-fixes`. Not pushed.
+
+**Why partial**: all nine packages build, and every non-linter test passes on Rolling. The ben sim acceptance does not pass yet. After three Rolling causes in this repository's tree were fixed, `bt_task_navigator` still fails its startup activation, and the remaining cause is outside this repository (see Ben sim below).
+
+### Commits (27, oldest first)
+`ad0570b` shim nav2_compat.hpp · `83fb08a` link targets instead of ament_target_dependencies (#415 cause 1) · `5a64dd0` tf2 .hpp (cause 2) · `dc4e4df` declare_parameter_if_not_declared from the shim (cause 13) · `38d0bbc` PluginNode (N1) · `a087205` nav2_core target link · `6c1fed3` controller/goal-checker path-handler API (N3) · `dd14592` Hover transform_tolerance · `b18c33e` Hover without Pose2D · `0dfeccd` RunTasks behavior_tree / GOAL_REJECTED / SEND_GOAL_FAILURE · `9817126` goalCompleted status argument · `63dd315` share dir through the shim · `ed320cd` blackboard "node" as BtNode (N2) · `4e37717` no floating-point range on stall/end-gate params after Jazzy · `47e740e` BT tests put Nav2's node type on the blackboard · `18e9d8e` server-interface tests · `8e47370` band tests · `8d5a746` wrap getDefaultBTFilepath · `fe5b6c3` ca_safety launch test static_transform_publisher flags · `6aadaac` cpplint: one body per branch in a test mock · `8574924` uncrustify an added line · `3313e98` run_tasks.xml ValidatePath after Jazzy · `75bdc87` test: installed run_tasks.xml loads · `0bcb0ab` PathToPoseVector outputs nav_msgs Goals after Jazzy · `96b9b14` test it · `fb9174c` drop RemovePassedGoals' empty global_frame after Jazzy · `2356071` test run_tasks.xml ports and blackboard types.
+
+Code, tests and records are in separate commits, one fix per commit.
+
+### Shim (as decided)
+- `marine_nav_utilities/include/marine_nav_utilities/nav2_compat.hpp`. Its header says it is only for Nav2-using packages, and nothing in marine_nav_utilities includes it.
+- The switch is `__has_include("nav2_ros_common/lifecycle_node.hpp")`, then `nav2_util/node_utils.hpp`, else `#error`.
+- It provides `PluginNode`, `BtNode`, `declare_parameter_if_not_declared`, `get_package_share_directory`, and the macro `MARINE_NAV_NAV2_AFTER_JAZZY`.
+- N2 tests store Nav2's own type under "node". `marine_nav_behavior_tree/test/nav2_bt_node.hpp` spells the type independently and `static_assert`s that it equals the shim's BtNode.
+
+### Causes beyond the plan (found building, testing and running on Rolling)
+- The N3 path-handler API (newPathReceived and the five-argument compute; GoalChecker taking the transformed plan, and `path_length_tolerance`).
+- RunTasks fields that Rolling's BtActionServer reads.
+- `goalCompleted(BtStatus&)`.
+- `ament_index_cpp::get_package_share_directory` is gone.
+- TimedBehavior dropped `transform_tolerance_`.
+- geometry_msgs Pose2D is gone.
+- rclcpp 33.2 rejects integer values on parameters with `floating_point_range`. The bands are now enforced in code on both distros.
+- static_transform_publisher no longer takes positional args.
+- nav2_core exports only its target.
+- From the sim: Nav2 #5991 replaced the IsPathValid condition with the ValidatePath action; RemovePassedGoals lost `global_frame`; the goals ports now take `nav_msgs::msg::Goals`.
+
+### Rolling-only constructs (for the reviewer and the Jazzy CI job)
+Behind the shim switch (`MARINE_NAV_NAV2_AFTER_JAZZY` or the aliases):
+- the follower's newPathReceived and five-argument compute;
+- the end gate's four-argument isGoalReached and isGoalXYReached, and `path_length_tolerance`;
+- the avoidance controller's path handler and setPrimaryPlan;
+- TaskNavigator::goalCompleted;
+- the PlainPrimary and NeverReachedGoalChecker mocks;
+- the test #ifs and no descriptor ranges;
+- PathToPoseVector's Goals output.
+
+Behind CMake's `find_package(nav2_ros_common QUIET)`: the installed run_tasks.xml rewrite (ValidatePath; no RemovePassedGoals global_frame). Configure fails if either is left in the tree.
+
+Not switched, so the Jazzy CI must confirm:
+- `${pkg_TARGETS}` linking, including `${nav2_core_TARGETS}`;
+- the tf2 .hpp includes;
+- Hover reading `transform_tolerance` itself, and its yaw from `tf2::getYaw`;
+- the RunTasks fields;
+- the upper-bound checks;
+- the static_transform_publisher flags;
+- `nav2_bt_node.hpp`'s static_assert;
+- the new tests' use of `nav2::details::BT_BUILTIN_PLUGINS` from `nav2_behavior_tree/plugins_list.hpp`, `nav2_util/string_utils.hpp`, and the `tinyxml2` test_depend in `test_run_tasks_loads`.
+
+### Known limitation
+On Rolling, AvoidanceController passes the server's transformed plan and goal to the primary unchanged, so a primary that steers by the transformed plan would not see the reshape. Crabbing ignores it. Ben does not load the avoidance controller, the end gate or ca_safety, so they are covered by tests only.
+
+### Verification on Rolling (worktree's own build/install)
+- Clean rebuild of all 9 packages: 9 finished. Warnings only: tf2_ros .h deprecation, and the pre-existing ResultStatus initializer warning.
+- `colcon test --ctest-args -LE linter`: **390 tests, 0 errors, 0 failures, 0 skipped**:
+
+  | Package | Tests |
+  |---|---|
+  | avoidance_controller | 13 |
+  | behavior_tree | 67 |
+  | behaviors | 24 |
+  | bt_task_navigator | 13 |
+  | ca_safety | 43 |
+  | crabbing_path_follower | 195 |
+  | utilities | 35 |
+  | interfaces | 0 |
+  | tasks | 0 |
+
+- New tests fail without their fix. `test_run_tasks_loads` was run against the Jazzy-form tree and reported "Unknown node type: IsPathValid", "no port global_frame" and the `{goals_vector}` type conflict.
+- Linters, run separately on new or changed files. Existing debt is known; the counts are on added lines:
+  - New `nav2_compat.hpp`, `nav2_bt_node.hpp`, `test_run_tasks_loads.cpp` and `test_path_to_pose_vector.cpp`: copyright / cpplint legal/copyright only. Uncrustify and lint_cmake are clean.
+  - Changed files: copyright, cpplint and uncrustify debt, none of it on added lines. There is one exception: in crabbing_path_follower.cpp, 3 line-length findings sit on lines that were already over 100 characters and were only renamed from `nav2_util::` to `nav2_compat::`.
+  - Uncrustify fails these files as a whole, both before and after. Its diff grows in avoidance_controller.h (98→128 lines), crabbing_path_follower.h (193→217), hover.h (50→52) and crabbing_path_follower.cpp (181→183): the added declarations follow those files' existing indentation. It does not grow in the other changed files. end_gate_goal_checker.cpp and test_avoidance_control.cpp are uncrustify-clean.
+  - CMakeLists and package.xml: clean.
+
+### Ben sim (scratch overlay; QT_QPA_PLATFORM=offscreen, ROS_DOMAIN_ID=74)
+- Overlay: marine_simulation, asv_sim, asv_helm, mbes_sim and camp were built over this worktree's install (5 finished). `ros2 pkg prefix marine_nav_crabbing_path_follower` points at the worktree's install.
+- Runs:
+  - Run 1: `Unknown node type: IsPathValid`. Fixed in `3313e98`.
+  - Run 2: `a port with name [global_frame] is found in the XML (<RemovePassedGoals>, line 167) but not in the providedPorts()`. Fixed in `fb9174c`. The `{goals_vector}` type conflict was fixed in `0bcb0ab` before it showed up.
+- **Runs 3–5 (3/3) fail the same way**. Everything up to the navigator activates. Then, at bt_task_navigator activation:
+  `[ben.bt_task_navigator_run_tasks_rclcpp_node]: "hover" action server not available after waiting for 1.00s` → `Exception when creating BT tree from ID: Action server hover not available` → `[ben.lifecycle_manager_navigation]: Failed to bring up all requested nodes. Aborting bringup.`
+  - The /ben/hover server (behavior_server, marine_nav_behaviors::Hover) is created at configure, about 7 s before the navigator activates.
+  - A fresh rclpy client finds it within 3 s, and the type hashes match.
+  - In run 5, `ros2 lifecycle set /ben/bt_task_navigator activate` at about T+40 s succeeds: "Created BT from ID: NavigatorSequence", then active.
+  - So the tree, the plugins and the ports are right on Rolling; what fails is the navigator process discovering the server at startup within ben's `wait_for_service_timeout: 1000`. That value is in ben_project11 `config/nav2_params.yaml`, another repository, so it was not edited.
+  - The load average was about 7 on 20 cores. Whether Jazzy has the same margin was not measured.
+  - For the host: raise ben's `wait_for_service_timeout`, or check the startup order; a Jazzy comparison would show whether the margin is new.
+- mission_manager finds the navigator action server: at about T+1 s it logs "sending goal … task: done_hover", then "Goal rejected :(" because the navigator is not active. It does not retry after the manual activation.
+- rviz crashes headless (known; it does not count).
+- Observation, not a failure: Rolling's BtActionNode warns that the Hover action (this repository's `marine_nav_interfaces/action/Hover.action`; SonarCoverage is from another repository) defines no GOAL_REJECTED and SEND_GOAL_FAILURE codes, so it uses UNKNOWN for them. A candidate follow-up is to add them, as was done for RunTasks.
+- All processes were stopped and the scratch overlay and logs were removed.
+
+### Not done
+- The sim acceptance criterion (lifecycle_manager reports all active), which waits on the out-of-repo startup timeout above.
+- Not pushed.
