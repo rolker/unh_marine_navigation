@@ -124,7 +124,10 @@ when it drifts back alongside the path.
 
 Under `<plugin name>.`, in the follower's live tunable family: declared with a
 `FloatingPointRange` descriptor (a startup `<name>_range` override, like the
-other tunables', may narrow it but not raise its ceiling above 1), validated
+other tunables', may narrow it but not raise its ceiling above 1; for
+`past_end_speed_factor` it may narrow the ceiling, but its floor must stay 0,
+so the factor can always be set to 0: a floor above 0 is logged as an ERROR
+and the default [0, 1] used), validated
 by the parameter callback, live (`ros2 param set`), and on the marine_control
 panel (group `speed`).
 

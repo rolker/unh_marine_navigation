@@ -200,11 +200,25 @@ void declareCrabbingControlParams(
       suffix == "past_end_speed_factor" || suffix == "past_end_min_speed_factor";
     const bool ceiling_ok = !has_callback_hard_max || range.size() != 2 ||
       range[1] <= t.default_max;
+    // past_end_speed_factor is an off switch whose default 0 is "off": a floor
+    // above 0 would clamp that default up (steering on without the factor
+    // being set) and make it impossible to switch off live. Its override may
+    // narrow the ceiling, but its floor must stay 0; any other floor is
+    // rejected like a malformed range.
+    const bool floor_pinned_to_zero = suffix == "past_end_speed_factor";
+    const bool floor_ok = !floor_pinned_to_zero || range.size() != 2 ||
+      !(range[0] > t.default_min);
     if (range.size() == 2 && std::isfinite(range[0]) && std::isfinite(range[1]) &&
-      range[0] < range[1] && range[0] >= t.default_min && ceiling_ok)
+      range[0] < range[1] && range[0] >= t.default_min && ceiling_ok && floor_ok)
     {
       rmin = range[0];
       rmax = range[1];
+    } else if (!floor_ok) {
+      RCLCPP_ERROR(
+        node->get_logger(),
+        "%s: '%s_range' floor %g is above 0; the floor must stay 0 so the factor can "
+        "always be set to 0 (past-end steering off, the default). Using default [%g, %g].",
+        name.c_str(), t.suffix, range[0], t.default_min, t.default_max);
     } else {
       RCLCPP_WARN(
         node->get_logger(),

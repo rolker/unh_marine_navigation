@@ -215,6 +215,47 @@ TEST_F(CrabbingControlTest, PastEndFactorRangeCeilingClampedToDefault)
   EXPECT_DOUBLE_EQ(item->max_value, 1.0);
 }
 
+TEST_F(CrabbingControlTest, PastEndFactorRangeMayNarrowTheCeilingButNotRaiseTheFloor)
+{
+  // past_end_speed_factor's default 0 is "steering off". A floor above 0
+  // would clamp that default up and make 0 unsettable, so such a range falls
+  // back to the default [0, 1] and the factor stays 0; a narrowed ceiling with
+  // the floor at 0 is honoured.
+  {
+    auto node = makeNode(
+      {rclcpp::Parameter(
+        "FollowPath.past_end_speed_factor_range", std::vector<double>{0.1, 0.8})});
+    declareAll(node, kName);
+    EXPECT_DOUBLE_EQ(
+      node->get_parameter("FollowPath.past_end_speed_factor").as_double(), 0.0);
+    marine_control::ControlServer server(node.get());
+    marine_nav_crabbing_path_follower::bindCrabbingControls(server, kName);
+    const ControlSet set = server.build_control_set();
+    const auto * item = findItem(set, "FollowPath.past_end_speed_factor");
+    ASSERT_NE(item, nullptr);
+    EXPECT_DOUBLE_EQ(item->min_value, 0.0);
+    EXPECT_DOUBLE_EQ(item->max_value, 1.0);
+    EXPECT_TRUE(
+      node->set_parameter(rclcpp::Parameter("FollowPath.past_end_speed_factor", 0.0))
+      .successful);
+  }
+  {
+    auto node = makeNode(
+      {rclcpp::Parameter(
+        "FollowPath.past_end_speed_factor_range", std::vector<double>{0.0, 0.8})});
+    declareAll(node, kName);
+    EXPECT_DOUBLE_EQ(
+      node->get_parameter("FollowPath.past_end_speed_factor").as_double(), 0.0);
+    marine_control::ControlServer server(node.get());
+    marine_nav_crabbing_path_follower::bindCrabbingControls(server, kName);
+    const ControlSet set = server.build_control_set();
+    const auto * item = findItem(set, "FollowPath.past_end_speed_factor");
+    ASSERT_NE(item, nullptr);
+    EXPECT_DOUBLE_EQ(item->min_value, 0.0);
+    EXPECT_DOUBLE_EQ(item->max_value, 0.8);
+  }
+}
+
 TEST_F(CrabbingControlTest, PlatformRangeOverrideIsHonoured)
 {
   // Platform narrows heading_rate_gain's bounds at startup.
