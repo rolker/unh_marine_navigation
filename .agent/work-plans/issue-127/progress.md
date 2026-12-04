@@ -180,3 +180,11 @@ Checked: `8fd2d26` is a true merge (parents `3b02010` and `849f208` = `origin/ja
 
 ### Findings
 None.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-04 10:18 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (orchestrator: PR 1 approved, 0/0; it brings no new code (identical to origin/jazzy outside records), so its cold read is waived; host re-ran the non-linter tests: marine_nav_utilities' 3 test executables pass, the other two packages have none)
+**After**: publish
+**Decision**: publish
