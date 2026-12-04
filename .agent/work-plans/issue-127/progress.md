@@ -322,3 +322,54 @@ On Rolling, AvoidanceController passes the server's transformed plan and goal to
 ### Not done
 - The sim acceptance criterion (lifecycle_manager reports all active), which waits on the out-of-repo startup timeout above.
 - Not pushed.
+
+## Implementation
+**Status**: partial
+**When**: 2026-12-04 11:31 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Scope**: resume 1 of 3. This pass tests the sim-failure hypothesis from the previous entry: a short `wait_for_service_timeout`. No code changes, and no edits to other repositories.
+
+### 1. Ben sim with `wait_for_service_timeout: 5000`, three runs
+- Method:
+  - A scratch copy of ben_project11 `config/nav2_params.yaml`, changed in one line only: the bt_task_navigator `wait_for_service_timeout` goes from 1000 to 5000.
+  - Passed as `ros2 launch marine_simulation simulator_launch.py params_file:=<copy>`. `params_file` is declared in ben_core_launch.py, nav2_bringup_launch.py and navigation_launch.py, and no other launch file in the hosted layers uses it.
+  - Scratch overlay rebuilt as before (5/5). Headless, ROS_DOMAIN_ID=74, 150 s per run.
+- Results: **1 of 3 runs pass**.
+  - Run 1: fails earlier, in controller_server, a failure not seen before: `Failed to activate local_costmap because transform from ben/base_link to ben/map_tide did not become available before timeout`, then "Aborting bringup". bt_task_navigator was never reached.
+  - Run 2: **pass**. `[ben.lifecycle_manager_navigation]: Managed nodes are active`. The tree was created 0.21 s after "Activating bt_task_navigator", so the hover client found its server immediately.
+  - Run 3: fails. The hover server is found this time, but then `"follow_path" action server not available after waiting for 5.00s` → "Aborting bringup". controller_server, which serves follow_path, had been active for several seconds.
+- **Conclusion: the timeout is not the cause.**
+  - The stall moves between servers (hover in the earlier runs 3–5, follow_path here).
+  - It outlasts 5 s against servers that already exist.
+  - It is intermittent: run 2 and the earlier manual activation at about T+40 s create the tree in well under a second.
+  - Raising the timeout in ben's params is therefore not the fix.
+
+### 2. Rolling (Nav2 9113449e) vs Jazzy (the underlay checkout's `origin/jazzy`, c7046550)
+- BtActionNode is the same on both. Its constructor creates the client and waits up to the blackboard `wait_for_service_timeout`, which BtActionServer reads from the parameter (default 1000 on both), then throws "Action server X not available".
+- The only differences in that code:
+  - "node" is a nav2::LifecycleNode on Rolling;
+  - the client comes from `node_->create_action_client` (rclcpp_action::create_client plus introspection mode);
+  - there is the error-code warning.
+- On both distros the tree is loaded in `BtActionServer::on_activate`.
+- On both distros the behavior servers' rclcpp_action server is created at configure (in the SimpleActionServer constructor) and only enabled at activate.
+- So this is **not a Nav2 behaviour change** in how or when the clients wait.
+- **Not ours as far as tested.** When the clients connect, the installed tree, the plugins, the ports and the action types all work (run 2; the manual activation). The rclpy probe from the last pass found /ben/hover with matching type hashes.
+- **Most likely a discovery-timing difference, not proven.** Fresh endpoints in the bt_navigator process sometimes take more than 5 s to match servers that already exist, during startup.
+  - Middleware on this machine: rmw_fastrtps_cpp 9.6.2 with Fast DDS 3.6.3 (Rolling); Jazzy ships Fast DDS 2.x.
+  - Load average was about 7 on 20 cores during the runs.
+  - No Jazzy run on this machine to compare (no /opt/ros/jazzy).
+
+### 3. mission_manager (noted only)
+In every run it sends its first goal ("task: done_hover") about 1 s after the navigator is configured, before activation, and logs "Goal rejected :(". It does not retry, including after a manual activation or a successful bringup (run 2 rejected the same way, before activation). Per the owner, the command path is left for the later CAMP/mission_manager review.
+
+### Recommended fix and where
+- Not this repository: its tree and plugins load and connect on Rolling.
+- Not a ben_project11 `wait_for_service_timeout` raise alone: 1 of 3 passed at 5000 ms.
+- Proposed: open a separate issue, for the owner to place (the ben/sim bringup on Rolling, likely ben_project11 or the workspace).
+  - Measure discovery at startup: for example, run with a Fast DDS discovery server, or `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST`, or a lower-load run. Compare against a Jazzy run on deadpool.
+  - Look at bringup robustness: bt_task_navigator activating last after a short delay, or a retry of the failed activation (Nav2's lifecycle manager aborts instead).
+  - Record the new run-1 failure there too: the base_link→map_tide transform (chart_datum logs "No datum … chart_datum will not be published (navigation uses map_tide)").
+- This PR's own sim criterion stays unmet until that is settled. The code in the PR is not implicated.
+
+### Cleanup
+All sim processes stopped (none left in the scratch overlay). The scratch overlay, params copy and logs were removed. Not pushed.
