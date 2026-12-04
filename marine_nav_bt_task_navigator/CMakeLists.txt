@@ -54,12 +54,16 @@ install(
   LIBRARY DESTINATION lib
   RUNTIME DESTINATION bin)
 
-# run_tasks.xml is written for Nav2 Jazzy. Nav2 after Jazzy (the one with
+# run_tasks.xml is written for Nav2 Jazzy. For Nav2 after Jazzy (the one with
 # nav2_ros_common, the same switch as marine_nav_utilities/nav2_compat.hpp)
-# replaced the IsPathValid condition with the ValidatePath action (Nav2 #5991:
-# same IsPathValid service, and the path and server_timeout ports used here),
-# so there the installed copy is generated with ValidatePath. Loading the tree
-# with IsPathValid fails at activation ("Unknown node type: IsPathValid").
+# the installed copy is generated with that Nav2's names, or the navigator
+# fails to activate:
+#   - the IsPathValid condition became the ValidatePath action (Nav2 #5991:
+#     same IsPathValid service, and the path and server_timeout ports used
+#     here): "Unknown node type: IsPathValid";
+#   - RemovePassedGoals has no global_frame port (the goals' own frames are
+#     used); the tree gives it empty, which on Jazzy means the node's
+#     parameter: "a port with name [global_frame] is found in the XML".
 set(run_tasks_xml_src "${CMAKE_CURRENT_SOURCE_DIR}/behavior_trees/run_tasks.xml")
 find_package(nav2_ros_common QUIET)
 if(nav2_ros_common_FOUND)
@@ -71,10 +75,13 @@ if(nav2_ros_common_FOUND)
     "    <Condition ID=\"IsPathValid\">\n      <input_port name=\"path\"> Path to validate </input_port>\n      <input_port name=\"server_timeout\"> Server timeout </input_port>\n    </Condition>"
     "    <Action ID=\"ValidatePath\">\n      <input_port name=\"path\"> Path to validate </input_port>\n      <input_port name=\"server_timeout\"> Server timeout </input_port>\n    </Action>"
     run_tasks_xml "${run_tasks_xml}")
-  if(run_tasks_xml MATCHES "IsPathValid")
+  string(REGEX REPLACE "(<RemovePassedGoals [^>]*)\n *global_frame=\"\"" "\\1"
+    run_tasks_xml "${run_tasks_xml}")
+  if(run_tasks_xml MATCHES "IsPathValid" OR
+    run_tasks_xml MATCHES "<RemovePassedGoals [^>]*global_frame=")
     message(FATAL_ERROR
-      "behavior_trees/run_tasks.xml: an IsPathValid use this CMakeLists.txt does not "
-      "rewrite to ValidatePath for Nav2 after Jazzy; extend the replacements above")
+      "behavior_trees/run_tasks.xml: an IsPathValid or a RemovePassedGoals global_frame "
+      "this CMakeLists.txt does not rewrite for Nav2 after Jazzy; extend the replacements above")
   endif()
   set(run_tasks_xml_installed "${CMAKE_CURRENT_BINARY_DIR}/behavior_trees/run_tasks.xml")
   file(WRITE "${run_tasks_xml_installed}" "${run_tasks_xml}")
