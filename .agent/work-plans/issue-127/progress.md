@@ -373,3 +373,11 @@ In every run it sends its first goal ("task: done_hover") about 1 s after the na
 
 ### Cleanup
 All sim processes stopped (none left in the scratch overlay). The scratch overlay, params copy and logs were removed. Not pushed.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-04 11:42 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: owner ("Review it; sim separately (Recommended)": the ben-sim acceptance criterion is dropped from this PR; the startup stall (2 of 3 runs, varying server, >5 s, unproven discovery-timing guess) goes to its own issue, drafted for his approval; sim results recorded in the PR body)
+**After**: phase-failed
+**Decision**: proceed
