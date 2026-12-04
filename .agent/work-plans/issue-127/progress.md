@@ -68,3 +68,27 @@ Short plan: cherry-pick the 36 commits in order, build and test the six Nav2 pac
 **Decision**: proceed
 
 Fold in the optional item: run marine_autonomy_integration_tests after the rebuild, not only build it.
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-04 12:47 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Branch**: feature/issue-127
+
+**Picks**: 36 commits, `git cherry-pick -x`, plan order ad0570b .. b33c665, all clean; b633233..315eeec on feature/issue-127.
+**Fix commits**: none. Jazzy builds as picked (the ament_target_dependencies to target_link_libraries change works on Jazzy).
+
+### Results
+- Build (MAKEFLAGS=-j4, --parallel-workers 2, --packages-up-to the six + marine_nav_interfaces): 9 packages finished, 0 errors; compiler warnings only (unused parameters, sign-compare, nodiscard Blackboard::get).
+- Test marine_nav_behavior_tree: ctest 12/16; all 10 gtests pass (64 cases); fails copyright, cpplint, lint_cmake, uncrustify.
+- Test marine_nav_behaviors: ctest 6/9; 3 gtests pass (21 cases); fails copyright, cpplint, uncrustify.
+- Test marine_nav_bt_task_navigator: ctest 9/12; 4 functional tests pass (11 cases); test_task_navigator_preempt SKIPPED on Jazzy (Rolling-only, as expected); fails copyright, cpplint, uncrustify (uncrustify cannot parse task_navigator.h, an error, not new).
+- Test marine_nav_avoidance_controller: ctest 5/8; 2 gtests pass (11 cases); fails copyright, cpplint, uncrustify.
+- Test marine_nav_crabbing_path_follower: ctest 13/16; 10 gtests pass (185 cases); fails copyright, cpplint, uncrustify.
+- Test marine_nav_ca_safety: ctest 9/12; 2 gtests + 2 pytest launch tests pass (39 cases); fails copyright, cpplint, uncrustify.
+- colcon test-result, six packages: 1155 cases, 616 failures, 1 error, 105 skipped. Every failure is a linter case; functional tests have 0 failures.
+- Linter failures were already there: the main tree's jazzy build fails the same linters. The picks add a few more in new files (copyright +2/+4/+1/+5, cpplint +2/+1/+1/+5 in behavior_tree/bt_task_navigator/avoidance/crabbing), and lint_cmake drops 2 to 1 in behavior_tree. Rolling has the same.
+- RunTasks users: main-tree unh_marine_autonomy (bc153a44) symlinked into the worktree src; mission_manager + marine_autonomy_integration_tests built (2 packages, 0 errors).
+- Integration tests (ROS_DOMAIN_ID=77, timeout 900): ctest 5/5 pass (command flow, navigation flow, failure, rejection, override), 18 cases, 0 failures.
+- Symlink removed afterwards; the main tree's autonomy git status is unchanged. The worktree's build/install for the two autonomy packages was also removed, because removing the symlink left dangling links there.
+- pre-commit (agent_workspace venv) over b633233..HEAD: check-xml, cmake-lint, flake8 and no-commit-to-branch pass. trailing-whitespace/end-of-file-fixer and black fail only on problems that were already there before the picks (checked against the base). Their rewrites were reverted, so the picked commits stay unchanged.
