@@ -653,3 +653,11 @@ The previous entry's suggestion is applied in b33c665. crabbing_path_follower no
 (none open: be3f3a5's suggestion done in b33c665; round 2's two pre-push suggestions are owner decisions in the PR body, not reopened; the stale 19502ff pre-push entry is a prior round)
 
 ### False positives
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-04 12:38 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: owner ("Merge now (Recommended)")
+**After**: merge
+**Decision**: merge
