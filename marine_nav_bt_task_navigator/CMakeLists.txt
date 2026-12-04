@@ -97,6 +97,22 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_run_tasks_goal_checker_ports
     test/test_run_tasks_goal_checker_ports.py)
 
+  # The installed run_tasks.xml names only node types Nav2's built-in BT
+  # plugins and marine_nav_behavior_tree_bt_plugins register.
+  find_package(behaviortree_cpp REQUIRED)
+  find_package(nav2_behavior_tree REQUIRED)
+  find_package(nav2_util REQUIRED)
+  ament_add_gtest(test_run_tasks_loads test/test_run_tasks_loads.cpp)
+  if(TARGET test_run_tasks_loads)
+    target_compile_definitions(test_run_tasks_loads PRIVATE
+      RUN_TASKS_XML="${run_tasks_xml_installed}")
+    target_link_libraries(test_run_tasks_loads
+      ${behaviortree_cpp_TARGETS}
+      ${nav2_behavior_tree_TARGETS}
+      ${nav2_util_TARGETS}
+    )
+  endif()
+
   # TaskNavigator::configure puts the goal checker id parameters on the
   # blackboard (a real navigator on a bare lifecycle node).
   find_package(ament_cmake_gtest REQUIRED)
