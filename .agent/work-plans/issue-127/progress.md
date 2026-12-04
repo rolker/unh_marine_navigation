@@ -622,3 +622,18 @@ Checked:
 - marine_nav_crabbing_path_follower rebuilt (cache cleaned), `--parallel-workers 4`, MAKEFLAGS=-j4: finished.
 - `colcon test --ctest-args -LE linter` for the package: 195 tests, 0 errors, 0 failures, 0 skipped.
 - lint_cmake and xmllint on the changed files: no problems. Not pushed.
+
+## Local Review
+**Status**: complete
+**When**: 2026-12-04 12:29 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**PR**: #129 at `f037482`
+**Depth**: Light (reason: fix-round re-review of be3f3a5..f037482, one package's dependency declaration; per handoff, no rebuild, no cold read)
+**Must-fix**: 0 | **Suggestions**: 0
+
+The previous entry's suggestion is applied in b33c665. crabbing_path_follower now declares `<depend>rclcpp_lifecycle</depend>`, calls `find_package(rclcpp_lifecycle REQUIRED)`, and links `${rclcpp_lifecycle_TARGETS}` to the library. That link is the one its public header needs, and rclcpp_lifecycle exports targets on Jazzy and Rolling alike. The three tests already linked it. The diff touches nothing else, so I did not rebuild.
+
+### Findings
+- [ ] No issues found. LGTM.
