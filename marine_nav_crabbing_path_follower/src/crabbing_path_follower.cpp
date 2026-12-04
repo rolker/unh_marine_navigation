@@ -919,7 +919,14 @@ void CrabbingPathFollower::checkStall(
   if (goal_checker != nullptr && cycle_have_pose_ && !global_plan_.poses.empty()) {
     geometry_msgs::msg::Pose pose_tolerance;
     geometry_msgs::msg::Twist velocity_tolerance;
-    if (goal_checker->getTolerances(pose_tolerance, velocity_tolerance)) {
+#if MARINE_NAV_NAV2_AFTER_JAZZY
+    double path_length_tolerance = 0.0;
+    const bool have_tolerances =
+      goal_checker->getTolerances(pose_tolerance, velocity_tolerance, path_length_tolerance);
+#else
+    const bool have_tolerances = goal_checker->getTolerances(pose_tolerance, velocity_tolerance);
+#endif
+    if (have_tolerances) {
       const double xy = pose_tolerance.position.x;
       if (std::isfinite(xy) && xy > 0.0) {
         const auto & g = global_plan_.poses.back().pose.position;
@@ -1038,6 +1045,23 @@ void CrabbingPathFollower::setPlan(const nav_msgs::msg::Path & path)
   global_plan_ = path;
 }
 
+
+#if MARINE_NAV_NAV2_AFTER_JAZZY
+void CrabbingPathFollower::newPathReceived(const nav_msgs::msg::Path & raw_global_path)
+{
+  setPlan(raw_global_path);
+}
+
+geometry_msgs::msg::TwistStamped CrabbingPathFollower::computeVelocityCommands(
+  const geometry_msgs::msg::PoseStamped & pose,
+  const geometry_msgs::msg::Twist & velocity,
+  nav2_core::GoalChecker * goal_checker,
+  const nav_msgs::msg::Path & /*transformed_global_plan*/,
+  const geometry_msgs::msg::PoseStamped & /*global_goal*/)
+{
+  return computeVelocityCommands(pose, velocity, goal_checker);
+}
+#endif
 
 geometry_msgs::msg::TwistStamped CrabbingPathFollower::computeVelocityCommands(
   const geometry_msgs::msg::PoseStamped & pose,

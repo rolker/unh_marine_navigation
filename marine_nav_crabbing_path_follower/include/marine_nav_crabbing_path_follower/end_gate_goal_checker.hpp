@@ -7,6 +7,7 @@
 
 #include "geometry_msgs/msg/pose.hpp"
 #include "geometry_msgs/msg/twist.hpp"
+#include "nav_msgs/msg/path.hpp"
 #include "marine_nav_utilities/nav2_compat.hpp"
 #include "nav2_core/goal_checker.hpp"
 #include "nav2_costmap_2d/costmap_2d_ros.hpp"
@@ -47,12 +48,40 @@ public:
     const std::string & plugin_name,
     const std::shared_ptr<nav2_costmap_2d::Costmap2DROS> costmap_ros) override;
   void reset() override;
+#if MARINE_NAV_NAV2_AFTER_JAZZY
+  // Nav2 after Jazzy passes the path handler's transformed plan; the gate
+  // does not use it (it is defined by the goal pose alone, as on Jazzy).
+  bool isGoalReached(
+    const geometry_msgs::msg::Pose & query_pose, const geometry_msgs::msg::Pose & goal_pose,
+    const geometry_msgs::msg::Twist & velocity,
+    const nav_msgs::msg::Path & transformed_global_plan) override;
+  // The gate never looks at the boat's heading, so the XY-only test is the
+  // same test.
+  bool isGoalXYReached(
+    const geometry_msgs::msg::Pose & query_pose, const geometry_msgs::msg::Pose & goal_pose,
+    const geometry_msgs::msg::Twist & velocity,
+    const nav_msgs::msg::Path & transformed_global_plan) override;
+  // path_length_tolerance is not measured: numeric_limits<double>::lowest().
+  bool getTolerances(
+    geometry_msgs::msg::Pose & pose_tolerance,
+    geometry_msgs::msg::Twist & vel_tolerance,
+    double & path_length_tolerance) override;
+
+  // Jazzy's entry points, kept (not virtual here) for the tests.
+  bool isGoalReached(
+    const geometry_msgs::msg::Pose & query_pose, const geometry_msgs::msg::Pose & goal_pose,
+    const geometry_msgs::msg::Twist & velocity);
+  bool getTolerances(
+    geometry_msgs::msg::Pose & pose_tolerance,
+    geometry_msgs::msg::Twist & vel_tolerance);
+#else
   bool isGoalReached(
     const geometry_msgs::msg::Pose & query_pose, const geometry_msgs::msg::Pose & goal_pose,
     const geometry_msgs::msg::Twist & velocity) override;
   bool getTolerances(
     geometry_msgs::msg::Pose & pose_tolerance,
     geometry_msgs::msg::Twist & vel_tolerance) override;
+#endif
 
   double corridorHalfWidth() const {return corridor_half_width_.load();}
   double xyGoalTolerance() const {return xy_goal_tolerance_.load();}

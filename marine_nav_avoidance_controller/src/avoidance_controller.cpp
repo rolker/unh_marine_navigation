@@ -364,9 +364,37 @@ void AvoidanceController::setPlan(const nav_msgs::msg::Path & path)
   // computeVelocityCommands once reshaping runs; seed it here too so a goal
   // with no obstacle still tracks immediately.
   if (primary_) {
-    primary_->setPlan(path);
+    setPrimaryPlan(path);
   }
 }
+
+void AvoidanceController::setPrimaryPlan(const nav_msgs::msg::Path & path)
+{
+#if MARINE_NAV_NAV2_AFTER_JAZZY
+  primary_->newPathReceived(path);
+#else
+  primary_->setPlan(path);
+#endif
+}
+
+#if MARINE_NAV_NAV2_AFTER_JAZZY
+void AvoidanceController::newPathReceived(const nav_msgs::msg::Path & raw_global_path)
+{
+  setPlan(raw_global_path);
+}
+
+geometry_msgs::msg::TwistStamped AvoidanceController::computeVelocityCommands(
+  const geometry_msgs::msg::PoseStamped & pose,
+  const geometry_msgs::msg::Twist & velocity,
+  nav2_core::GoalChecker * goal_checker,
+  const nav_msgs::msg::Path & transformed_global_plan,
+  const geometry_msgs::msg::PoseStamped & global_goal)
+{
+  cycle_transformed_plan_ = transformed_global_plan;
+  cycle_global_goal_ = global_goal;
+  return computeVelocityCommands(pose, velocity, goal_checker);
+}
+#endif
 
 void AvoidanceController::setSpeedLimit(const double & speed_limit, const bool & percentage)
 {
@@ -433,8 +461,13 @@ geometry_msgs::msg::TwistStamped AvoidanceController::computeVelocityCommands(
   if (avoidance_sink_) {
     avoidance_sink_->setAvoiding(was_avoiding_);
   }
-  primary_->setPlan(reshaped);
+  setPrimaryPlan(reshaped);
+#if MARINE_NAV_NAV2_AFTER_JAZZY
+  return primary_->computeVelocityCommands(
+    pose, velocity, goal_checker, cycle_transformed_plan_, cycle_global_goal_);
+#else
   return primary_->computeVelocityCommands(pose, velocity, goal_checker);
+#endif
 }
 
 nav_msgs::msg::Path AvoidanceController::reshapeAroundObstacles(

@@ -305,10 +305,27 @@ public:
   void cleanup() override {}
   void activate() override {}
   void deactivate() override {}
+#if MARINE_NAV_NAV2_AFTER_JAZZY
+  // Nav2 after Jazzy: the path-handler entry points forward to the Jazzy-shaped
+  // ones below, which SinkPrimary overrides.
+  void newPathReceived(const nav_msgs::msg::Path & path) override {setPlan(path);}
+  geometry_msgs::msg::TwistStamped computeVelocityCommands(
+    const geometry_msgs::msg::PoseStamped & pose, const geometry_msgs::msg::Twist & velocity,
+    nav2_core::GoalChecker * goal_checker, const nav_msgs::msg::Path &,
+    const geometry_msgs::msg::PoseStamped &) override
+  {
+    return computeVelocityCommands(pose, velocity, goal_checker);
+  }
+  virtual void setPlan(const nav_msgs::msg::Path &) {++plans;}
+  virtual geometry_msgs::msg::TwistStamped computeVelocityCommands(
+    const geometry_msgs::msg::PoseStamped &, const geometry_msgs::msg::Twist &,
+    nav2_core::GoalChecker *)
+#else
   void setPlan(const nav_msgs::msg::Path &) override {++plans;}
   geometry_msgs::msg::TwistStamped computeVelocityCommands(
     const geometry_msgs::msg::PoseStamped &, const geometry_msgs::msg::Twist &,
     nav2_core::GoalChecker *) override
+#endif
   {
     ++computes;
     geometry_msgs::msg::TwistStamped cmd;

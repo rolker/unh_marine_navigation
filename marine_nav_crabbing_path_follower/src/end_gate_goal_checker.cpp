@@ -170,6 +170,31 @@ bool EndGateGoalChecker::isGoalReached(
   return r != EndGateResult::kNotReached;
 }
 
+#if MARINE_NAV_NAV2_AFTER_JAZZY
+bool EndGateGoalChecker::isGoalReached(
+  const geometry_msgs::msg::Pose & query_pose, const geometry_msgs::msg::Pose & goal_pose,
+  const geometry_msgs::msg::Twist & velocity, const nav_msgs::msg::Path & /*transformed_global_plan*/)
+{
+  return isGoalReached(query_pose, goal_pose, velocity);
+}
+
+bool EndGateGoalChecker::isGoalXYReached(
+  const geometry_msgs::msg::Pose & query_pose, const geometry_msgs::msg::Pose & goal_pose,
+  const geometry_msgs::msg::Twist & velocity, const nav_msgs::msg::Path & /*transformed_global_plan*/)
+{
+  return isGoalReached(query_pose, goal_pose, velocity);
+}
+
+bool EndGateGoalChecker::getTolerances(
+  geometry_msgs::msg::Pose & pose_tolerance,
+  geometry_msgs::msg::Twist & vel_tolerance,
+  double & path_length_tolerance)
+{
+  path_length_tolerance = std::numeric_limits<double>::lowest();
+  return getTolerances(pose_tolerance, vel_tolerance);
+}
+#endif
+
 bool EndGateGoalChecker::getTolerances(
   geometry_msgs::msg::Pose & pose_tolerance,
   geometry_msgs::msg::Twist & vel_tolerance)
