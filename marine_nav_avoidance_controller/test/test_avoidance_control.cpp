@@ -320,12 +320,19 @@ public:
   virtual geometry_msgs::msg::TwistStamped computeVelocityCommands(
     const geometry_msgs::msg::PoseStamped &, const geometry_msgs::msg::Twist &,
     nav2_core::GoalChecker *)
+  {
+    return command();
+  }
 #else
   void setPlan(const nav_msgs::msg::Path &) override {++plans;}
   geometry_msgs::msg::TwistStamped computeVelocityCommands(
     const geometry_msgs::msg::PoseStamped &, const geometry_msgs::msg::Twist &,
     nav2_core::GoalChecker *) override
+  {
+    return command();
+  }
 #endif
+  geometry_msgs::msg::TwistStamped command()
   {
     ++computes;
     geometry_msgs::msg::TwistStamped cmd;
