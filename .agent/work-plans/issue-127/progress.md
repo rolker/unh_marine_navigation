@@ -213,3 +213,11 @@ None.
 **Decided-by**: owner ("Merge now (Recommended)")
 **After**: merge
 **Decision**: merge
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-04 10:29 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (orchestrator: PR 1 merged (d0d3e6a); the plan (709e2ce) is unchanged since its review and names PR 2, the fixes, not yet delivered)
+**After**: plan
+**Decision**: proceed
