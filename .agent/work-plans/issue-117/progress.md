@@ -2085,3 +2085,13 @@ Round 1's M1-M3 are closed. M1 (d340ec7): `pastEndCommand` reads the last segmen
 ### Findings
 - [ ] (suggestion) With steering on, a negative plan stamp still makes `rclcpp::Time` throw `std::runtime_error` (abort, not `NoValidControl`); same as the pre-existing path branch at :1465, so not a regression of this fix. Guard both sites or record with the parked parameter/#122 items (Claude adversarial, Codex) — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:1626`
 - [ ] (suggestion) End-gate bullet: "heading" is undefined and reads as compass heading (|sin| of 0 for north contradicts "exactly on due north"); say "direction of travel, angle from east", and note `xy_goal_tolerance` can end the goal sooner than the stated distance (Claude adversarial, Codex) — `marine_nav_crabbing_path_follower/README.md:345`
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-04 09:52 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (round 2 approved, 0 must-fix; branch up to date with origin/jazzy)
+**After**: publish
+**Decision**: publish
+
+Round 2's S2 (README end-gate bullet never defines "heading") goes to triage as a docs fix. S1 (negative plan stamp with steering ON throws, as the path branch already does) is parked with the #122/parameter-handling items. The untracked log/ stays out.
