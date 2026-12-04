@@ -2004,3 +2004,28 @@ Kept: the cos law with the floor `min(min_factor, factor)`, no crab angle, PID n
 - The marine_control panel set grows from 13 to 15; a platform that lists controls explicitly is outside this repository (PR body).
 - Pre-commit: no hook is installed in this clone, so the commits ran none. The untracked `log/` at the repo root was there before this pass and is not committed.
 - Scratch kept in the session scratchpad: baseline and head build/test logs and the equivalence driver source; the baseline worktree and the driver builds were removed.
+
+## Local Review (Pre-Push)
+**Status**: complete
+**When**: 2026-12-04 09:39 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: changes-requested
+
+**Branch**: feature/issue-117 at `c1f6c1d`
+**Base**: origin/jazzy
+**Depth**: Deep (reason: ~1900 lines over 14 files, vessel-control code in the follower's command path; part 5 only, after the PR 125 checkpoint 5983472)
+**Must-fix**: 3 | **Suggestions**: 6
+**Round**: 1 | **Ship**: continue — round 1: 3 must-fix; first round always re-reviews after fixes
+
+Checked and holding: the merge 0acfa33's three conflict resolutions (remerge-diff read; part 4 corrections kept, one past-end line on last_past_end_log_s_, back-alongside on its own 5 s member timer, no RCLCPP_*_THROTTLE left on any past-end line); the equivalence driver's base and head outputs are byte-identical (813 lines, 145 exceptions, `cmp` re-run in this review); the default path touches no PID, slew, cursor or visualization state; test_past_end's NaN guard makes "no verdict" cases non-vacuous; plan steps 1-5 followed, no drift.
+
+### Findings
+- [ ] (must-fix) Default path reads the last two poses' stamps into rclcpp::Time before the factor check; rclcpp throws on a negative sec, so a boat past the end of such a plan now aborts FollowPath where jazzy returned zero (breaks the byte-identical claim in that case; mechanical: test the factor before the path_speed block) — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:1569-1578`
+- [ ] (must-fix) A startup `past_end_speed_factor_range` with a floor above 0 (e.g. [0.1, 0.8]) is accepted and the 0.0 default is clamped up to it, so steering turns on without the factor being set and cannot be switched off live; README says the override "may narrow it". Fix direction is an owner call (reject a floor above 0 for this tunable, or keep it and document) — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:198-205,229`
+- [ ] (must-fix) README end-gate note: "up to corridor_half_width short of the end" holds only for due north/south lines; on a WNW/WSW line with a start more than corridor_half_width off the end's east-west line the boat is reached corridor_half_width/|sin(heading)| along the line short of the end, i.e. at least, not up to, corridor_half_width (evaluateEndGate: along >= 0 and |cross| <= hw) — `marine_nav_crabbing_path_follower/README.md` (identity-orientation bullet)
+- [ ] (suggestion) The parameter callback stores past_end_* into the atomics before ROS commits the set; an atomic set of factor 0.5 plus min 0.0 is rejected but leaves the factor live at 0.5. Same class as part 3's deferred Codex items: add the two new parameters to the parameter-callback issue draft — `crabbing_path_follower.cpp:560-582`
+- [ ] (suggestion) With steering on, a stamped last segment's speed overrides the speed limit and avoid_speed (same rule as on the path), and a zero-length stamped last segment gives 0 m/s (rule 2 then fires); worth stating before anyone turns it on — `crabbing_path_follower.cpp:1565-1576`
+- [ ] (suggestion) For #122, with steering on: under the avoidance decorator the return to the final pose is not covered by the decorator's corridor sampling (test_wraps_crabbing_follower scripts zero offsets), and the law ignores the final yaw, so with a yaw-checking goal checker a boat on the end point is driven past it at the floor speed — `crabbing_path_follower.cpp:1620-1630`, `path_geometry.hpp:646-656`
+- [ ] (suggestion) The field's new PastEndFactorRangeCeilingClampedToDefault keeps a pointer from findItem into the temporary returned by build_control_set() (dangling, UB); the pattern is already in jazzy 5 times, so fix all or note it — `marine_nav_crabbing_path_follower/test/test_crabbing_control.cpp:213`
+- [ ] (suggestion) The two DriftingBack re-engagement tests now run at factor 0.5, so no unit test covers drifting back alongside at the default zero command (only the scratch driver did); one case at the default would pin it — `test_crabbing_control.cpp` (DriftingBack* tests)
+- [ ] (suggestion) pastEndCommand returns without the isFiniteTwist last-line check the path branch has; no non-finite path found today, cheap insurance — `crabbing_path_follower.cpp:1650`
