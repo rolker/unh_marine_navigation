@@ -15,10 +15,12 @@
 
 #include "builtin_interfaces/msg/time.hpp"
 #include "nav2_costmap_2d/cost_values.hpp"
-#include "nav2_util/node_utils.hpp"
+#include "marine_nav_utilities/nav2_compat.hpp"
 #include "pluginlib/class_list_macros.hpp"
 #include "rcl_interfaces/msg/floating_point_range.hpp"
 #include "rcl_interfaces/msg/parameter_descriptor.hpp"
+
+namespace nav2_compat = marine_nav_utilities::nav2_compat;
 
 namespace marine_nav_avoidance_controller
 {
@@ -170,7 +172,7 @@ void declareAvoidanceControlParams(
     // without a type-mismatch throw at declare; integer arrays are coerced below.
     rcl_interfaces::msg::ParameterDescriptor range_desc;
     range_desc.dynamic_typing = true;
-    nav2_util::declare_parameter_if_not_declared(
+    nav2_compat::declare_parameter_if_not_declared(
       node, base + "_range",
       rclcpp::ParameterValue(std::vector<double>{t.default_min, t.default_max}), range_desc);
 
@@ -210,7 +212,7 @@ void declareAvoidanceControlParams(
     // platform that overrides the *value* out of its own range fails loudly at
     // declare time, which is the correct signal for a self-contradictory config.
     const double initial = std::clamp(t.default_value, rmin, rmax);
-    nav2_util::declare_parameter_if_not_declared(
+    nav2_compat::declare_parameter_if_not_declared(
       node, base, rclcpp::ParameterValue(initial), descriptor);
   }
 }
@@ -237,7 +239,7 @@ void AvoidanceController::configure(
   clock_ = node->get_clock();
 
   auto declare = [&](const char * suffix, const rclcpp::ParameterValue & value) {
-      nav2_util::declare_parameter_if_not_declared(node, name_ + "." + suffix, value);
+      nav2_compat::declare_parameter_if_not_declared(node, name_ + "." + suffix, value);
     };
   declare("primary_controller", rclcpp::ParameterValue(std::string("")));
 

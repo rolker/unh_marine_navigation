@@ -11,11 +11,13 @@
 
 #include "geometry_msgs/msg/pose_stamped.hpp"
 #include "nav2_core/controller_exceptions.hpp"
-#include "nav2_util/node_utils.hpp"
+#include "marine_nav_utilities/nav2_compat.hpp"
 #include "marine_nav_utilities/gz4d/angles.hpp"
 #include "rcl_interfaces/msg/floating_point_range.hpp"
 #include "rcl_interfaces/msg/parameter_descriptor.hpp"
 #include "rcl_interfaces/msg/set_parameters_result.hpp"
+
+namespace nav2_compat = marine_nav_utilities::nav2_compat;
 
 namespace marine_nav_crabbing_path_follower
 {
@@ -144,7 +146,7 @@ void declareCrabbingDefaultSpeed(
   // throws. An out-of-range *override* fails loudly here; every in-range value
   // (including 0 and the wrong-type/integer cases) still flows to the bespoke
   // fallback in configure().
-  nav2_util::declare_parameter_if_not_declared(
+  nav2_compat::declare_parameter_if_not_declared(
     node, name + ".default_speed", rclcpp::ParameterValue(1.0), descriptor);
 }
 
@@ -162,7 +164,7 @@ void declareCrabbingControlParams(
     // without a type-mismatch throw at declare; integer arrays are coerced below.
     rcl_interfaces::msg::ParameterDescriptor range_desc;
     range_desc.dynamic_typing = true;
-    nav2_util::declare_parameter_if_not_declared(
+    nav2_compat::declare_parameter_if_not_declared(
       node, base + "_range",
       rclcpp::ParameterValue(std::vector<double>{t.default_min, t.default_max}), range_desc);
 
@@ -241,7 +243,7 @@ void declareCrabbingControlParams(
     // platform that overrides the *value* out of its own range fails loudly at
     // declare time, which is the correct signal for a self-contradictory config.
     const double initial = std::clamp(t.default_value, rmin, rmax);
-    nav2_util::declare_parameter_if_not_declared(
+    nav2_compat::declare_parameter_if_not_declared(
       node, base, rclcpp::ParameterValue(initial), descriptor);
   }
 }
@@ -263,7 +265,7 @@ void declareCrabbingStallParams(
     "follower stops making progress (rules in stall_monitor.hpp). Off by default until "
     "the design question of who decides a line is finished "
     "(unh_marine_navigation#122) is settled; set true to use the stall.* rules.";
-  nav2_util::declare_parameter_if_not_declared(
+  nav2_compat::declare_parameter_if_not_declared(
     node, name + ".stall.enabled", rclcpp::ParameterValue(false), enabled_desc);
 
   for (const auto & t : kStallTunables) {
@@ -281,7 +283,7 @@ void declareCrabbingStallParams(
     // only doubles against floating_point_range, so the callback's lower-bound
     // check is what guards an integer.
     descriptor.dynamic_typing = true;
-    nav2_util::declare_parameter_if_not_declared(
+    nav2_compat::declare_parameter_if_not_declared(
       node, name + "." + t.suffix, rclcpp::ParameterValue(t.default_value), descriptor);
   }
 }
@@ -308,7 +310,7 @@ void CrabbingPathFollower::configure(
   pid_anti_windup_strategy.i_min = -75.0;
   pid_->initialize_from_args(1.0, 0.0, 0.0, 90.0, -90.0, pid_anti_windup_strategy, false);
 
-  nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".pid.reset_threshold_seconds", rclcpp::ParameterValue(1.0));
+  nav2_compat::declare_parameter_if_not_declared(node, plugin_name_ + ".pid.reset_threshold_seconds", rclcpp::ParameterValue(1.0));
   double pid_reset_threshold_seconds = node->get_parameter(plugin_name_ + ".pid.reset_threshold_seconds").as_double();
   pid_reset_threshold_ = rclcpp::Duration::from_seconds(pid_reset_threshold_seconds);
 
@@ -627,7 +629,7 @@ void CrabbingPathFollower::configure(
       return result;
     });
 
-  nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".visualization", rclcpp::ParameterValue(visualize_));
+  nav2_compat::declare_parameter_if_not_declared(node, plugin_name_ + ".visualization", rclcpp::ParameterValue(visualize_));
   visualize_ = node->get_parameter(plugin_name_ + ".visualization").as_bool();
   if(visualize_)
   {
@@ -635,7 +637,7 @@ void CrabbingPathFollower::configure(
       "path_follower_visualization", 1);
   }
 
-  nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".transform_tolerance", rclcpp::ParameterValue(transform_tolerance_));
+  nav2_compat::declare_parameter_if_not_declared(node, plugin_name_ + ".transform_tolerance", rclcpp::ParameterValue(transform_tolerance_));
   node->get_parameter(plugin_name_ + ".transform_tolerance", transform_tolerance_);
 
   // Declare the fourteen live operator-tunables with FloatingPointRange descriptors
@@ -656,7 +658,7 @@ void CrabbingPathFollower::configure(
       double lo, bool exclusive_lo) {
       double v = target.load();
       const std::string pname = plugin_name_ + suffix;
-      nav2_util::declare_parameter_if_not_declared(node, pname, rclcpp::ParameterValue(v));
+      nav2_compat::declare_parameter_if_not_declared(node, pname, rclcpp::ParameterValue(v));
       // Read generically and coerce integer -> double so `max_yaw_rate: 1` in
       // YAML (parsed as an integer) doesn't throw InvalidParameterTypeException
       // — the same operator footgun handled for default_speed above.
@@ -748,7 +750,7 @@ void CrabbingPathFollower::configure(
     "(~/control/<namespace>/state|change). Defaults to the plugin name; set to a "
     "distinct value when this follower is wrapped (e.g. by the avoidance controller) "
     "so the inner and wrapping ControlServers do not collide on identical topics.";
-  nav2_util::declare_parameter_if_not_declared(
+  nav2_compat::declare_parameter_if_not_declared(
     node, plugin_name_ + ".marine_control.namespace",
     rclcpp::ParameterValue(plugin_name_), ns_desc);
   marine_control_namespace_ =

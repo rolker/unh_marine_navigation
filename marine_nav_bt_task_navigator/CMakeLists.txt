@@ -14,6 +14,7 @@ find_package(nav2_core REQUIRED)
 find_package(marine_nav_behavior_tree REQUIRED)
 find_package(marine_nav_interfaces REQUIRED)
 find_package(marine_nav_tasks REQUIRED)
+find_package(marine_nav_utilities REQUIRED)
 find_package(rclcpp REQUIRED)
 
 add_library(${PROJECT_NAME} SHARED
@@ -36,6 +37,7 @@ target_link_libraries(${PROJECT_NAME} PUBLIC
   ${marine_nav_interfaces_TARGETS}
   marine_nav_behavior_tree::marine_nav_behavior_tree
   marine_nav_tasks::marine_nav_tasks
+  marine_nav_utilities::marine_nav_utilities
   rclcpp::rclcpp
 )
 

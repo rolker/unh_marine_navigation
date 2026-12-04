@@ -1,8 +1,10 @@
 #include "marine_nav_behaviors/hover.h"
 #include "marine_nav_behaviors/hover_heading.h"
 #include "marine_nav_behaviors/hover_speed.h"
-#include "nav2_util/node_utils.hpp"
+#include "marine_nav_utilities/nav2_compat.hpp"
 #include "tf2_geometry_msgs/tf2_geometry_msgs.hpp"
+
+namespace nav2_compat = marine_nav_utilities::nav2_compat;
 
 namespace marine_nav_behaviors
 {
@@ -15,19 +17,19 @@ void Hover::onConfigure()
 {
   auto node = node_.lock();
 
-  nav2_util::declare_parameter_if_not_declared(
+  nav2_compat::declare_parameter_if_not_declared(
     node, behavior_name_+".minimum_radius", rclcpp::ParameterValue(minimum_radius_));
-  nav2_util::declare_parameter_if_not_declared(
+  nav2_compat::declare_parameter_if_not_declared(
     node, behavior_name_+".maximum_radius", rclcpp::ParameterValue(maximum_radius_));
-  nav2_util::declare_parameter_if_not_declared(
+  nav2_compat::declare_parameter_if_not_declared(
     node, behavior_name_+".minimum_speed", rclcpp::ParameterValue(minimum_speed_));
-  nav2_util::declare_parameter_if_not_declared(
+  nav2_compat::declare_parameter_if_not_declared(
     node, behavior_name_+".maximum_speed", rclcpp::ParameterValue(maximum_speed_));
-  nav2_util::declare_parameter_if_not_declared(
+  nav2_compat::declare_parameter_if_not_declared(
     node, behavior_name_+".maximum_rotation_speed", rclcpp::ParameterValue(maximum_rotation_speed_));
-  nav2_util::declare_parameter_if_not_declared(
+  nav2_compat::declare_parameter_if_not_declared(
     node, behavior_name_+".point_at_target", rclcpp::ParameterValue(point_at_target_));
-  nav2_util::declare_parameter_if_not_declared(
+  nav2_compat::declare_parameter_if_not_declared(
     node, behavior_name_+".generate_visualization", rclcpp::ParameterValue(generate_visualization_));
 
   // Create the visualization publisher eagerly here, at lifecycle configure —
