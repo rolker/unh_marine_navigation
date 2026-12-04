@@ -27,7 +27,8 @@ struct GateTunable
   const char * description;
 };
 
-// [0, kMaxValue] is the panel/descriptor band; the callback enforces finite >= 0.
+// [0, kMaxValue] is the descriptor band (Jazzy); initialize and the callback
+// enforce it, finite, on every distribution.
 constexpr double kMaxValue = 1000.0;
 
 constexpr GateTunable kGateTunables[] = {
@@ -74,7 +75,14 @@ void EndGateGoalChecker::initialize(
     range.step = 0.0;
     rcl_interfaces::msg::ParameterDescriptor descriptor;
     descriptor.description = t.description;
+#if MARINE_NAV_NAV2_AFTER_JAZZY
+    // rclcpp after Jazzy rejects any non-double value of a parameter that has
+    // a floating_point_range, dynamic typing or not; no range in the
+    // descriptor, the checks below and in the callback enforce [0, kMaxValue].
+    (void)range;
+#else
     descriptor.floating_point_range.push_back(range);
+#endif
     // Dynamic typing so an integer YAML value (`corridor_half_width: 40`) is
     // accepted at declare instead of throwing InvalidParameterTypeException
     // and failing controller_server bring-up; the value is coerced below and
@@ -87,11 +95,14 @@ void EndGateGoalChecker::initialize(
     std::atomic<double> & target = std::string(t.suffix) == "corridor_half_width" ?
       corridor_half_width_ : xy_goal_tolerance_;
     double v = t.default_value;
-    if (readNumber(node->get_parameter(pname), v) && std::isfinite(v) && v >= 0.0) {
+    if (readNumber(node->get_parameter(pname), v) && std::isfinite(v) && v >= 0.0 &&
+      v <= kMaxValue)
+    {
       target.store(v);
     } else {
       RCLCPP_WARN(
-        logger_, "EndGateGoalChecker: %s=%s invalid (need a finite number >= 0); using %.3f",
+        logger_,
+        "EndGateGoalChecker: %s=%s invalid (need a finite number in [0, 1000]); using %.3f",
         pname.c_str(), node->get_parameter(pname).value_to_string().c_str(), t.default_value);
       target.store(t.default_value);
     }
@@ -111,9 +122,10 @@ void EndGateGoalChecker::initialize(
           continue;
         }
         double v = 0.0;
-        if (!readNumber(p, v) || !std::isfinite(v) || v < 0.0) {
+        if (!readNumber(p, v) || !std::isfinite(v) || v < 0.0 || v > kMaxValue) {
           result.successful = false;
-          result.reason = p.get_name() + " must be a finite number >= 0; got '" +
+          result.reason = p.get_name() + " must be a finite number in [0, " +
+            std::to_string(kMaxValue) + "]; got '" +
           p.value_to_string() + "'";
           return result;
         }
@@ -173,14 +185,16 @@ bool EndGateGoalChecker::isGoalReached(
 #if MARINE_NAV_NAV2_AFTER_JAZZY
 bool EndGateGoalChecker::isGoalReached(
   const geometry_msgs::msg::Pose & query_pose, const geometry_msgs::msg::Pose & goal_pose,
-  const geometry_msgs::msg::Twist & velocity, const nav_msgs::msg::Path & /*transformed_global_plan*/)
+  const geometry_msgs::msg::Twist & velocity,
+  const nav_msgs::msg::Path & /*transformed_global_plan*/)
 {
   return isGoalReached(query_pose, goal_pose, velocity);
 }
 
 bool EndGateGoalChecker::isGoalXYReached(
   const geometry_msgs::msg::Pose & query_pose, const geometry_msgs::msg::Pose & goal_pose,
-  const geometry_msgs::msg::Twist & velocity, const nav_msgs::msg::Path & /*transformed_global_plan*/)
+  const geometry_msgs::msg::Twist & velocity,
+  const nav_msgs::msg::Path & /*transformed_global_plan*/)
 {
   return isGoalReached(query_pose, goal_pose, velocity);
 }
