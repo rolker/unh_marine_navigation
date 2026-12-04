@@ -404,3 +404,30 @@ All sim processes stopped (none left in the scratch overlay). The scratch overla
   - With `wait_for_service_timeout` at 5000 ms, 1 of 3 runs passed.
   - Each failed run stalled on one server: run 3 on `follow_path` (more than 5 s). Run 1 never reached the navigator; it failed earlier on the `ben/base_link`→`ben/map_tide` transform. In the earlier 1000 ms runs, the stall was on `hover`.
   - Activating `bt_task_navigator` by hand later creates the tree and the navigator becomes active.
+
+## Local Review (Pre-Push)
+**Status**: complete
+**When**: 2026-12-04 11:53 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: changes-requested
+
+**Branch**: feature/issue-127 at `82bb5dc`
+**Base**: origin/rolling
+**Depth**: Deep (reason: 41 code files, about +1133/-275, every Nav2-facing package and the interfaces; the PR's one cold read, cross-model codex)
+**Must-fix**: 2 | **Suggestions**: 9
+**Round**: 1 | **Ship**: continue — round 1: 2 must-fix; first round always re-reviews after fixes
+
+Verified: Rolling build at HEAD, 9/9 packages built. `colcon test --ctest-args -LE linter`: 390 tests, 0 errors, 0 failures. Linters on the new files: copyright only. Checked against Nav2 9113449e: the plugin parent types and blackboard "node" (`bt_action_server_impl.hpp:186`), goalCompleted, the GoalChecker getTolerances (`lowest()` matches Nav2's checkers), ValidatePath and RemovePassedGoals ports, and the Goals type. The run_tasks.xml rewrite is one source of truth: it fails the configure if a pattern is left, and test_run_tasks_loads checks the installed copy. tf2 .hpp headers exist on geometry2 jazzy. Cross-model: codex complete (exit 0). Claude adversarial: complete.
+
+### Findings
+- [ ] (must-fix) Jazzy build: nav2_core, nav2_behavior_tree and nav2_behaviors export no CMake targets on Jazzy, so `${..._TARGETS}` is empty and their include dirs and libraries are lost. marine_nav_hover_behavior gets no nav2_util or nav2_behaviors include path, so nav2_compat.hpp reaches `#error`, and getCurrentPose is unlinked. crabbing, avoidance and behavior_tree depend on a transitive `<prefix>/include`. Add `_INCLUDE_DIRS`/`_LIBRARIES` as bt_task_navigator does, and link nav2_util in hover — `marine_nav_behaviors/CMakeLists.txt:36`, `marine_nav_crabbing_path_follower/CMakeLists.txt:41`, `marine_nav_avoidance_controller/CMakeLists.txt:45`, `marine_nav_behavior_tree/CMakeLists.txt:114`
+- [ ] (must-fix) Rolling: goalReceived runs at goal admission (SimpleActionServer::handle_goal, `bt_action_server_impl.hpp:155`), including for a preempting goal while the BT ticks. It reloads the tree, rebuilds the groot and topic loggers, and re-initializes the task list under the running tree; executeCallback then loads the tree again (`:412`), leaving the loggers on a destroyed tree. On Rolling, keep goalReceived to validation and move the load, loggers and task list to the execution or preemption path; test a resend while running — `marine_nav_bt_task_navigator/src/task_navigator.cpp:125`
+- [ ] (suggestion) RunTasks.behavior_tree lets a client run any tree file or ID; reject a non-empty value (or allowlist it) at admission — `marine_nav_interfaces/action/RunTasks.action:6`
+- [ ] (suggestion) goalCompleted never calls populateInternalError, so GOAL_REJECTED and other internal errors never reach the result on Rolling — `marine_nav_bt_task_navigator/src/task_navigator.cpp:187`
+- [ ] (suggestion) Rolling's FeasiblePathHandler throws InvalidPath when the plan is outside the local costmap. Past-end or sparse survey lines may abort where Jazzy continued; sim check or follow-up — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:1072`
+- [ ] (suggestion) The avoidance decorator passes the unreshaped transformed plan to the primary on Rolling (a known limitation); file a follow-up or restrict the primaries — `marine_nav_avoidance_controller/src/avoidance_controller.cpp:467`
+- [ ] (suggestion) The on-set callbacks store earlier parameters before a later one fails (a partial update). The pattern was already there; the new upper bound widens it. Validate everything first, then store — `marine_nav_crabbing_path_follower/src/end_gate_goal_checker.cpp:124`
+- [ ] (suggestion) The new upper-bound checks change Jazzy behaviour (an integer above the band is now refused or falls back to the default). They ride in 4e37717 with the Rolling-only range removal and a README edit. Split them, or name them in the PR body — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:641`
+- [ ] (suggestion) The RunTasks goal field changes the action type hash; the PR body should say that Jazzy CAMP and mission_manager must be rebuilt in step with the boats — `marine_nav_interfaces/action/RunTasks.action:4`
+- [ ] (suggestion) The Groot TreeNodesModel entry for RemovePassedGoals still lists global_frame in the Rolling copy (cosmetic); the rewrite could drop it too — `marine_nav_bt_task_navigator/CMakeLists.txt:76`
+- [ ] (suggestion) nav2_bt_node.hpp's comment should credit test_task_navigator_params (a real BtActionServer sets "node") as the end-to-end N2 check — `marine_nav_behavior_tree/test/nav2_bt_node.hpp:4`
