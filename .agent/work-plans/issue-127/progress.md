@@ -103,3 +103,11 @@ Fold in the optional item: run marine_autonomy_integration_tests after the rebui
 - Pick identity: all 36 picks (b633233..315eeec) have a cherry-pick trailer; `git show --format=` diffs (ignoring index lines) match the rolling originals for every pair, 0 differ.
 - Linters: confirmed pre-existing. The main tree's Jazzy build (core/build, 2026-12-02) fails copyright, cpplint and uncrustify in marine_nav_behavior_tree and marine_nav_behaviors (e.g. uncrustify 53/63, cpplint 28/28 failing) and lint_cmake in behavior_tree (2 failures). CI will not go red on them: ci.yml runs the jazzy job with `--ctest-args -LE linter` (pre-existing exclusion, #98).
 - Recorded results: per-package gtest counts in the Implementation entry sum to 31 functional ctest tests (10+3+4+2+10+2), consistent with the claim; the integration results (5/5 ctest, 18 cases) are not reproducible here (no build or launch, per instructions) and were taken as recorded. Nothing contradicts them.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-04 12:52 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (pre-push review approved, round 1; picks verbatim; no workflow files touched)
+**After**: publish
+**Decision**: publish
