@@ -466,3 +466,36 @@ Verified: Rolling build at HEAD, 9/9 packages built. `colcon test --ctest-args -
 - `colcon test --ctest-args -LE linter`: **395 tests, 0 errors, 0 failures, 0 skipped** (390 before + the 4 new gtests and their ctest entry).
 - Linters on changed files: test_task_navigator_preempt.cpp cpplint copyright only, uncrustify clean (`3f23aff`); task_navigator.cpp cpplint/uncrustify findings are pre-existing (uncrustify diff 62 lines before and after); task_navigator.h uncrustify cannot run on `.h` (pre-existing); lint_cmake: only pre-existing findings in behavior_tree and tasks; xmllint clean on both package.xml.
 - Jazzy not built (no Jazzy here). Not pushed.
+
+## Local Review (Pre-Push)
+**Status**: complete
+**When**: 2026-12-04 12:10 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**Branch**: feature/issue-127 at `19502ff`
+**Base**: origin/rolling
+**Depth**: Deep (reason: whole-diff tier as in round 1; this round reviews the round-1 findings and the fix delta 14c84d9..19502ff, with no second cold read, per the host)
+**Must-fix**: 0 | **Suggestions**: 2
+**Round**: 2 | **Ship**: recommended — no must-fix findings; remaining suggestions can be applied or tracked
+
+Round-1 must-fix 1 (Jazzy CMake) is resolved by 5c06d65, checked against Nav2 origin/jazzy c7046550 one package at a time:
+- nav2_core: header-only and exports its dependencies, so `_INCLUDE_DIRS` and `_LIBRARIES` now go next to the target in avoidance, crabbing and its two tests, and bt_task_navigator.
+- nav2_behavior_tree: the bt_plugins target and test_run_tasks_loads.
+- nav2_behaviors: hover and its test; nav2_util is now linked directly, with a package.xml dep. nav2_util and nav2_costmap_2d export targets on Jazzy.
+- On Rolling the variables are empty, so behaviour there is unchanged. Not built on Jazzy here; the Jazzy CI job is still the proof.
+
+Round-1 must-fix 2 (goal admission) is resolved by c1e6184:
+- goalReceived only validates after Jazzy.
+- The pre-tick hook and onPreempt both run on the BT execution thread. BT.CPP's on_loop calls on_preempt between ticks, so there is no race.
+- The hook acts once per goal: it compares the pointer with started_goal_, and onPreempt marks the pending goal, which is the same pointer that get_current_goal returns after acceptPendingGoal.
+- initializeTaskList always returns true, so the terminate path cannot leave started_goal_ stale.
+- activate() resets started_goal_ and re-attaches to whatever tree on_activate holds. onLoop compares the weak subtree and re-attaches after any reload, so a deactivate/activate cycle is safe.
+- populateInternalError (a): populateErrorCode at 9113449e starts from internal_error_code_ (`bt_action_server_impl.hpp:524`) before goalCompleted runs. Covered by test InternalErrorReachesTheResult.
+- Groot model global_frame is dropped and guarded by the configure check (b99213e); the N2 comment is updated (55f1c2a).
+
+Rolling at 19502ff (4 workers): 9/9 built. `colcon test --ctest-args -LE linter`: 395 tests, 0 failures (test_task_navigator_preempt 4/4).
+
+### Findings
+- [ ] (suggestion) If executeCallback reloads the tree (always_reload_bt_xml, or a goal naming another tree), the first tick runs without the hook, on the previous goal's task list; onLoop then warns and catches up. Not a must-fix: no project11 config sets always_reload_bt_xml (default false) and no client sets behavior_tree. Close it by rejecting a non-empty RunTasks.behavior_tree in goalReceived (also round-1 suggestion 1) and warning at configure when always_reload_bt_xml is true; InternalErrorReachesTheResult would then need another trigger — `marine_nav_bt_task_navigator/src/task_navigator.cpp:131`
+- [ ] (suggestion) 4e37717 left unsplit is acceptable if the PR body names the new upper-bound checks as a Jazzy-visible change (an integer above the band is now refused or falls back to the default) — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:641`
