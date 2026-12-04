@@ -78,7 +78,7 @@ bool TaskNavigator::configure(
 
   marine_nav_behavior_tree::registerJsonDefinitions();
 
-  auto bt_node = bt_action_server_->getBlackboard()->get<rclcpp::Node::SharedPtr>("node");
+  auto bt_node = bt_action_server_->getBlackboard()->get<nav2_compat::BtNode::SharedPtr>("node");
   if (!bt_node) {
     RCLCPP_ERROR(node->get_logger(), "TaskNavigator: Failed to get node from blackboard");
     return false;
@@ -134,7 +134,7 @@ bool TaskNavigator::goalReceived(ActionT::Goal::ConstSharedPtr goal)
   groot_ = std::make_shared<BT::Groot2Publisher>(bt_action_server_->getTree());
 
   ros_topic_logger_.reset();
-  auto bt_node = bt_action_server_->getBlackboard()->get<rclcpp::Node::SharedPtr>("node");
+  auto bt_node = bt_action_server_->getBlackboard()->get<nav2_compat::BtNode::SharedPtr>("node");
   if (bt_node) {
     ros_topic_logger_ = std::make_shared<nav2_behavior_tree::RosTopicLogger>(
       bt_node, bt_action_server_->getTree());
