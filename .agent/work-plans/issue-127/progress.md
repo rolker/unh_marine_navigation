@@ -70,3 +70,11 @@ Facts checked:
 **Decided-by**: host (orchestrator: the four actions belong in the plan, scope unchanged. Direction for the plan: the jazzy merge is its own commit (clean per merge-tree); the Nav2 API changes (nav2_ros_common node_utils, nav2::LifecycleNode::WeakPtr / nav2::TransformBuffer plugin signatures) get one Jazzy-compatible shim each, in one place, reused by all six packages; tests of configure/initialize on the Rolling node types; the hand-run build and test log, and the ben sim bringup result, recorded in the PR and the progress entry since CI cannot build these. Expect a split into two PRs if the merge alone is large to review)
 **After**: issue-actions
 **Decision**: proceed
+
+## Plan Authored
+**Status**: complete
+**When**: 2026-12-04 10:14 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Plan**: `.agent/work-plans/issue-127/plan.md` at `709e2ce`
+
+Two PRs: PR 1 is the clean `origin/jazzy` merge alone (three Nav2-free packages checked on Rolling); PR 2 is one fix per commit: a single `__has_include` shim `marine_nav_utilities/nav2_compat.hpp` (plugin parent node, BT blackboard `"node"` type, node_utils namespace), causes 1, 2, 9, 11, 13, entry-point tests on the Rolling node types, and hand-run build/test plus ben sim (`lifecycle_manager_navigation` active) logs in the PR; Jazzy by the PR's Jazzy CI job and by deadpool after merge. New finding: the BT blackboard `"node"` type changed (`nav2::LifecycleNode` on Rolling), which compiles and throws at tick. Correction: `nav2::TransformBuffer` is `tf2_ros::Buffer`, so no `tf_buffer` change.
