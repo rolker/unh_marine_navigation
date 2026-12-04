@@ -49,8 +49,9 @@ error code 0 (`NONE`); the controller_server then keeps following the previous
 goal's path, whichever FollowPath sent it, as long as both goals name the same
 controller (both FollowPaths pass `{selected_controller}`; the
 controller_server switches to the new goal's controller before it checks the
-goal checker id), with no goal handle until that path ends, the loop otherwise ends, or a valid goal preempts it, so the boat does
-not stop at the rejection. A cancel does not end that state: with no goal
+goal checker id), with no goal handle until that path ends, the loop
+otherwise ends, or a valid goal preempts it, so the boat does not stop at the
+rejection. A cancel does not end that state: with no goal
 handle the controller_server's cancel check always answers no, so
 `CancelFollowPath`, including the operator hard stop in `CancelAllNavigation`,
 does not stop the boat. So set BOTH ids,

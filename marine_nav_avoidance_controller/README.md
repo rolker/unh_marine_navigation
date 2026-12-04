@@ -38,7 +38,10 @@ cleared on deactivate; a primary without the interface still works).
 `test_wraps_crabbing_follower`: the decorator wrapping the real
 `CrabbingPathFollower`, loaded through pluginlib from `primary_controller` as
 the controller_server does, past the end of the path, with the per-cycle
-re-issue of either the nominal path or a dense 2 m station reshape: the
-follower keeps steering back to the final pose (and converges, closed around a
-kinematic boat at 10 m/s), and follows the line again once the boat is back
-alongside. `marine_nav_crabbing_path_follower` is a test-only dependency.
+re-issue of either the nominal path or a dense 2 m station reshape. Past-end
+steering is off by default (`past_end_speed_factor` 0, the zero command past
+the end; see the follower's README); the test sets the field value, 0.5.
+With it set, the follower keeps steering back to the final pose under every
+re-issue (and converges, closed around a kinematic boat at 10 m/s), and
+follows the line again once the boat is back alongside.
+`marine_nav_crabbing_path_follower` is a test-only dependency.
