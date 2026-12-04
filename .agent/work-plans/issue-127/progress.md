@@ -585,3 +585,23 @@ Results:
   - lint_cmake: only the older `install (` finding in behavior_tree.
   - xmllint: clean on both package.xml files.
 - Not pushed.
+
+## Local Review
+**Status**: complete
+**When**: 2026-12-04 12:28 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**PR**: #129 at `cfb4d57`
+**Depth**: Light (reason: fix-round re-review of ee9e05a..cfb4d57 (Jazzy CI dependency fix), per handoff; no cold read)
+**Must-fix**: 0 | **Suggestions**: 1
+
+Checked:
+- **Shim users on the Jazzy branch.** The shim's Jazzy branch now needs only nav2_util, rclcpp and rclcpp_lifecycle. avoidance_controller, behavior_tree (4ba1d29), behaviors and bt_task_navigator (d29c045) each declare all three, in both package.xml and find_package.
+- **crabbing_path_follower and rclcpp_lifecycle.** crabbing reaches rclcpp_lifecycle only through nav2_util. On Jazzy, nav2_util's target links `rclcpp_lifecycle::rclcpp_lifecycle` PUBLIC, and nav2_util's config finds it through its exported dependencies. So both the build and `${rclcpp_lifecycle_TARGETS}` in crabbing's tests resolve; acceptable for this PR. crabbing's own header and tests include rclcpp_lifecycle directly, which is a pre-existing undeclared direct dependency.
+- **Rolling share-directory path.** At 9113449e, `nav2::get_package_share_directory` (`nav2_ros_common/node_utils.hpp:466`) uses `get_package_share_path` when rclcpp is at least 30.1.4, and `ament_index_cpp` otherwise. That header includes ament_index_cpp itself, so the Rolling path is correct. The PRIVATE `ament_index_cpp` link is harmless there.
+- **Rolling build and tests.** Built utilities, behavior_tree and bt_task_navigator at cfb4d57 (4 workers). Tests run with `-LE linter`: bt_task_navigator 18/18, behavior_tree 67/67, 0 failures.
+- **Not checked here.** Jazzy itself: CI is running separately.
+
+### Findings
+- [ ] (suggestion) Declare rclcpp_lifecycle in crabbing (`<depend>` and find_package), since its public header includes it directly; a one-line follow-up, not needed for Jazzy — `marine_nav_crabbing_path_follower/package.xml:12`
