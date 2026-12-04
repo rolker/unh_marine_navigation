@@ -499,3 +499,11 @@ Rolling at 19502ff (4 workers): 9/9 built. `colcon test --ctest-args -LE linter`
 ### Findings
 - [ ] (suggestion) If executeCallback reloads the tree (always_reload_bt_xml, or a goal naming another tree), the first tick runs without the hook, on the previous goal's task list; onLoop then warns and catches up. Not a must-fix: no project11 config sets always_reload_bt_xml (default false) and no client sets behavior_tree. Close it by rejecting a non-empty RunTasks.behavior_tree in goalReceived (also round-1 suggestion 1) and warning at configure when always_reload_bt_xml is true; InternalErrorReachesTheResult would then need another trigger — `marine_nav_bt_task_navigator/src/task_navigator.cpp:131`
 - [ ] (suggestion) 4e37717 left unsplit is acceptable if the PR body names the new upper-bound checks as a Jazzy-visible change (an integer above the band is now refused or falls back to the default) — `marine_nav_crabbing_path_follower/src/crabbing_path_follower.cpp:641`
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-04 12:10 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (orchestrator: round 2 approved 0/2; both suggestions (reject a non-empty RunTasks.behavior_tree, warn on always_reload_bt_xml) change the interface on both distros and go to the owner with the other recorded follow-ups; 4e37717 left unsplit and named in the PR body; publish)
+**After**: publish
+**Decision**: publish
