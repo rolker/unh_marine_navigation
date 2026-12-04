@@ -11,6 +11,7 @@ endif()
 
 find_package(ament_cmake REQUIRED)
 find_package(nav2_behaviors REQUIRED)
+find_package(nav2_util REQUIRED)
 find_package(pluginlib REQUIRED)
 find_package(marine_nav_interfaces REQUIRED)
 find_package(marine_nav_utilities REQUIRED)
@@ -33,8 +34,17 @@ target_include_directories(marine_nav_hover_behavior
 
 target_compile_definitions(marine_nav_hover_behavior PUBLIC "PLUGINLIB__DISABLE_BOOST_FUNCTIONS")
 
+# nav2_behaviors exports no CMake target on Nav2 Jazzy (include dirs and
+# libraries only) and its targets after Jazzy, so both the targets and the
+# classic variables are used, as ament_target_dependencies did. Hover calls
+# nav2_util::getCurrentPose and includes nav2_compat.hpp, which needs
+# nav2_util on Jazzy, so nav2_util is linked directly.
+target_include_directories(marine_nav_hover_behavior PUBLIC ${nav2_behaviors_INCLUDE_DIRS})
+
 target_link_libraries(marine_nav_hover_behavior
   ${nav2_behaviors_TARGETS}
+  ${nav2_behaviors_LIBRARIES}
+  ${nav2_util_TARGETS}
   ${pluginlib_TARGETS}
   ${marine_nav_interfaces_TARGETS}
   ${marine_nav_utilities_TARGETS}
@@ -95,6 +105,7 @@ if(BUILD_TESTING)
       ${rclcpp_TARGETS}
       ${rclcpp_lifecycle_TARGETS}
       ${nav2_behaviors_TARGETS}
+      ${nav2_behaviors_LIBRARIES}
     )
   endif()
 endif()
