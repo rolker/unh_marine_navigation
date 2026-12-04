@@ -140,6 +140,21 @@ if(BUILD_TESTING)
       tf2_ros::tf2_ros
     )
   endif()
+
+  # A goal sent while another runs touches neither the running tree, its
+  # loggers nor the task list at admission (Nav2 after Jazzy; skipped on
+  # Jazzy). A real navigator and action server on a bare lifecycle node.
+  find_package(rclcpp_action REQUIRED)
+  ament_add_gtest(test_task_navigator_preempt test/test_task_navigator_preempt.cpp
+    TIMEOUT 120)
+  if(TARGET test_task_navigator_preempt)
+    target_link_libraries(test_task_navigator_preempt
+      ${PROJECT_NAME}
+      rclcpp_action::rclcpp_action
+      rclcpp_lifecycle::rclcpp_lifecycle
+      tf2_ros::tf2_ros
+    )
+  endif()
 endif()
 
 ament_package()

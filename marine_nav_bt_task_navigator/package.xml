@@ -23,6 +23,7 @@
   <test_depend>ament_lint_common</test_depend>
   <test_depend>nav2_behavior_tree</test_depend>
   <test_depend>nav2_util</test_depend>
+  <test_depend>rclcpp_action</test_depend>
   <test_depend>rclcpp_lifecycle</test_depend>
   <test_depend>tf2_ros</test_depend>
   <test_depend>tinyxml2</test_depend>
