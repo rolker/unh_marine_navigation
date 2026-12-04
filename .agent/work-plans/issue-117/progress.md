@@ -1805,3 +1805,11 @@ Recorded after the fact (run-issue step 13, a merge made with no `merge` answer 
 **Decision**: revise
 
 PR #125 (part 4) merged; the issue stays open because part 5 is still to come (plan.md Parts, item 5: field commits c90b552, 6a7a5c9, 32d6aff, steering back to the final pose past the end; past_end_speed_factor defaulting to 0 in a follow-up commit by part 3's rule; expected README conflict with part 4's corrections). The owner asked for part 5 on 2026-12-04 ("Can you orchestrate P1 while doing the garmin work?"). Plan-task writes part 5's approach; review-plan follows. Open from part 4's last review round, for part 5's README commit if it touches the same text: the identity-orientation note should also cover north-south lines (crabbing_path_follower README ~194-201), and two README lines exceed 80 columns.
+
+## Plan Authored
+**Status**: complete
+**When**: 2026-12-04 09:07 -05:00
+**By**: Claude Code Agent (claude-sonnet-5-5)
+**Plan**: `.agent/work-plans/issue-117/plan.md` at `d3c2531`
+
+Part 5: merge field `32d6aff` (with `c90b552`, `6a7a5c9`; 3 commits, 11 files, +1457/-42) with `--no-ff` under the guards of parts 3 and 4. The field remote was added here as `field` (`git@gitcloud:field/unh_marine_navigation.git`), reachable, tip `32d6aff`. Trial merge against `1649876`: one conflicted file, the follower README, four hunks (End of the path, What a boat sees, the end gate's "not done" paragraph, Tests); resolved keeping part 4's corrections and adding the field's past-end text. Steering back changes what a boat commands past the end (zero before), so by part 3's rule a follow-up commit defaults `past_end_speed_factor` to 0 (`kTunables` and the header's atomic; `pastEndCommand` returns the untouched zero twist at 0), with the field tests that assumed 0.5 setting it explicitly (part 4 plan review finding 8) and a test that pins the zero default; field values 0.5 and 0.25 documented as the way to turn it on. README follow-ups from part 4 ride in: the identity-orientation note also covers north-south lines, two lines over 80 columns re-wrapped. This machine is Jazzy with Nav2, so the plan builds and runs the follower, decorator and navigator tests here (job counts named) and compares with the baseline `991cfe4`.
