@@ -175,12 +175,11 @@ nav2_behaviors::ResultStatus Hover::onCycleUpdate()
   double current_range = hypot(diff_x, diff_y);
   double current_bearing = atan2(diff_y, diff_x);
 
-  geometry_msgs::msg::Pose2D pose2d;
-  pose2d.x = current_pose.pose.position.x;
-  pose2d.y = current_pose.pose.position.y;
-  pose2d.theta = tf2::getYaw(current_pose.pose.orientation);
+  // (Was a geometry_msgs Pose2D, of which only theta was read; Rolling's
+  // geometry_msgs removed Pose2D.)
+  const double current_yaw = tf2::getYaw(current_pose.pose.orientation);
 
-  auto steering_angle = current_bearing - pose2d.theta;
+  auto steering_angle = current_bearing - current_yaw;
   if (steering_angle > M_PI)
     steering_angle -= 2.0 * M_PI;
   else if (steering_angle < -M_PI)
